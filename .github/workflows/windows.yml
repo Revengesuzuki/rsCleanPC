@@ -45,7 +45,7 @@ jobs:
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
-            sidebyside = "either 0" }  # a warning, because it depends on the Windows
+            sidebyside = "starts 0" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
@@ -62,7 +62,7 @@ jobs:
             $text = & build/Release/rscleanpc.exe "start/cases/$name"
             $got = $(if ($code -eq 0) { "starts" } else { "fails" }) + " $LASTEXITCODE"
             $line = "{0,-10} {1,-10} expected {2,-10} code 0x{3:X8}" -f $name, $got, $expected[$name], $code
-            if ($got -ne ($expected[$name] -replace "either", ($got -split " ")[0])) { $bad++; $line += "  WRONG"; $text }
+            if ($got -ne $expected[$name]) { $bad++; $line += "  WRONG"; $text }
             $line
           }
           exit $bad
