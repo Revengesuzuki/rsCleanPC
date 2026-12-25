@@ -1,4 +1,4 @@
-// Names of the Visual C++ and MinGW runtime DLLs.
+// Names of the Visual C++ and MinGW runtime DLLs, and of DLLs that other installers bring.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <string>
@@ -17,6 +17,20 @@ bool isDebugRuntime(std::string_view dll);
 
 // the C runtime of Visual C++ 2005 and 2008, which lives in WinSxS
 bool isSideBySideRuntime(std::string_view dll);
+
+// The minor version of the runtime that Visual Studio has for a toolset: 38 for 14.39.
+int runtimeForToolset(int minor);
+
+// Functions that the compiler's own startup code calls in every DLL, even one that only carries icons.
+bool isStartupFunction(std::string_view function);
+
+// Who brings a DLL that is not part of Windows, such as "a graphics driver". Empty when it is not known.
+struct Installer {
+  std::string_view who;
+  bool mayShip = false;  // a copy in the package can work as well
+};
+Installer installedBy(std::string_view dll);
+
 bool isMinGwRuntime(std::string_view dll);
 
 // vc_redist.x64.exe and older names

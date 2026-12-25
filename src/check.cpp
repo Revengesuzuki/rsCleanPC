@@ -26,7 +26,7 @@ enum class Place { windows, someWindows, package, otherFolder, wrongProcessor, n
 struct Found {
   Place place = Place::nowhere;
   size_t file = 0;     // for package, otherFolder and wrongProcessor
-  std::string detail;  // for someWindows
+  std::string detail;  // for someWindows the versions, for nowhere the only processor the package has it for
 };
 
 class Checker {
@@ -40,7 +40,8 @@ class Checker {
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
-      if (!pe.isDll) exeFolders_.insert(p_.files[i].folder);
+      // a .NET program without native code can run as x86 or x64
+      if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
       } else if (pe.isPureDotNet) {
@@ -58,7 +59,8 @@ class Checker {
 
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
-    for (size_t i : library ? dlls : programs) start(i);
+    for (size_t i : library ? dlls : programs)
+      if (!hasNoCode(i)) start(i);
     root_.reset();
     for (size_t i : dlls)
       if (!started_.contains(i)) later(i);
@@ -66,7 +68,10 @@ class Checker {
     for (size_t i : dlls) delayed(i);
     olderRuntimes();
 
-    note(dotNet, ".NET file", "the native DLLs it calls are not listed in it", "the native DLLs they call are not listed in them");
+    if (const size_t n = onlyData_.size())
+      r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
+                              ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
+    note(dotNet, ".NET file", "rscleanpc does not look at the native DLLs it calls", "rscleanpc does not look at the native DLLs they call");
     note(arm, "arm64 file", "arm64 is not supported yet", "arm64 is not supported yet");
     note(drivers, "driver or boot program", "it does not start like a normal program", "they do not start like normal programs");
     if (const size_t n = p_.containers.size())
@@ -123,19 +128,40 @@ class Checker {
     }
   }
 
+  // The folders in which a DLL finds others when a program loads it later: its own and that of the program.
+  Folders laterFolders(size_t i) const {
+    Folders where{file(i).folder};
+    for (const auto& [folder, machines] : exeFolders_)
+      if (machines.contains(0) || machines.contains(file(i).pe.machine)) where.push_back(folder);
+    return searchFolders(where, i);
+  }
+
+  // Nobody can call it, and it does nothing by itself. What is left are icons, texts and the like.
+  bool hasNoCode(size_t i) const {
+    const PeFile& pe = file(i).pe;
+    if (!pe.isDll || pe.isDotNet || !pe.exports.empty() || !pe.problems.empty()) return false;
+    for (const ImportedDll& d : pe.imports)
+      for (const ImportedFunction& fn : d.functions)
+        if (!isStartupFunction(fn.name)) return false;
+    return true;
+  }
+
   // A DLL no program needs at start. The program may load it from its own folder or from the DLL's.
   void later(size_t i) {
-    Folders where{file(i).folder};
-    where.insert(where.end(), exeFolders_.begin(), exeFolders_.end());
-    where = searchFolders(where, i);
+    const Folders where = laterFolders(i);
+    if (hasNoCode(i)) {
+      for (const ImportedDll& d : file(i).pe.imports) {
+        const std::string dll = withExtension(d.name);
+        if (!isApiSet(dll) && !o_.allowed.contains(dll) && find(dll, where, file(i).pe.machine).place == Place::nowhere) onlyData_.emplace(file(i).path, dll);
+      }
+      return;
+    }
     for (const ImportedDll& d : file(i).pe.imports)
       if (!d.delayed) resolve(i, d, where, false, {file(i).path, withExtension(d.name)}, [](size_t) {});
   }
 
   void delayed(size_t i) {
-    Folders where{file(i).folder};
-    where.insert(where.end(), exeFolders_.begin(), exeFolders_.end());
-    where = searchFolders(where, i);
+    const Folders where = laterFolders(i);
     for (const ImportedDll& d : file(i).pe.imports) {
       // Node.js and similar modules delay-load the program that hosts them
       if (!d.delayed || d.name.ends_with(".exe")) continue;
@@ -193,14 +219,14 @@ class Checker {
           const auto& all = p_.runtimeInstallers;
           const auto installer = std::find_if(all.begin(), all.end(), [&](const RuntimeInstaller& r) { return (!r.version || r.version == v) && (!r.machine || r.machine == file(from).pe.machine); });
           const bool found = installer != all.end();
-          report(Rule::missingRuntime, atStart && !found, std::to_string(v) + (found ? " " + installer->path : ""), dll, found ? installer->path : "", chain, from);
+          report(Rule::missingRuntime, atStart && !found, std::to_string(v) + (found ? " " + installer->path : ""), dll, found ? installer->path : "", chain, from, f.detail);
           return;
         }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
         }
-        report(Rule::missingDll, atStart, dll, dll, "", chain, from);
+        report(Rule::missingDll, atStart, dll, dll, "", chain, from, f.detail);
         return;
     }
     // a runtime next to some other program says nothing about this file
@@ -288,6 +314,7 @@ class Checker {
     if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
     if (elsewhere) return {Place::otherFolder, *elsewhere, ""};
     if (wrong) return {Place::wrongProcessor, *wrong, ""};
+    if (auto it = byName_.find(dll); it != byName_.end()) return {Place::nowhere, 0, machineName(file(it->second.front()).pe.machine)};
     return {};
   }
 
@@ -326,13 +353,10 @@ class Checker {
     return locks;
   }
 
-  // Microsoft only supports a runtime at least as new as the tools that built the files using it.
+  // Microsoft only supports a runtime at least as new as the tools that built the files using it,
+  // or the one that came with those tools.
   void olderRuntimes() {
     std::set<std::string> crashFolders;
-    auto folderOf = [](const Finding& f) {
-      const std::string& runtime = f.chain.back();
-      return lower(runtime.substr(0, runtime.find_last_of('/') == std::string::npos ? 0 : runtime.find_last_of('/')));
-    };
     for (const auto& [runtime, users] : runtimeUsers_) {
       const std::optional<FileVersion>& v = file(runtime).pe.version;
       if (!v || v->major != 14) continue;
@@ -342,7 +366,7 @@ class Checker {
       for (size_t i : users) {
         const PackagedFile& u = file(i);
         // some linkers always write 14.0, so that says nothing
-        if (u.pe.linkerMajor != 14 || u.pe.linkerMinor <= v->minor) continue;
+        if (u.pe.linkerMajor != 14 || runtimeForToolset(u.pe.linkerMinor) <= v->minor) continue;
         if (crashesOnLock(runtime, u)) {
           const bool atStart = started_.contains(i);
           Finding& f = findings_[{Rule::mutexCrash, atStart, folder}];
@@ -368,10 +392,10 @@ class Checker {
       f.neededBy.insert(newer.begin(), newer.end());
     }
     // a crash says it all
-    std::erase_if(findings_, [&](const auto& f) { return std::get<0>(f.first) == Rule::olderRuntime && crashFolders.contains(folderOf(f.second)); });
+    std::erase_if(findings_, [&](const auto& f) { return std::get<0>(f.first) == Rule::olderRuntime && crashFolders.contains(lower(folderOf(f.second.chain.back()))); });
   }
 
-  Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from) {
+  Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from, const std::string& onlyFor = "") {
     if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
     Finding& f = findings_[{rule, error, group}];
     if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
@@ -379,6 +403,8 @@ class Checker {
     f.error = error;
     f.detail = detail;
     if (std::find(f.dlls.begin(), f.dlls.end(), dll) == f.dlls.end()) f.dlls.push_back(dll);
+    // only worth saying when it is true for all of them
+    f.has = f.dlls.size() == 1 || f.has == onlyFor ? onlyFor : "";
     f.neededBy.insert(file(from).path);
     if (root_) f.programs.insert(file(*root_).path);
     return f;
@@ -407,7 +433,18 @@ class Checker {
       // a Release build gets rid of these too
       if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
-      r_.findings.push_back(std::move(f));
+      // one folder where the same programs do not look is one problem
+      auto same = r_.findings.end();
+      if (rule == Rule::otherFolder)
+        same = std::find_if(r_.findings.begin(), r_.findings.end(), [&](const Finding& o) {
+          return o.rule == rule && o.error == error && o.programs == f.programs && folderOf(o.detail) == folderOf(f.detail);
+        });
+      if (same == r_.findings.end()) {
+        r_.findings.push_back(std::move(f));
+      } else {
+        same->dlls.push_back(f.dlls.front());
+        same->neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+      }
     }
     std::stable_partition(r_.findings.begin(), r_.findings.end(), [](const Finding& f) { return f.error; });
   }
@@ -431,7 +468,8 @@ class Checker {
   Report r_;
   std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<std::string, std::vector<size_t>> byName_;
-  std::set<std::string> exeFolders_;
+  std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
+  std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::set<size_t> started_;
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;

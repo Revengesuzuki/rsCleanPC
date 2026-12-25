@@ -34,7 +34,7 @@ struct Finding {
   bool error = false;  // otherwise a warning
   std::vector<std::string> dlls;
   std::string detail;              // depends on the rule
-  std::string wants, has;          // processors, for wrongProcessor
+  std::string wants, has;          // processors, for wrongProcessor. For a missing DLL, has is set when the package has it for that one only.
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it

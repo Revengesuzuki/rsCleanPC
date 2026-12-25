@@ -23,6 +23,11 @@ std::string listed(const std::vector<std::string>& names) {
   return s;
 }
 
+std::string capital(std::string s) {
+  if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 'a' + 'A');
+  return s;
+}
+
 // What the user asked about goes first: which program does not start, and because of which file.
 std::string headline(const Finding& f, bool library) {
   const std::string dlls = listed(f.dlls), are = f.dlls.size() > 1 ? " are" : " is";
@@ -40,7 +45,7 @@ std::string headline(const Finding& f, bool library) {
       return fails + "debug build, and " + dlls + are + " missing";
     case Rule::missingFunction: return (f.error ? fails : may) + dlls + " does not have " + f.detail;
     case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
-    case Rule::otherFolder: return (f.error ? fails : may) + dlls + " is in another folder";
+    case Rule::otherFolder: return (f.error ? fails : may) + dlls + are + " in another folder";
     case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
     case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
     case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
@@ -52,11 +57,16 @@ std::string headline(const Finding& f, bool library) {
 
 std::string reason(const Finding& f, const std::string& windows) {
   const bool many = f.dlls.size() > 1;
+  const std::string them = many ? "them" : "it", source(installedBy(f.dlls.front()).who);
   switch (f.rule) {
     case Rule::missingRuntime:
       if (!f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. Nothing in the package shows that users run the installer.";
-      return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package does not have " + (many ? "them" : "it") + ", and neither does a new Windows.";
-    case Rule::missingDll: return "It is not in the package and not part of " + windows + ".";
+      if (!f.has.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package has " + them + " only for " + f.has + ", and a new Windows does not have " + them + ".";
+      return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package does not have " + them + ", and neither does a new Windows.";
+    case Rule::missingDll: {
+      const std::string s = f.has.empty() ? "It is not in the package and not part of " : "The package has it only for " + f.has + ", and it is not part of ";
+      return s + windows + "." + (source.empty() ? "" : " " + capital(source) + " installs it.");
+    }
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
       return std::string("Only Visual Studio installs ") + (many ? "them" : "it") + ". Users do not have " + (many ? "them." : "it.");
@@ -66,10 +76,12 @@ std::string reason(const Finding& f, const std::string& windows) {
     }
     case Rule::wrongProcessor: return "An " + f.wants + " program can only load " + f.wants + " DLLs. The one in the package is " + f.detail + ".";
     case Rule::otherFolder: {
-      const std::string s = "It is in the package as " + f.detail + ", but Windows does not look there.";
+      const std::string folder = folderOf(f.detail);
+      const std::string where = many ? "They are in the package " + (folder.empty() ? "in its top folder" : "in the folder " + folder) : "It is in the package as " + f.detail;
+      const std::string s = where + ", but Windows does not look there.";
       return f.error ? s : s + " It works only if the program that starts or loads " + f.chain.front() + " takes care of that.";
     }
-    case Rule::someWindows: return "It is only part of " + f.detail + ".";
+    case Rule::someWindows: return "It is only part of " + f.detail + "." + (source.empty() ? "" : " On other versions " + source + " installs it.");
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
@@ -81,22 +93,28 @@ std::string reason(const Finding& f, const std::string& windows) {
 std::string fix(const Finding& f, bool library, bool action) {
   const std::string it = f.dlls.size() > 1 ? "them" : "it", dll = f.dlls.front();
   const std::string beside = f.programs.size() > 1 ? std::string(library ? "next to each of these DLLs" : "next to each of these programs") : "next to " + f.chain.front();
-  const std::string allow = action ? "add " + dll + " to allow" : "use --allow " + dll;
+  const std::string allow = action ? "add " + join(f.dlls, " ") + " to allow" : "use --allow " + join(f.dlls, " --allow ");
   const std::string link = "link the runtime into your program (/MT in Visual C++, crt-static in Rust)";
+  // these are installed for the whole PC, so a copy in the package is the wrong advice
+  const Installer installer = installedBy(dll);
+  const std::string tell = installer.who.empty() || installer.mayShip ? "" : "Say in your README that users need " + std::string(installer.who) + ", and " + allow;
   switch (f.rule) {
     case Rule::missingRuntime:
       if (!f.detail.empty()) return "Tell users to run it first, or " + link + ".";
       return "Either " + link + ", or put " + it + " " + beside + ".";
     case Rule::missingDll:
+      if (!tell.empty()) return tell;
       if (isMinGwRuntime(dll)) return "Link with -static, or put it " + beside + ".";
       return "Put it " + beside + ". If users have to install it themselves, say so in your README and " + allow;
     case Rule::debugRuntime: return "Build the Release configuration and ship that.";
     case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
     case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
     case Rule::otherFolder:
-      if (f.error) return "Put it " + beside + ". If a script sets PATH before it starts the program, " + allow;
-      return "Put a copy " + beside + ", or " + allow;
-    case Rule::someWindows: return "Ship it, or raise the oldest Windows you support" + std::string(action ? " (windows)." : " (--windows).");
+      if (f.error) return "Put " + it + " " + beside + ". If a script sets PATH before it starts the program, " + allow;
+      return (f.dlls.size() > 1 ? "Put copies " : "Put a copy ") + beside + ", or " + allow;
+    case Rule::someWindows:
+      if (!tell.empty()) return tell;
+      return "Ship it, or raise the oldest Windows you support" + std::string(action ? " (windows)." : " (--windows).");
     case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
@@ -148,6 +166,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
     if (f.rule == Rule::missingDll && !f.error) {  // plugins can have dozens of these
       later += "  " + f.dlls.front() + ", needed by " + f.chain.front();
       if (f.neededBy.size() > 1) later += " and " + std::to_string(f.neededBy.size() - 1) + " more";
+      if (const Installer i = installedBy(f.dlls.front()); !i.who.empty()) later += " (" + std::string(i.who) + " installs it)";
       later += "\n";
       laterCount++;
       continue;

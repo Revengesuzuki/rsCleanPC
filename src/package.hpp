@@ -47,4 +47,7 @@ Package readZip(std::span<const uint8_t> zip);
 // Names come out of files, so they must not be able to control a terminal or add lines to a log.
 std::string printable(std::string name);
 
+// "" for a file in the top folder
+std::string folderOf(const std::string& path);
+
 }  // namespace cleanpc
