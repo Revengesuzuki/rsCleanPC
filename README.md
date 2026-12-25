@@ -19,14 +19,14 @@ DLLs that a program loads by name while running cannot be seen here.
 
 I tried it on 720 Windows zip releases from GitHub, picked at random: 430 from Scoop's lists and 290 from winget's. In 148 of them a program needs the Visual C++ runtime, and the package has neither the runtime nor its installer. For 134 of those, neither the README nor the files in the package mention it. Both lists have many command line tools, so other kinds of software may do better or worse.
 
-I wrote the rules while looking at the first 142. The other 578 came in two rounds that the program had never seen:
+I wrote the rules while looking at the first 142. The other 578 came in two rounds that the program had never seen. A third round was 325 releases made with Unity, Godot, Unreal and small game engines, and in 15 of those a program lacks the runtime.
 
-| | 288 from Scoop | 290 from winget |
-|---|---|---|
-| releases with a wrong error | 2 | 0 |
-| releases with a wrong warning | 4 | 0 |
+| | 288 from Scoop | 290 from winget | 325 with a game engine |
+|---|---|---|---|
+| releases with a wrong error | 2 | 0 | 0 |
+| releases with a wrong warning | 4 | 0 | 19 |
 
-The causes are fixed. After that I ran it on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
+The causes are fixed. The 19 were Unreal packages, where the small exe at the top finds out that the runtime is missing and offers to install it. Before the third round I had also run the program on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
 
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
@@ -35,7 +35,7 @@ I compared the errors with a second list of Windows DLLs and a second program th
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.6
+- uses: Revengesuzuki/rsCleanPC@v0.1.7
   with:
     path: dist/*.zip
 ```
@@ -74,7 +74,7 @@ A program in the package will not start because
 
 One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
-You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
+You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program next to it contains its name and so probably runs it, as in Unreal packages.
 
 A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`.
 
@@ -84,7 +84,7 @@ If the package has no exe, it is treated as a library, and every DLL in it has t
 
 ## Checked on a real Windows
 
-Fourteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same fourteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the eight that did.
+Sixteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same sixteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the seven that did not run and for none of the nine that did.
 
 Five small .NET programs were started there as well. Three asked for a .NET that the container does not have, and they did not run. rsCleanPC warned about these three and not about the other two. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 

@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -69,7 +69,7 @@ Warnings:
 - the same problems in delay-loaded DLLs or in files no exe needs at start
 - the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both. The `_internal` folder of a PyInstaller program counts too.
 - a packaged runtime older than the one that comes with the toolset of a file that uses it
-- a runtime installer of the right version and processor in the package, because nothing shows that the user runs it
+- a runtime installer of the right version and processor in the package, because nothing shows that the user runs it. Since 0.1.7 it is only a note when a program in the package names that installer.
 - a DLL that only some Windows versions or editions have
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
@@ -96,7 +96,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
 5. Open, on 10 January 2027: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
-7. Open: a fourth sample made only of games, with its rule written down first. The three samples have hardly any, and one Godot program outside them was enough to find the worst mistake so far. In the same sample, count programs whose manifest is a separate file, and read those manifests only if an error turns out wrong because of them.
+7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
@@ -113,7 +113,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last four rows were added later the same day.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last six rows were added later.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -131,6 +131,8 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | Visual C++ 2008 style, `msvcr90.dll` not shipped | starts | warning, since 0.1.3 |
 | reads a DLL that only holds data and lacks its runtime | starts | note, since 0.1.4 |
 | its export table points at something else, as after UPX | starts | no errors, since 0.1.6 |
+| Visual C++ 2008 style, with its manifest in `app.exe.manifest` | starts | warning, since 0.1.7 |
+| the same without any manifest | 0xC0000135 | error |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -307,7 +309,7 @@ After the changes, five minutes of libFuzzer on the zip reader (4.4 million runs
 
 Found by reading the code, also with a failing test first: a package with a DLL, a driver and no exe was not treated as a library, because the driver counted as a program. Its missing DLLs were warnings and not errors.
 
-Not covered, and in none of the samples: a program whose manifest is a separate file (`app.exe.manifest`) instead of being inside the exe. One release of the third sample has such a file, and it makes no difference there.
+A program whose manifest is a separate file (`app.exe.manifest`) was not covered by 0.1.6. One release of the third sample has such a file, and it makes no difference there. None of the fourth sample has one. 0.1.7 reads them when the exe has no manifest of its own, because a program from Visual C++ 2005 or 2008 would otherwise get a wrong error.
 
 ## Fourth sample, only games
 
@@ -323,6 +325,33 @@ Rule, written down on 25 December before any of these releases was opened or che
 - The first 100 Unity, 100 Godot, 50 Unreal and 100 small-engine releases are the sample, or as many as there are when the list ends. A zip that cannot be downloaded or read is counted and not replaced.
 - What counts as a wrong error or a wrong warning, the second script and the limit of 1 in 50 are the same as for the third sample. "Could not be read" for a sound file is counted as well.
 - An engine's files say that a program was made with that engine, not that it is a game. Some will be tools or mods.
+
+Results, 26 December. The list had 44,224 releases. For 9,078 of them the file names could not be read, mostly because the release no longer exists. That left 100 Unity, 100 Godot, 100 small-engine and 25 Unreal releases, which is every Unreal one in the list. All 325 could be downloaded and read, with 29,901 Windows files.
+
+| Result of 0.1.6 | Unity | Godot | Unreal | Small engines | All |
+|---|---|---|---|---|---|
+| releases | 100 | 100 | 25 | 100 | 325 |
+| with an error | 0 | 1 | 5 | 9 | 15 |
+| with a wrong error | 0 | 0 | 0 | 0 | 0 |
+| with a warning and no error | 18 | 12 | 20 | 38 | 88 |
+| with a wrong warning | 0 | 0 | 19 | 0 | 19 |
+| with a file that could not be read | 0 | 0 | 0 | 0 | 0 |
+
+- All 15 errors are about the Visual C++ runtime, and the second script finds the same DLLs missing. Four of the 15 are copies of one program in different repositories. With 0 wrong of 325 the true rate could still be up to 0.9% (one-sided 95% limit).
+- 96 releases have warnings, 129 in total, counting those that also have an error. A script with pefile read the imports, versions and .NET settings again for each of them.
+- Most warnings for Unity and Godot games are about plugins. Their DLLs need the runtime and the game does not, so the game should start and the plugin should fail.
+
+The wrong warnings: an Unreal package has `vc_redist.x64.exe` in `Engine/Extras/Redist/en-us`, and 0.1.6 said that nothing shows that users run it. That is not true. The small exe at the top contains that path and the question "Would you like to install them now?", and [a reply in Epic's forum](https://forums.unrealengine.com/t/required-dependencies-for-ue4-games/4826?page=2) describes it. In the 20th package the installer is in another folder, where that exe does not look, so its warning is right.
+
+Changed in 0.1.7, each with a failing test first:
+
+- When a program contains the path or the name of the installer, there is a note instead of a warning. It is a note because the program was not run. The first version of this also believed the installer itself, which contains its own name. Comparing the reports for all 325 releases showed that.
+- `UEPrereqSetup_x64.exe` and `UE4PrereqSetup_x64.exe`, the installers of older Unreal versions, are recognised. None was in the sample. Before, such a package got an error.
+- When a plugin needs one more runtime DLL than the program, the warning about an installer said that the program needs both.
+
+After that, 0.1.7 gives the same 15 errors and 110 warnings in 77 releases. Five minutes of libFuzzer on the zip reader, which now also looks for these names and manifests, found no crash or hang (7.2 million runs).
+
+Limits: only projects on GitHub, and only zips up to 500 MB, so large games are missing. None of the programs was started.
 
 ## .NET programs
 
