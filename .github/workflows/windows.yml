@@ -8,7 +8,7 @@ permissions:
 jobs:
   start:
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
@@ -24,7 +24,7 @@ jobs:
           # name = does it start, exit code of rscleanpc
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
-            nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 0"; delayed = "starts 0"; self = "starts 0" }
+            nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           $names = $expected.Keys -join " "
@@ -42,3 +42,11 @@ jobs:
             $line
           }
           exit $bad
+      - uses: ./
+        with:
+          path: ${{ github.workspace }}\start\cases\s*c
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rscleanpc-windows-x64
+          path: build/Release/rscleanpc.exe
+          retention-days: 5

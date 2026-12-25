@@ -65,6 +65,8 @@ class Checker {
     note(dotNet, ".NET file", "the native DLLs it calls are not listed in it", "the native DLLs they call are not listed in them");
     note(arm, "arm64 file", "arm64 is not supported yet", "arm64 is not supported yet");
     note(drivers, "driver or boot program", "it does not start like a normal program", "they do not start like normal programs");
+    if (const size_t n = p_.containers.size())
+      r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " installers or archives: what is inside them is not read, for example " : " installer or archive: what is inside it is not read: ") + p_.containers[0]);
     note(others, "file for another processor", "only x86 and x64 are supported", "only x86 and x64 are supported");
     note(fromOtherFolders_.size(), "DLL", "it uses DLLs from other folders of the package, which only works if the program loads those first",
          "they use DLLs from other folders of the package, which only works if the program loads those first");
@@ -87,6 +89,7 @@ class Checker {
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
     forwards_.clear();
+    root_ = root;
     const Folders folders = searchFolders({file(root).folder}, root);
     std::map<size_t, size_t> parent{{root, root}};
     std::vector<size_t> queue{root};
@@ -158,7 +161,7 @@ class Checker {
           fromOtherFolders_.insert(file(from).path);
           return;
         }
-        return report(Rule::otherFolder, false, dll, dll, file(f.file).path, chain, from);
+        return report(Rule::otherFolder, !mayStillStart(f.file), dll, dll, file(f.file).path, chain, from);
       case Place::wrongProcessor: return report(Rule::wrongProcessor, atStart, dll, dll, file(f.file).path, chain, from);
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
@@ -213,6 +216,10 @@ class Checker {
     report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, chain, from);
   }
 
+  // Windows also searches the current folder and PATH. A program can start a helper from another folder
+  // that way, and only the program that loads a plugin knows where it looks.
+  bool mayStillStart(size_t dll) const { return file(root_).pe.isDll || exeFolders_.contains(file(dll).folder); }
+
   Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
     // Windows 10 always uses its own copy of this one
     const DllPresence w = inWindows(dll, arch(machine), o_.oldestBuild);
@@ -226,7 +233,7 @@ class Checker {
           if (!wrong) wrong = i;
         }
       for (size_t i : it->second)
-        if (file(i).pe.machine == machine && !elsewhere) elsewhere = i;
+        if (file(i).pe.machine == machine && (!elsewhere || (!exeFolders_.contains(file(*elsewhere).folder) && exeFolders_.contains(file(i).folder)))) elsewhere = i;
     }
     if (w.state == Presence::always) return {Place::windows, 0, ""};
     if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
@@ -329,6 +336,7 @@ class Checker {
   const Package& p_;
   const Options& o_;
   Report r_;
+  size_t root_ = 0;  // the program or library that start() is looking at
   std::map<std::string, std::vector<size_t>> byName_;
   std::set<std::string> exeFolders_;
   std::set<size_t> started_;
