@@ -17,6 +17,7 @@ using Bytes = std::span<const uint8_t>;
 
 constexpr uint64_t kMaxFile = uint64_t(1) << 31;  // Windows cannot load a larger exe or DLL
 constexpr uint64_t kMaxRatio = 1032;              // deflate cannot shrink anything further
+constexpr uint64_t kMaxRatio64 = 29129;           // Deflate64: 65,538 bytes from 18 bits
 
 uint64_t number(Bytes b, uint64_t at, unsigned size) {
   if (at > b.size() || size > b.size() - at) throw std::runtime_error("the zip file is damaged");
@@ -112,7 +113,8 @@ Directory readDirectory(Bytes zip) {
 // Returns why the file could not be read, or nothing.
 std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& package) {
   if (e.flags & 1) return "it is encrypted";
-  if (e.method != 0 && e.method != 8) return "it uses compression method " + std::to_string(e.method) + ", which is not supported";
+  const bool deflate64 = e.method == 9;
+  if (e.method != 0 && e.method != 8 && !deflate64) return "it uses compression method " + std::to_string(e.method) + ", which is not supported";
   const uint64_t limit = zip.size() - before;
   if (e.offset > limit) return "the zip file is damaged there";
   const uint64_t header = before + e.offset;
@@ -122,18 +124,18 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   if (e.method == 0 && e.size != e.packed) return "the zip file is damaged there";
   uint8_t start[2] = {};
   if (e.size >= 2 && e.method == 0) std::copy_n(packed.begin(), 2, start);
-  if (e.size >= 2 && e.method == 8 && inflate(packed, start).written < 2) return "the zip file is damaged there";
+  if (e.size >= 2 && e.method != 0 && inflate(packed, start, deflate64).written < 2) return "the zip file is damaged there";
   if ((start[0] != 'M' || start[1] != 'Z') && !isDotNetSettings(lower(e.name))) {
     package.add(e.name, {});
     return {};
   }
   if (e.size > kMaxFile) return "it is larger than 2 GB";
-  if (e.size / kMaxRatio > e.packed) return "the zip file is damaged there";
+  if (e.size / (deflate64 ? kMaxRatio64 : kMaxRatio) > e.packed) return "the zip file is damaged there";
   std::vector<uint8_t> unpacked;
   Bytes bytes = packed;
-  if (e.method == 8) {
+  if (e.method != 0) {
     unpacked.resize(size_t(e.size));
-    if (!inflate(packed, unpacked).complete) return "the zip file is damaged there";
+    if (!inflate(packed, unpacked, deflate64).complete) return "the zip file is damaged there";
     bytes = unpacked;
   }
   if (crc32(bytes) != e.crc) return "the zip file is damaged there";

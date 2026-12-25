@@ -44,6 +44,7 @@ struct PeFile {
   std::optional<FileVersion> version;
   std::vector<ImportedDll> imports;
   std::vector<Export> exports;
+  bool exportsKnown = true;  // false when the table cannot be read
   std::string manifest;
 
   // What could not be read. A file with problems must not be reported as fine.
