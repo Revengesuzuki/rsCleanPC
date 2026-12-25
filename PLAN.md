@@ -415,8 +415,10 @@ Rule, written down on 26 December before any of these releases was downloaded, f
 | A | a DLL next to a program that Windows loads at its start, directly or through other DLLs, and that Windows does not have | an error that names the file |
 | B | the same, but part of the Visual C++ runtime | an error that names the file |
 | C | a DLL that only another DLL of the package imports, if there is no second copy | an error or a warning that names it |
-| D | a file without which .NET does not start the program: its own DLL, `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll`, `System.Private.CoreLib.dll`, and what its `.deps.json` lists | an error or a warning that names it |
-| E | a .NET DLL that a program for .NET Framework refers to | an error or a warning that names it |
+| D | a file without which .NET does not start the program: its own DLL, `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll` and `System.Private.CoreLib.dll` if the package brings them, and `.runtimeconfig.json` if it does not | an error or a warning that names it |
+| E | another .NET DLL that a .NET program, or a DLL it refers to, names as a reference | an error or a warning that names it |
+
+The first version of this table counted everything in `.deps.json` for D. Before any release was downloaded, that was tried with a small .NET 8 program on Linux: with one listed file missing at a time, the program with its own runtime still started without 163 of its 174 listed .NET DLLs. So only the files without which it cannot start are in D, and a referenced DLL, which matters when the program first uses it, is in E.
 
 - Good enough is 99% of A and of B, and 95% of C. Each miss is read, whatever the share is.
 - D and E were never looked at before, and the README only says that native DLLs of .NET files are not seen. If less than 90% of D is caught, a rule for it is tried. For E the number decides between a rule and a sentence in the README.
