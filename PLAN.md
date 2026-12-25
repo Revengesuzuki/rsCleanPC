@@ -396,6 +396,32 @@ What the README said and the code did not do: a program that names the installer
 
 0.1.7 and the new code were compared on 199 releases from Scoop. The errors and warnings are the same. Four reports differ in what they say about archives or in the number of files, as intended. After the changes, libFuzzer ran for 200 seconds on each reader without a corpus (4.8 million and 78.7 million runs) and found no crash or hang.
 
+### More of them
+
+Rule, written down on 26 December before any of these was downloaded, for version 0.1.8: the same list goes on at place 76, until 60 more releases with Windows programs are checked or the list ends. Everything else stays as above. If none of the 60 gets a wrong error, the upper limit for all 100 is 3.0%, and 4.9% for the 60 alone.
+
+## Files taken out of clean packages
+
+The samples above show how often an error is wrong. This one is about problems that are not reported. "Results of the broken packages" did that with 58 programs from PyPI, and only with DLLs that a program imports.
+
+Rule, written down on 26 December before any of these releases was downloaded, for version 0.1.8:
+
+- The list comes from GH Archive, 1 to 24 December 2026, with the newest release of each repository and one of its zip files, chosen as for the fourth sample. Only zips from 1 MB to 500 MB count. Repositories in Scoop's Main or Extras are left out. The list is sorted by name and shuffled by Python's `random` with seed 20261230. A few of these releases may also have been in the fourth sample.
+- A release is taken if 0.1.8 with `--allow dotnet` finds no error, no warning and no unreadable file, and if there is something to take out. The first 100 such releases are the sample.
+- What can be taken out is decided by a separate script with pefile and dnfile, never by rscleanpc. One file is taken out at a time, and then the package is checked again. If a package has more than 10 files of one kind, 10 are picked at random.
+
+| Kind | Which files | Caught means |
+|---|---|---|
+| A | a DLL next to a program that Windows loads at its start, directly or through other DLLs, and that Windows does not have | an error that names the file |
+| B | the same, but part of the Visual C++ runtime | an error that names the file |
+| C | a DLL that only another DLL of the package imports, if there is no second copy | an error or a warning that names it |
+| D | a file without which .NET does not start the program: its own DLL, `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll`, `System.Private.CoreLib.dll`, and what its `.deps.json` lists | an error or a warning that names it |
+| E | a .NET DLL that a program for .NET Framework refers to | an error or a warning that names it |
+
+- Good enough is 99% of A and of B, and 95% of C. Each miss is read, whatever the share is.
+- D and E were never looked at before, and the README only says that native DLLs of .NET files are not seen. If less than 90% of D is caught, a rule for it is tried. For E the number decides between a rule and a sentence in the README.
+- A new rule must not give a wrong error or warning on the unbroken releases of this sample, on the 40 large ones and on the 199 from Scoop.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
