@@ -73,7 +73,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
-    case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Some versions of Windows keep a copy in WinSxS for programs like this one. It is not known whether all do.";
+    case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.";
   }
   return {};
 }
