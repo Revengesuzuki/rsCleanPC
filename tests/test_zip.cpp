@@ -91,6 +91,9 @@ static void inflating64() {
   z.entries = {{"a.exe", app, ZipBuilder::copyBlock(app), 9}, {"b.exe", expected, packed, 9}};
   const Package p = readZip(z.build());
   CHECK(p.files.size() == 1 && p.unread.empty() && p.notPrograms.size() == 1);
+
+  z.entries = {{"a.exe.manifest", {'<', 'a', '/', '>'}, {}}};
+  CHECK(readZip(z.build()).manifests.at("a.exe") == "<a/>");
 }
 
 static void everyWayToStoreAFile() {
