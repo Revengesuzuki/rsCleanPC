@@ -7,3 +7,6 @@ Licensed under the GNU General Public License, version 3 or later.
 Additional terms under section 7 of the GPL, for the material written by Revengesuzuki:
 - 7(b): Copies and modified versions must preserve the copyright notice above, including the author's name and the project link, in the source and in any Appropriate Legal Notices they display.
 - 7(c): Modified versions must be marked as changed and must not be presented as the original rsCleanPC.
+
+The list of Windows DLLs in src/windows_dlls.inc is generated from the data of Winbindex
+(https://github.com/m417z/winbindex), licensed under the GNU General Public License, version 3.
