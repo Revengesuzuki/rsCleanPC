@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. No planned step is open before the final audit from 21 January. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Next is reading which native DLLs .NET files call, see "Next improvement". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -68,7 +68,7 @@ Warnings:
 
 - the same problems in delay-loaded DLLs or in files no exe needs at start
 - the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both. The `_internal` folder of a PyInstaller program counts too.
-- a packaged runtime older than the linker version of a file that uses it
+- a packaged runtime older than the one that comes with the toolset of a file that uses it
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
@@ -77,7 +77,7 @@ A package without any exe is treated as a library or plugin, and each of its DLL
 
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
-Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, unknown API sets, plugins that use DLLs from another folder of the package, whether Windows itself has every function that is used, files built by linkers that do not record a toolset version, and installers.
+Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, DLLs that only hold icons or texts and lack a DLL of their own, unknown API sets, plugins that use DLLs from another folder of the package, whether Windows itself has every function that is used, files built by linkers that do not record a toolset version, and installers.
 
 ## Windows DLL list
 
@@ -93,7 +93,9 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. steam-release-doctor and PEDep were run on the same releases, also on 25 December.
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
-5. From 21 January: audit and bug fixes only. Final version on 23 January.
+5. Open, on 10 January: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
+6. Until 20 January: the next improvement, see below.
+7. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -109,7 +111,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last two rows were added later the same day.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last three rows were added later the same day.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -125,6 +127,7 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | rscleanpc.exe itself | starts | no errors |
 | `std::mutex` with runtime 14.34 | 0xC0000005 | error |
 | Visual C++ 2008 style, `msvcr90.dll` not shipped | starts | warning, since 0.1.3 |
+| reads a DLL that only holds data and lacks its runtime | starts | note, since 0.1.4 |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -135,7 +138,7 @@ Results of step 3, 25 December:
 - 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
 - Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
-- The Action builds from source, because a downloaded program would have to be trusted separately. Later that day the example from the README ran with the published `v0.1.1`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`). That was a workflow of this repository. Using the Action from another one has to be tried when the repository is public.
+- The Action builds from source, because a downloaded program would have to be trusted separately. The example from the README ran with the published `v0.1.1` and `v0.1.3`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`, tried again after every release). That was a workflow of this repository. Using the Action from another one has to be tried when the repository is public.
 - Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
 
 Results of the runtime version rule, 25 December:
@@ -242,8 +245,28 @@ Limits:
 
 - None of these programs was started. An error is called right when the DLL is imported at the start, is not in the package and is not part of Windows.
 - Right does not always mean important. In some releases only a helper program is affected, or one that is meant for Cygwin or MSYS2.
-- Only errors were checked one by one. 36 releases have warnings, and those were not.
 - Scoop leans towards command line tools, as in the first sample.
+
+### Its warnings
+
+Checked on 25 December with the 300 releases downloaded again. 0.1.3 gives errors for the same 74 releases, and warnings for 36, 73 in total. A separate script with Python's zipfile and pefile read the imports, processors, versions and toolsets of all 3,567 Windows files in those 36. Every DLL named in a warning is imported, and none of them is in a place where Windows would find it. Four warnings, each in a different release, were wrong all the same:
+
+- Two said that the runtime is too old because its number is lower than that of the toolset. Visual Studio does not renew the runtime with every update, as [Microsoft says](https://devblogs.microsoft.com/cppblog/msvc-toolset-minor-version-number-14-40-in-vs-2022-v17-10/). 17.3, 17.5, 17.7, 17.9, 17.11 and 17.13 bring toolset 14.33 to 14.43 and a runtime one number lower. The pairs are in the history of [conda-forge/vc-feedstock](https://github.com/conda-forge/vc-feedstock). In a third release the warning is right but listed 22 files too many.
+- Two said that a DLL will not work, and it only holds icons or texts. It exports nothing and imports only what the compiler's startup code calls. Such data can be read without the missing runtime. It is a note now. On Windows Server 2022 a small program could open a DLL of this kind as data and could not load it in the normal way. The first try of that also showed that the list of startup functions lacked two names that x64 DLLs have.
+
+Others were right but gave a wrong reason or bad advice:
+
+- An x64 plugin was said to get the x86 runtime that lies next to an x86 program. It would never look there. The reason now is that the runtime is missing for x64.
+- For `vulkan-1.dll`, `packet.dll` and some others the advice was to ship them. They come with a graphics driver, Npcap and so on. The report now names what installs them. It knows the Vulkan loader, CUDA, HIP, Java, Npcap, Python and the DirectX runtime of June 2010.
+- Up to three warnings described one problem, when several DLLs are in the same folder where the program does not look. That is one warning now.
+
+After the changes the second sample has 63 warnings in 33 releases, and the errors are the same in both samples. The 14 releases of the first sample that have warnings were read too, without finding anything new. One of its releases is no longer on GitHub.
+
+One warning that looked wrong was right. A Python program lacked `python3t.dll`, which Python 3.15 loads for some modules, so one of its modules cannot be loaded.
+
+## Next improvement
+
+.NET files name the native DLLs they call in their metadata (table ModuleRef). Up to 0.1.3 the report said that they do not, which was wrong. In the two samples 14 releases have nothing but .NET files and get no check at all. Reading that table could find native DLLs that were left out of the package. A missing one can only be a warning, because .NET looks for it at the first call, tries several names and folders, and the program may handle the failure. Before it is added, both samples have to show that it is right nearly always.
 
 ## When to stop
 

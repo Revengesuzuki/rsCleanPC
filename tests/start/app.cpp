@@ -4,6 +4,10 @@
 #include <stdexcept>
 #include <string>
 
+#ifdef USE_DATA
+#include <windows.h>
+#endif
+
 #ifdef USE_LIB
 __declspec(dllimport) int first();
 __declspec(dllimport) int second();
@@ -23,6 +27,12 @@ int main(int argc, char**) {
 #endif
 #ifdef USE_MSVCR90
     if (!_encoded_null()) return 6;
+#endif
+#ifdef USE_DATA
+    // Without the runtime, data.dll can be read but not loaded.
+    SetErrorMode(SEM_FAILCRITICALERRORS);
+    if (!LoadLibraryExW(L"data.dll", nullptr, LOAD_LIBRARY_AS_DATAFILE)) return 7;
+    if (LoadLibraryW(L"data.dll")) return 8;
 #endif
     std::cout << "started\n";
 #ifdef USE_LIB

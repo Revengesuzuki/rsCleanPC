@@ -51,6 +51,40 @@ bool isSideBySideRuntime(std::string_view dll) {
   return std::find(std::begin(kNames), std::end(kNames), dll) != std::end(kNames);
 }
 
+int runtimeForToolset(int minor) {
+  // Visual Studio 17.3, 17.5, 17.7, 17.9, 17.11 and 17.13 have a new compiler and the runtime of the version before.
+  // Taken from the history of conda-forge/vc-feedstock, which lists both numbers for each of them.
+  return minor >= 33 && minor <= 43 && minor % 2 ? minor - 1 : minor;
+}
+
+bool isStartupFunction(std::string_view function) {
+  // Visual Studio 2017 and later, x86 and x64. Nearly every small DLL of the two samples has the x64 names.
+  static constexpr std::string_view kNames[] = {
+      "DisableThreadLibraryCalls", "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetSystemTimeAsFileTime", "InitializeSListHead", "IsDebuggerPresent",
+      "IsProcessorFeaturePresent", "QueryPerformanceCounter", "RtlCaptureContext", "RtlLookupFunctionEntry", "RtlVirtualUnwind", "SetUnhandledExceptionFilter",
+      "TerminateProcess", "UnhandledExceptionFilter", "__C_specific_handler", "__std_type_info_destroy_list", "_cexit", "_configure_narrow_argv",
+      "_except_handler4_common", "_execute_onexit_table", "_initialize_narrow_environment", "_initialize_onexit_table", "_initterm", "_initterm_e",
+      "_seh_filter_dll", "memcpy", "memset"};
+  return std::binary_search(std::begin(kNames), std::end(kNames), function);
+}
+
+Installer installedBy(std::string_view dll) {
+  if (!dll.ends_with(".dll")) return {};
+  dll.remove_suffix(4);
+  if (dll == "vulkan-1") return {"a graphics driver"};
+  if (dll == "nvcuda") return {"an NVIDIA graphics driver"};
+  if (dll.starts_with("amdhip64")) return {"an AMD graphics driver"};
+  if (dll == "jvm") return {"Java"};
+  if (dll == "wpcap" || dll == "packet") return {"Npcap"};
+  // python3.dll, python312.dll
+  if (dll.starts_with("python3") && std::all_of(dll.begin() + 6, dll.end(), isDigit)) return {"Python", true};
+  // The optional parts of old DirectX SDKs. XInput 1.4 and XAudio 2.8 and later belong to Windows.
+  for (std::string_view family : {"d3dx9_", "d3dx10", "d3dx11_", "x3daudio1_"})
+    if (dll.starts_with(family)) return {"the DirectX End-User Runtime (June 2010)"};
+  if (dll == "xinput1_1" || dll == "xinput1_2" || dll == "xinput1_3" || (dll.size() == 9 && dll.starts_with("xaudio2_") && dll[8] <= '7')) return {"the DirectX End-User Runtime (June 2010)"};
+  return {};
+}
+
 bool isMinGwRuntime(std::string_view dll) {
   return dll.starts_with("libgcc_s_") || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
 }

@@ -16,7 +16,7 @@ struct PeBuilder {
     std::string forwardedTo;
   };
 
-  bool is64 = true, isDll = false, dotNet = false;
+  bool is64 = true, isDll = false, dotNet = false, mixed = false;  // mixed: .NET with native code
   int linkerMajor = 14, linkerMinor = 44;
   uint16_t subsystem = 3, machine = 0;  // machine 0 follows is64
   std::vector<Dll> dlls;
@@ -38,7 +38,7 @@ struct PeBuilder {
       dirs[14][0] = here(), dirs[14][1] = 72;
       size_t o = body.size();
       body.resize(o + 72);
-      set32(body, o + 16, 1);
+      set32(body, o + 16, mixed ? 0 : 1);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
     body.resize(body.size() + code);

@@ -1,6 +1,11 @@
 # Started by hand: does rscleanpc agree with a real Windows that has no Visual C++ runtime?
 name: windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        type: choice
+        options: [start, readme]
 
 permissions:
   contents: read
@@ -8,6 +13,7 @@ permissions:
 jobs:
   # The example in the README, with a published version. One of the two zips is broken on purpose.
   readme:
+    if: inputs.job == 'readme'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -16,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.2
+      - uses: Revengesuzuki/rsCleanPC@v0.1.4
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.2
+      - uses: Revengesuzuki/rsCleanPC@v0.1.4
         id: all
         continue-on-error: true
         with:
@@ -27,6 +33,7 @@ jobs:
       - run: test "${{ steps.all.outcome }}" = failure
 
   start:
+    if: inputs.job == 'start'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -45,7 +52,7 @@ jobs:
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
-            sidebyside = "starts 0" }
+            sidebyside = "starts 0"; dataonly = "starts 0" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
@@ -65,6 +72,9 @@ jobs:
             if ($got -ne $expected[$name]) { $bad++; $line += "  WRONG"; $text }
             $line
           }
+          # its DLL needs the missing runtime, and that is worth a note but not a warning
+          & build/Release/rscleanpc.exe --fail-on-warnings start/cases/dataonly
+          if ($LASTEXITCODE) { $bad++ }
           exit $bad
       - uses: ./
         with:

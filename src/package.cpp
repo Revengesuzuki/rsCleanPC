@@ -97,4 +97,9 @@ Package readFolder(const fs::path& folder) {
   return package;
 }
 
+std::string folderOf(const std::string& path) {
+  const size_t slash = path.rfind('/');
+  return slash == std::string::npos ? "" : path.substr(0, slash);
+}
+
 }  // namespace cleanpc

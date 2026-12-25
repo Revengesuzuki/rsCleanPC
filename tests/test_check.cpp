@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <tuple>
 
 using namespace cleanpc;
 using Dll = PeBuilder::Dll;
@@ -217,6 +218,100 @@ static void wrongProcessor() {
   for (const Finding& f : r.findings) CHECK(f.detail == (f.chain.front() == "a/app.exe" ? "lib32/own.dll" : "lib64/own.dll") && f.programs.size() == 1);
 }
 
+// An x64 plugin is not loaded by an x86 program, so the DLLs next to that program say nothing.
+static void pluginForAnotherProgram() {
+  PeBuilder x86;
+  x86.is64 = false;
+  x86.dlls = {{"vcruntime140.dll", {"memcpy"}}};
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("tools/update.exe", x86.build()).with("tools/vcruntime140.dll", dll({{"memcpy", ""}}, {}, false));
+  p.with("plugins/a.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::missingRuntime && !f.error && f.chain.front() == "plugins/a.dll");
+
+  // a .NET program can run as either
+  PeBuilder net;
+  net.is64 = false, net.dotNet = true;
+  Pack q;
+  q.with("app.exe", net.build()).with("vcruntime140.dll", dll({{"memcpy", ""}})).with("plugins/a.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(check(q).findings.empty());
+}
+
+// A DLL that only carries icons or texts still imports what the compiler adds to every DLL.
+static void dllWithoutCode() {
+  const std::vector<Dll> startup = {{"VCRUNTIME140.dll", {"__std_type_info_destroy_list", "memset", "_except_handler4_common"}},
+                                    {"api-ms-win-crt-runtime-l1-1-0.dll", {"_initterm", "_initterm_e", "_cexit"}},
+                                    {"KERNEL32.dll", {"GetCurrentProcessId", "TerminateProcess"}}};
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("icons.dll", dll({}, startup));
+  Report r = check(p);
+  CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].find("icons.dll") != std::string::npos && r.notChecked[0].find("vcruntime140.dll") != std::string::npos);
+  p.with("vcruntime140.dll", dll({{"__std_type_info_destroy_list", ""}, {"memset", ""}, {"_except_handler4_common", ""}}));
+  CHECK(check(p).findings.empty() && check(p).notChecked.empty());
+
+  Pack library;
+  library.with("icons.dll", dll({}, startup));
+  CHECK(check(library).findings.empty() && check(library).notChecked.size() == 1);
+
+  // the names that Visual Studio 2022 leaves in an empty x64 DLL
+  for (const char* n : {"DisableThreadLibraryCalls", "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetSystemTimeAsFileTime", "InitializeSListHead", "IsDebuggerPresent",
+                        "IsProcessorFeaturePresent", "QueryPerformanceCounter", "RtlCaptureContext", "RtlLookupFunctionEntry", "RtlVirtualUnwind", "SetUnhandledExceptionFilter", "TerminateProcess",
+                        "UnhandledExceptionFilter", "__C_specific_handler", "__std_type_info_destroy_list", "memcpy", "memset", "_cexit", "_configure_narrow_argv", "_execute_onexit_table",
+                        "_initialize_narrow_environment", "_initialize_onexit_table", "_initterm", "_initterm_e", "_seh_filter_dll", "_except_handler4_common"})
+    CHECK(isStartupFunction(n));
+  CHECK(!isStartupFunction("CreateThread") && !isStartupFunction(""));
+
+  // each of these can do something
+  std::vector<Dll> hook = startup;
+  hook[2].functions.push_back("CreateThread");
+  PeBuilder net;
+  net.isDll = net.dotNet = net.mixed = true;
+  net.dlls = startup;
+  for (const auto& code : {dll({{"run", ""}}, startup), dll({}, hook), net.build()}) {
+    Pack q;
+    q.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("a.dll", code);
+    CHECK(only(check(q)).rule == Rule::missingRuntime);
+  }
+}
+
+// The advice to ship a DLL is wrong when it belongs to a driver or to another program.
+static void installedBySomethingElse() {
+  Pack p;
+  p.with("app.exe", exe({{"nvcuda.dll", {"x"}}, {"vulkan-1.dll", {"x"}}, {"python312.dll", {"x"}}, {"wpcap.dll", {"x"}, true}}));
+  const std::string s = textReport(check(p), {}, false);
+  CHECK(s.find("nvcuda.dll is missing\n  why: It is not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs it.\n  fix: Say in your README that users need an NVIDIA graphics driver, and use --allow nvcuda.dll\n") != std::string::npos);
+  CHECK(s.find("Windows 11 25H2. On other versions a graphics driver installs it.\n  fix: Say in your README that users need a graphics driver, and use --allow vulkan-1.dll\n") != std::string::npos);
+  CHECK(s.find("Python installs it.\n  fix: Put it next to app.exe. ") != std::string::npos);  // may be shipped
+  CHECK(s.find("\n  wpcap.dll, needed by app.exe (Npcap installs it)\n") != std::string::npos);
+  CHECK(installedBy("d3dx9_43.dll").who == installedBy("xinput1_3.dll").who && !installedBy("d3dx9_43.dll").who.empty());
+  for (const char* n : {"own.dll", "xinput1_4.dll", "xaudio2_9.dll", "python.dll", "python3_helper.dll", "jvm2.dll"}) CHECK(installedBy(n).who.empty());
+}
+
+// One folder that a program does not look into is one problem, however many DLLs are in it.
+static void otherFolderIsReportedOnce() {
+  Pack p;
+  p.with("bin/main.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("bin/a.dll", dll({{"x", ""}})).with("bin/b.dll", dll({{"x", ""}})).with("lib/c.dll", dll({{"x", ""}}));
+  p.with("tool/tool.exe", exe({{"a.dll", {"x"}}, {"b.dll", {"x"}}, {"c.dll", {"x"}}}));
+  const Report r = check(p);
+  CHECK(r.findings.size() == 2 && r.errors() == 1);
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.find("warning: tool/tool.exe may not start: a.dll and b.dll are in another folder\n  why: They are in the package in the folder bin, but Windows does not look there.") != std::string::npos);
+  CHECK(s.find("\n  fix: Put copies next to tool/tool.exe, or use --allow a.dll --allow b.dll\n") != std::string::npos);
+  CHECK(githubReport(r, {}, false, "x").find("or add a.dll b.dll to allow") != std::string::npos);
+
+  p.with("tool/second.exe", exe({{"a.dll", {"x"}}}));  // and has only one of the two problems
+  CHECK(check(p).findings.size() == 3);
+}
+
+static void onlyForAnotherProcessor() {
+  Pack p;
+  p.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}, {"own.dll", {"x"}}}));
+  p.with("x86/vcruntime140.dll", dll({{"memcpy", ""}}, {}, false)).with("x86/own.dll", dll({{"x", ""}}, {}, false));
+  const std::string s = textReport(check(p), {}, false);
+  CHECK(s.find("It belongs to the Visual C++ runtime. The package has it only for x86, and a new Windows does not have it.") != std::string::npos);
+  CHECK(s.find("The package has it only for x86, and it is not part of Windows 10 22H2.") != std::string::npos);
+}
+
 static void onlySomeWindows() {
   Pack p;
   p.with("app.exe", exe({{"vulkan-1.dll", {"x"}}}));
@@ -239,6 +334,15 @@ static void olderRuntime() {
   p.with("new.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 44));
   const Finding f = only(check(p));
   CHECK(f.rule == Rule::olderRuntime && !f.error && f.detail == "14.36 but 14.44" && f.neededBy.size() == 1);
+
+  // Visual Studio does not renew the runtime every time. 17.7 brings toolset 14.37 and runtime 14.36.
+  for (auto [version, toolset, old] : {std::tuple{36, 37, false}, {38, 39, false}, {40, 41, false}, {42, 43, false}, {38, 41, true}, {40, 42, true}, {42, 44, true}, {50, 51, true}}) {
+    PeBuilder shipped = runtime;
+    shipped.version = {14, uint16_t(version), 1, 0};
+    Pack s;
+    s.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, toolset)).with("vcruntime140.dll", shipped.build());
+    CHECK(check(s).findings.size() == (old ? 1 : 0));
+  }
 
   // a plugin elsewhere need not be loaded by the program next to this runtime
   Pack q;
@@ -460,6 +564,11 @@ int main() {
   forwardedFunction();
   notWhereWindowsLooks();
   wrongProcessor();
+  pluginForAnotherProgram();
+  dllWithoutCode();
+  installedBySomethingElse();
+  otherFolderIsReportedOnce();
+  onlyForAnotherProcessor();
   onlySomeWindows();
   olderRuntime();
   privateAssembly();
