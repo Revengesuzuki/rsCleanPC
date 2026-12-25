@@ -88,7 +88,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
-3. By 10 January: Action, zip input, README, working 0.1. Run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
+3. By 10 January: a DLL needed at start that is only in another folder becomes an error; Action, zip input, README, working 0.1. Run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
 4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
 5. From 21 January: audit and bug fixes only. Final version on 23 January.
 
@@ -106,7 +106,22 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check: start test programs in a Windows Server Core container on GitHub Actions, by hand and only a few times. First confirm the container has no Visual C++ runtime. One runtime-dependent program must fail there and its static twin must start.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): ten small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders.
+
+| Program | Windows | rscleanpc |
+|---|---|---|
+| static runtime | starts | no errors |
+| dynamic runtime, not shipped | 0xC0000135 | error |
+| dynamic runtime, shipped | starts | no errors |
+| debug runtime | 0xC0000135 | error |
+| own DLL shipped | starts | no errors |
+| own DLL missing | 0xC0000135 | error |
+| own DLL without a needed function | 0xC0000139 | error |
+| own DLL in a subfolder | 0xC0000135 | warning only |
+| own DLL missing, but delay-loaded and never used | starts | warning |
+| rscleanpc.exe itself | starts | no errors |
+
+The subfolder case should be an error, because the program did not start. None of the 142 trial releases has it, so the change adds no false alarm there. It is the first change of step 3.
 
 ## When to stop
 
