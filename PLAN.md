@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: step 1 is done. Step 2 is next.
+Status, 25 December: steps 1 and 2 are done. Step 3 is next.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -49,11 +49,11 @@ False alarms seen in the trial:
 - `icu.dll` and `bthprops.cpl` are part of Windows but were not in the list (8 releases, 1 of them at start).
 - API set names (`api-ms-win-*`) were looked up in the package. Windows 10 does not load them from there.
 
-All three causes now have a test in `tests/test_windows_list.cpp`.
+All three causes now have a test in `tests/test_windows_list.cpp` or `tests/test_check.cpp`.
 
 ## Version 0.1
 
-Input: a folder or a zip. Output: text, or GitHub annotations in the Action. Exit code 0 for no findings, 1 for findings, 2 when the check could not run.
+Input: a folder or a zip. Output: text, or GitHub annotations in the Action. Exit code 1 for errors, 2 when a file could not be read or there was nothing to check, 0 otherwise. Warnings only count with `--fail-on-warnings`.
 
 Errors:
 
@@ -65,14 +65,16 @@ Errors:
 Warnings:
 
 - the same problems in delay-loaded DLLs or in files no exe needs at start
-- a DLL that is packaged where Windows will not look for it
+- a DLL needed at start that is packaged where Windows will not look for it
 - a packaged runtime older than the linker version of a file that uses it
 - a runtime installer in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
 
+A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
+
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
-Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, unknown API sets, files built by linkers that do not record a toolset version, and installers.
+Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, unknown API sets, plugins that use DLLs from another folder of the package, whether Windows itself has every function that is used, files built by linkers that do not record a toolset version, and installers.
 
 ## Windows DLL list
 
@@ -85,7 +87,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 ## Order of work
 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
-2. By 5 January: resolution rules, findings, exit codes, tests with small binaries built by MinGW and lld.
+2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. By 10 January: Action, zip input, README, working 0.1. Run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
 4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
 5. From 21 January: audit and bug fixes only. Final version on 23 January.
@@ -95,6 +97,14 @@ Results of step 1:
 - The reader and llvm-readobj 18 gave the same imports and exports for 2,324 of 2,325 files from the trial releases. llvm-readobj could not read the last one. 86 of the 2,325 are 16-bit files that neither accepts.
 - Five minutes of libFuzzer on two cores (1.7 million runs) with the address and undefined behaviour sanitizers found no crash or hang.
 - A file cut short at any byte is either reported as damaged or gives the full result.
+
+Results of step 2, on the 142 releases of the trial:
+
+- 30 releases have errors, 31 errors in total: 28 releases lack the Visual C++ runtime, and two contain a Cygwin or MSYS2 program without its DLLs.
+- All 31 were confirmed with llvm-readobj, a file search and delvewheel's list: the program imports the DLL, it is not next to the program, and it is not part of Windows. The Cygwin and MSYS2 cases are probably intended, because those programs are made for that environment.
+- 13 releases have warnings, 17 in total.
+- The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
+- Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
 Real Windows check: start test programs in a Windows Server Core container on GitHub Actions, by hand and only a few times. First confirm the container has no Visual C++ runtime. One runtime-dependent program must fail there and its static twin must start.
 
