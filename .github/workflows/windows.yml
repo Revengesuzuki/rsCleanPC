@@ -88,11 +88,15 @@ jobs:
           & build/Release/rscleanpc.exe --fail-on-warnings start/cases/dataonly
           if ($LASTEXITCODE) { $bad++ }
           if ($bad) { exit $bad }
-      # The container has .NET Framework 4.8 and no other .NET. All programs that do not start get a warning.
+      # The container has .NET Framework 4.8 and no other .NET. All programs that do not start get a warning or an error.
       - shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $expected = [ordered]@{ fx = "starts"; fx481 = "fails"; fx20 = "fails"; needsdotnet = "fails"; bringsdotnet = "starts" }
+          # a program with its own .NET, and copies of it that lack one file. The last one is only needed later.
+          $lacks = [ordered]@{ complete = ""; noapp = "app.dll"; nohostfxr = "hostfxr.dll"; nohostpolicy = "hostpolicy.dll"; nocoreclr = "coreclr.dll"
+            noclrjit = "clrjit.dll"; nocorelib = "System.Private.CoreLib.dll"; nolib = "lib.dll" }
+          foreach ($name in $lacks.Keys) { $expected[$name] = if ($name -in "complete", "nolib") { "starts" } else { "fails" } }
           foreach ($name in $expected.Keys) { New-Item -ItemType Directory dotnet/cases/$name | Out-Null }
           'class App { static void Main() { System.Console.WriteLine("started"); } }' | Set-Content dotnet/app.cs
           & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:dotnet\cases\fx\app.exe dotnet\app.cs
@@ -105,18 +109,31 @@ jobs:
           dotnet new console -o dotnet/new/app | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained false -o dotnet/cases/needsdotnet | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained true -o dotnet/cases/bringsdotnet | Out-Null
+          dotnet new classlib -o dotnet/new/lib | Out-Null
+          dotnet add dotnet/new/app reference dotnet/new/lib | Out-Null
+          "if (args.Length > 0) Later();`nSystem.Console.WriteLine(1);`nstatic void Later() => System.Console.WriteLine(new lib.Class1());" | Set-Content dotnet/new/app/Program.cs
+          dotnet publish dotnet/new/app -r win-x64 --self-contained true -o dotnet/complete | Out-Null
+          foreach ($name in $lacks.Keys) {
+            Copy-Item dotnet/complete/* dotnet/cases/$name -Recurse
+            if ($lacks[$name]) { Remove-Item "dotnet/cases/$name/$($lacks[$name])" }
+          }
           $loop = "foreach (`$n in '$($expected.Keys -join "','")') { & C:\cases\`$n\app.exe | Out-Null; `$n + ' ' + `$LASTEXITCODE }"
           $output = docker run --rm -v "${PWD}\dotnet\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -Command $loop
           $output
           $bad = 0
           foreach ($name in $expected.Keys) {
             $code = (($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
-            $text = & build/Release/rscleanpc.exe --fail-on-warnings "dotnet/cases/$name"
+            $strict = if ($lacks.Contains($name)) { @() } else { @("--fail-on-warnings") }  # a missing file is an error
+            $text = & build/Release/rscleanpc.exe @strict "dotnet/cases/$name"
             $got = $(if ($code -eq "0") { "starts" } else { "fails" })
             $line = "{0,-12} {1,-6} expected {2,-6} result {3}, rscleanpc {4}" -f $name, $got, $expected[$name], $code, $LASTEXITCODE
             if ($got -ne $expected[$name] -or $LASTEXITCODE -ne [int]($got -eq "fails")) { $bad++; $line += "  WRONG"; $text }
             $line
           }
+          & build/Release/rscleanpc.exe --fail-on-warnings dotnet/cases/complete
+          if ($LASTEXITCODE) { $bad++ }
+          & build/Release/rscleanpc.exe --fail-on-warnings dotnet/cases/nolib
+          if ($LASTEXITCODE -ne 1) { $bad++ }
           exit $bad
       - uses: ./
         with:
