@@ -43,6 +43,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::otherFolder: return (f.error ? fails : may) + dlls + " is in another folder";
     case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
     case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
+    case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
     case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
   }
   return {};
@@ -69,6 +70,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     }
     case Rule::someWindows: return "It is only part of " + f.detail + ".";
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
+    case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
   }
   return {};
@@ -94,6 +96,7 @@ std::string fix(const Finding& f, bool library, bool action) {
       return "Put a copy " + beside + ", or " + allow;
     case Rule::someWindows: return "Ship it, or raise the oldest Windows you support" + std::string(action ? " (windows)." : " (--windows).");
     case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
+    case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
   }
   return {};

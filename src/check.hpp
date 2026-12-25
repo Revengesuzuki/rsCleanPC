@@ -25,6 +25,7 @@ enum class Rule {
   someWindows,
   olderRuntime,
   mutexCrash,
+  qtPlugin,
 };
 
 struct Finding {

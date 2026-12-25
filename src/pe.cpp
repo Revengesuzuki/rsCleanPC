@@ -119,6 +119,9 @@ class Reader {
       if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset)) return false;
       x.rawOffset &= ~0x1FFu;  // the loader rounds down as well
       sections_.push_back(x);
+      // Windows refuses a file that ends before its last section does, also when the tables are intact.
+      const uint32_t needed = x.virtualSize ? std::min(x.rawSize, x.virtualSize) : x.rawSize;
+      if (uint64_t(x.rawOffset) + needed > b_.size()) problem("the end of the file is missing");
     }
     return true;
   }
