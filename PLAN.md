@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open. Of step 4, the runtime version rule is done and the second sample is open. The first full audit of the code is done, and the miss rate was measured on packages that were broken on purpose.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. No planned step is open before the final audit from 21 January. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -10,7 +10,7 @@ Will your Windows build start on a PC that has never seen Visual Studio?
 
 Go, with a narrow scope. No maintained tool was found that reads a whole release folder on Linux, knows which DLLs a clean Windows has, fails the build when the Visual C++ runtime is missing, and compares runtime versions.
 
-Two small tools from December 2026 come close, so the difference has to be shown with numbers, not claimed:
+Two small tools from December 2026 come close. They were run on the same releases, see "Comparison with the two closest tools" below.
 
 | Tool | What it covers | What it leaves open |
 |---|---|---|
@@ -20,7 +20,7 @@ Two small tools from December 2026 come close, so the difference has to be shown
 | dependency_runner | Runs on Linux | Needs a copy of a real Windows folder. No failing exit code found. |
 | checkdll, dll-resolution-explainer, WinDepends | Inspect the current PC | A developer's PC already has the missing file. |
 
-This comes from reading their READMEs and source on 25 December. None of them has been run next to rsCleanPC yet.
+The table comes from reading their READMEs and source on 25 December.
 
 ## Trial
 
@@ -67,10 +67,11 @@ Errors:
 Warnings:
 
 - the same problems in delay-loaded DLLs or in files no exe needs at start
-- the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both.
+- the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both. The `_internal` folder of a PyInstaller program counts too.
 - a packaged runtime older than the linker version of a file that uses it
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
+- `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
 A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
 
@@ -90,8 +91,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
-3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Still open, by 10 January: run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
-4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule (done on 25 December, see below); fixes.
+3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. steam-release-doctor and PEDep were run on the same releases, also on 25 December.
+4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
 5. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
@@ -108,7 +109,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): eleven small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last row was added later the same day.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last two rows were added later the same day.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -123,6 +124,7 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | own DLL missing, but delay-loaded and never used | starts | warning |
 | rscleanpc.exe itself | starts | no errors |
 | `std::mutex` with runtime 14.34 | 0xC0000005 | error |
+| Visual C++ 2008 style, `msvcr90.dll` not shipped | starts | warning, since 0.1.3 |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -183,10 +185,70 @@ Results of the broken packages, 25 December:
 
 A Qt program without `qwindows.dll` is a new warning. Under Wine, Qt Linguist without that file showed only the message that no Qt platform plugin could be initialized, and it opened normally with it. Programs that use Qt Gui without opening a window do not need the file, so this is not an error.
 
+## Comparison with the two closest tools
+
+Done on 25 December with steam-release-doctor 1.7.0 (commit cc03880) and PEDep 0.2.0 (commit 4246dc6), on Linux. The 150 releases of the trial were drawn again from the same Scoop commits with the same seed and downloaded again. The same 142 could be analysed, with the same 2,325 files, and rscleanpc gave the same 30 releases with errors as before.
+
+steam-release-doctor got the unpacked folder, and only its findings about DLLs count here. It also looks for passwords, Steam files and other things, which is not compared. PEDep takes single files, so it got every exe of a release, or every DLL if there was no exe. The one release it misses has a program without the ending .exe, which it was not given.
+
+| | rscleanpc | steam-release-doctor | PEDep |
+|---|---|---|---|
+| **First sample, 30 releases with a program that lacks a DLL** | | | |
+| names every missing DLL, as an error | 30 | 2 | 30 |
+| names every missing DLL, as an error or as information | 30 | 29 | 30 |
+| **First sample, 112 other releases** | | | |
+| fails because of a DLL | 0 | 30 | 110 |
+| **Second sample, 74 releases with a program that lacks a DLL** | | | |
+| names every missing DLL, as an error | 74 | 4 | 73 |
+| names every missing DLL, as an error or as information | 74 | 66 | 73 |
+| **Second sample, 214 other releases** | | | |
+| fails because of a DLL | 0 | 59 | 213 |
+
+The numbers for rscleanpc are from 0.1.3. It was adjusted on both samples, so its zeros in this table are not an independent result. The section on the second sample has that.
+
+What this means, without making it look better than it is:
+
+- Both tools find nearly the same programs. Nobody needs rscleanpc to learn that `vcruntime140.dll` is imported and not in the package.
+- PEDep fails almost every release on Linux, because it reports `kernel32.dll` and other parts of Windows as missing there. On Windows it uses the DLLs of the PC it runs on. A small test with a stand-in for that folder showed that a runtime on that PC turns the error into a warning with exit code 0, and developer PCs and GitHub's Windows runners have it.
+- If every DLL that Windows has is taken out of PEDep's output, it finds the same releases and has no false alarm. It then also fails 1 and 7 releases for which rscleanpc only warns. So on a Windows PC without the runtime it would do this job about as well. If it learns which DLLs Windows has, this project has little left that is special. With its own shorter list taken out, 21 and 31 of the other releases still fail.
+- steam-release-doctor calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
+- What only rscleanpc has is the list of what each Windows version contains, an exit code that can be used on any machine, the runtime version rules and reading zip files.
+
+Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Look at both again on 10 January, because both are new and change quickly.
+
+## Second sample
+
+Rule, written down before any of these releases was downloaded: go through the same shuffled list from place 151, skip a project whose GitHub repository was already met, and take the first 300. Releases that cannot be read are not replaced. The list is made from every manifest in Scoop's Main (commit fd438606) and Extras (commit 4864fd0) whose only 64-bit download is a zip of a GitHub release, in the order of the file names, shuffled by Python's `random` with seed 20261225.
+
+- 288 of the 300 could be analysed, with 8,699 Windows files. Two were over the limit of 500 MB, nine have no Windows binaries, and one is an installer that Scoop only renames to .zip.
+- Version 0.1.2, which had never seen them, reported errors in 75 releases. In 72 of them the Visual C++ runtime is missing. For 65 of those, neither the README nor the documents in the package mention it, and for one no README was found.
+- Every "missing" was checked with a separate script that uses llvm-readobj and delvewheel's list instead of rscleanpc's own reader and list. It found the same releases. It also found 6 more, and rscleanpc has a warning for each: three ship an installer for the runtime, and in three the DLL lies next to another program of the package.
+- Reading a release as a zip and as an unpacked folder gave the same report for all 142 and 288.
+
+Wrong errors in 0.1.2: 2 of 288 releases, or 0.7%. That is below the limit of 1 in 50. With so few cases the true rate could still be up to 2.2% (one-sided 95% limit).
+
+- One program from Visual C++ 2008 names its runtime in the manifest. Winbindex lists `msvcr90.dll` and `msvcr80.dll` in WinSxS as parts of Windows updates for 1709 to 1909, though not in the install images. The clean Windows Server 2022 container has both, as versions 9.0.30729.9635 and 8.0.50727.9680, and a small program that needs `msvcr90.dll` in this way starts there. It is a warning now and not silent, because Windows 10 and 11 were not tried.
+- One PyInstaller package has a helper program that is started by the main program. PyInstaller tells Windows to look in its `_internal` folder, and [programs it starts inherit that](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setdlldirectoryw). Two DLLs in that folder were reported as not found. They get a warning now. The other errors in that release are right.
+
+The sample also showed errors that were right but badly explained. All have a test now:
+
+- When a plugin needed one more runtime DLL than the program, the error said that the program needed both (4 releases in the two samples).
+- When a package has programs for x86 and x64, the report could point to the copy of a DLL for the other processor (2 releases).
+- A debug DLL that is in the package was listed as missing next to one that really is. This one was found while fixing the first.
+
+After the fixes, 74 of the 288 releases have errors and no wrong error is known. That is not a new measurement, because the fixes were made with these releases in view.
+
+Limits:
+
+- None of these programs was started. An error is called right when the DLL is imported at the start, is not in the package and is not part of Windows.
+- Right does not always mean important. In some releases only a helper program is affected, or one that is meant for Cygwin or MSYS2.
+- Only errors were checked one by one. 36 releases have warnings, and those were not.
+- Scoop leans towards command line tools, as in the first sample.
+
 ## When to stop
 
-- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so.
-- If more than 1 in 50 releases in the second sample gets a wrong error, 1.0 is not released until that is fixed.
+- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. PEDep would if it knew what Windows contains.
+- If more than 1 in 50 releases in the second sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288.
 
 ## Known limits
 

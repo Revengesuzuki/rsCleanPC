@@ -17,14 +17,16 @@ error: app.exe will not start: vcruntime140.dll is missing
 DLLs that a program loads by name while running cannot be seen here.
 ```
 
-I tried it on 142 Windows zip releases, picked at random from the GitHub projects in Scoop's lists. In 28 of them a program needs the Visual C++ runtime and the package does not have it. For 24 of those, neither the README nor the files in the package mention it. Scoop has many command line tools, so other kinds of software may do better or worse.
+I tried it on 430 Windows zip releases, picked at random from the GitHub projects in Scoop's lists. In 99 of them a program needs the Visual C++ runtime, and the package has neither the runtime nor its installer. For 88 of those, neither the README nor the files in the package mention it. Scoop has many command line tools, so other kinds of software may do better or worse.
+
+I wrote the rules while looking at the first 142. The other 288 were new to the program, and 2 of them got a wrong error. Both causes are fixed. I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 ## In a workflow
 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.2
+- uses: Revengesuzuki/rsCleanPC@v0.1.3
   with:
     path: dist/*.zip
 ```
@@ -63,13 +65,13 @@ A program in the package will not start because
 
 One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
-You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the compiler that built the files, and a DLL that only some versions of Windows have. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
+You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the compiler that built the files, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
 
 If the package has no exe, it is treated as a library, and every DLL in it has to load.
 
 ## Checked on a real Windows
 
-Eleven small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eleven folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the five that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
+Twelve small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same twelve folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the six that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
 
 ## Broken on purpose
 
