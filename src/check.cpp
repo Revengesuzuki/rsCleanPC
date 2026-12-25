@@ -159,7 +159,7 @@ class Checker {
     const Found f = find(dll, folders, file(from).pe.machine);
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
-      report(Rule::debugRuntime, atStart && !shipped, "", dll, shipped ? "shipped" : "", chain, from);
+      report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", chain, from);
       return;
     }
     switch (f.place) {
@@ -175,16 +175,20 @@ class Checker {
           fromOtherFolders_.insert(file(from).path);
           return;
         }
-        report(Rule::otherFolder, !mayStillStart(f.file), dll, dll, file(f.file).path, chain, from);
+        report(Rule::otherFolder, !mayStillStart(f.file), dll + " " + file(f.file).path, dll, file(f.file).path, chain, from);
         return;
       case Place::wrongProcessor: {
-        Finding& w = report(Rule::wrongProcessor, atStart, dll, dll, file(f.file).path, chain, from);
+        Finding& w = report(Rule::wrongProcessor, atStart, dll + " " + file(f.file).path, dll, file(f.file).path, chain, from);
         w.wants = machineName(file(from).pe.machine);
         w.has = machineName(file(f.file).pe.machine);
         return;
       }
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
+          if (isSideBySideRuntime(dll) && wantsSideBySide(from, v)) {
+            report(Rule::sideBySide, false, std::to_string(v), dll, "", chain, from);
+            return;
+          }
           // the installer may put it there, but nothing shows that it runs
           const auto& all = p_.runtimeInstallers;
           const auto installer = std::find_if(all.begin(), all.end(), [&](const RuntimeInstaller& r) { return (!r.version || r.version == v) && (!r.machine || r.machine == file(from).pe.machine); });
@@ -246,7 +250,24 @@ class Checker {
 
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
   // that way, and only the program that loads a plugin knows where it looks.
-  bool mayStillStart(size_t dll) const { return file(*root_).pe.isDll || exeFolders_.contains(file(dll).folder); }
+  bool mayStillStart(size_t dll) const {
+    const std::string& folder = file(dll).folder;
+    if (file(*root_).pe.isDll || exeFolders_.contains(folder)) return true;
+    // A PyInstaller program calls SetDllDirectory for its _internal folder, and the programs it starts inherit that.
+    constexpr std::string_view kInternal = "_internal";
+    if (!folder.ends_with(kInternal)) return false;
+    std::string program = folder.substr(0, folder.size() - kInternal.size());
+    if (!program.empty() && program.back() != '/') return false;
+    if (!program.empty()) program.pop_back();
+    return exeFolders_.contains(program) && file(*root_).folder.starts_with(folder + "/");
+  }
+
+  // Programs from Visual C++ 2005 and 2008 name the runtime in their manifest and get it from WinSxS.
+  bool wantsSideBySide(size_t from, int version) const {
+    const std::string assembly = "microsoft.vc" + std::to_string(version) + ".crt";
+    auto names = [&](size_t i) { return lower(file(i).pe.manifest).find(assembly) != std::string::npos; };
+    return names(from) || (root_ && names(*root_));
+  }
 
   Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
     // Windows 10 always uses its own copy of this one
@@ -261,7 +282,7 @@ class Checker {
           if (!wrong) wrong = i;
         }
       for (size_t i : it->second)
-        if (file(i).pe.machine == machine && (!elsewhere || (!exeFolders_.contains(file(*elsewhere).folder) && exeFolders_.contains(file(i).folder)))) elsewhere = i;
+        if (file(i).pe.machine == machine && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
     }
     if (w.state == Presence::always) return {Place::windows, 0, ""};
     if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
@@ -351,6 +372,7 @@ class Checker {
   }
 
   Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from) {
+    if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
     Finding& f = findings_[{rule, error, group}];
     if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
     f.rule = rule;
@@ -373,7 +395,8 @@ class Checker {
           e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
           e.programs.insert(f.programs.begin(), f.programs.end());
           for (const std::string& d : f.dlls)
-            if (std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end()) e.dlls.push_back(d);
+            if (std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end()) e.later.emplace_back(d, firstUser_.at({group, d}));
+          std::sort(e.later.begin(), e.later.end());
           continue;
         }
       }
@@ -381,6 +404,8 @@ class Checker {
     for (auto& [key, f] : findings_) {
       const auto& [rule, error, group] = key;
       if (!error && findings_.contains({rule, true, group})) continue;
+      // a Release build gets rid of these too
+      if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
       r_.findings.push_back(std::move(f));
     }
@@ -413,6 +438,7 @@ class Checker {
   std::set<std::tuple<size_t, std::string, bool>> forwards_;
   std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_;
   std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
+  std::map<std::pair<std::string, std::string>, std::string> firstUser_;  // group and DLL of a warning, and the first file that needs it
 };
 
 }  // namespace

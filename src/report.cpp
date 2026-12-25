@@ -45,6 +45,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
     case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
     case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
+    case Rule::sideBySide: return may + dlls + are + " not in the package";
   }
   return {};
 }
@@ -72,6 +73,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
+    case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Some versions of Windows keep a copy in WinSxS for programs like this one. It is not known whether all do.";
   }
   return {};
 }
@@ -98,6 +100,7 @@ std::string fix(const Finding& f, bool library, bool action) {
     case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
+    case Rule::sideBySide: return "Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.";
   }
   return {};
 }
@@ -106,6 +109,7 @@ std::string details(const Finding& f, const std::string& indent, const std::stri
   std::string s = indent + "why: " + reason(f, windows) + "\n";
   if (f.chain.size() > 2) s += indent + "how: " + join(f.chain, " -> ") + "\n";
   s += indent + "fix: " + fix(f, library, action) + "\n";
+  for (const auto& [dll, user] : f.later) s += indent + "also: " + dll + " is missing too. It is not needed at the start, but " + user + " needs it.\n";
   const std::set<std::string>& all = f.programs.size() > 1 ? f.programs : f.neededBy;
   std::vector<std::string> others;
   for (const std::string& n : all)

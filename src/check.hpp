@@ -26,6 +26,7 @@ enum class Rule {
   olderRuntime,
   mutexCrash,
   qtPlugin,
+  sideBySide,
 };
 
 struct Finding {
@@ -36,6 +37,7 @@ struct Finding {
   std::string wants, has;          // processors, for wrongProcessor
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
+  std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it
   std::set<std::string> programs;  // what does not start because of it, empty when the DLL is only needed later
 };
 
