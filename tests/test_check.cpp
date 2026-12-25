@@ -71,6 +71,16 @@ static void missingRuntime() {
   const Report i = check(p);
   CHECK(!only(i).error && only(i).detail == "VC_redist.x64.exe");
   CHECK(i.exitCode(false) == 0 && i.exitCode(true) == 1);
+
+  // but only one for this runtime and processor counts
+  PeBuilder installer;
+  installer.version = {12, 0, 40664, 0};
+  for (const char* name : {"vcredist_x64.exe", "vc_redist.x86.exe"}) {
+    Pack q;
+    q.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}})).with(name, installer.build());
+    CHECK(only(check(q)).error);
+    installer.version = {14, 44, 1, 0};
+  }
 }
 
 static void missingDll() {
@@ -106,12 +116,22 @@ static void aLibraryHasNoProgram() {
   CHECK(only(r).rule == Rule::missingRuntime && only(r).error);
 }
 
+static void aPluginMayUseItsProgram() {
+  Pack p;
+  p.with("plugin.dll", dll({{"run", ""}}, {{"host.exe", {"f"}}}));
+  CHECK(check(p).findings.empty() && check(p).notChecked.size() == 1);
+}
+
 static void debugBuild() {
   Pack p;
   p.with("app.exe", exe({{"VCRUNTIME140D.dll", {"x"}}, {"ucrtbased.dll", {"x"}}}));
-  p.with("ucrtbased.dll", dll({{"x", ""}}));  // shipping it does not make it right
+  p.with("ucrtbased.dll", dll({{"x", ""}}));
   const Report r = check(p);
   CHECK(only(r).rule == Rule::debugRuntime && only(r).error && only(r).dlls.size() == 2);
+
+  // with all of them the program starts, but nobody may ship them
+  p.with("vcruntime140d.dll", dll({{"x", ""}}));
+  CHECK(only(check(p)).rule == Rule::debugRuntime && !only(check(p)).error);
 }
 
 static void missingFunction() {
@@ -158,7 +178,7 @@ static void wrongProcessor() {
   Pack p;
   p.with("app.exe", exe({{"own.dll", {"run"}}}));
   p.with("own.dll", dll({{"run", ""}}, {}, false));
-  CHECK(only(check(p)).rule == Rule::wrongProcessor && only(check(p)).error);
+  CHECK(only(check(p)).rule == Rule::wrongProcessor && only(check(p)).error && only(check(p)).wants == "x64" && only(check(p)).has == "x86");
   p.with("x64/own.dll", dll({{"run", ""}}));
   CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error);
 }
@@ -193,6 +213,32 @@ static void olderRuntime() {
   CHECK(check(q).findings.empty());
 }
 
+// Built with toolset 14.40 or later, a std::mutex cannot be locked by runtimes up to 14.34.
+static void mutexNeedsANewerRuntime() {
+  auto runtime = [](uint16_t minor) {
+    PeBuilder b;
+    b.isDll = true;
+    b.exports = {{"_Mtx_lock", ""}, {"_Mtx_init_in_situ", ""}};
+    b.version = {14, minor, 1, 0};
+    return b.build();
+  };
+  auto finding = [&](uint16_t minor, int linker, std::vector<std::string> functions) {
+    Pack p;
+    p.with("app.exe", exe({{"msvcp140.dll", std::move(functions)}}, linker)).with("msvcp140.dll", runtime(minor));
+    return only(check(p));
+  };
+  const Finding crash = finding(34, 40, {"_Mtx_lock"});
+  CHECK(crash.rule == Rule::mutexCrash && crash.error && crash.detail == "14.34");
+  CHECK(finding(36, 40, {"_Mtx_lock"}).rule == Rule::olderRuntime);                       // not tried
+  CHECK(finding(34, 38, {"_Mtx_lock"}).rule == Rule::olderRuntime);                       // old kind of mutex
+  CHECK(finding(34, 44, {"_Mtx_lock", "_Mtx_init_in_situ"}).rule == Rule::olderRuntime);  // asked for the old kind
+
+  // a plugin takes the runtime down too, but not at start
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("plugin.dll", dll({}, {{"msvcp140.dll", {"_Mtx_lock"}}})).with("msvcp140.dll", runtime(34));
+  CHECK(only(check(p)).rule == Rule::mutexCrash && !only(check(p)).error);
+}
+
 static void privateAssembly() {
   PeBuilder b;
   b.dlls = {{"msvcr90.dll", {"x"}}};
@@ -202,6 +248,11 @@ static void privateAssembly() {
   CHECK(only(check(p)).rule == Rule::missingRuntime);
   p.with("Microsoft.VC90.CRT/msvcr90.dll", dll({{"x", ""}}));
   CHECK(check(p).findings.empty());
+
+  Pack lines;  // the same manifest with a line for each attribute
+  b.manifest = "<assembly><dependency><dependentAssembly><assemblyIdentity\n\ttype='win32'\n\tname='Microsoft.VC90.CRT'/></dependentAssembly></dependency></assembly>";
+  lines.with("app.exe", b.build()).with("Microsoft.VC90.CRT/msvcr90.dll", dll({{"x", ""}}));
+  CHECK(check(lines).findings.empty());
 }
 
 // Some packages carry API set files for old Windows versions. Windows 10 does not load them.
@@ -257,13 +308,59 @@ static void installersAreNotRead() {
   CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 installers or archives"));
 }
 
+static void filesThatOnlyLookLikePrograms() {
+  std::vector<uint8_t> cut = exe({{"gone.dll", {"x"}}});
+  cut.resize(0x70);
+  Pack p;
+  p.with("ok.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("text.exe", {'v', 'e', 'r'}).with("cut.DLL", cut).with("empty.bin", {});
+  const Report r = check(p);
+  CHECK(r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 files are named like programs"));
+}
+
+static void separateDotNetRuntime() {
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("app.runtimeconfig.json", {});
+  CHECK(check(p).notChecked.size() == 1 && check(p).notChecked[0].starts_with("the .NET runtime"));
+  p.with("hostfxr.dll", dll({}));
+  CHECK(check(p).notChecked.empty());
+}
+
+static void namesCannotAddLines() {
+  Pack p;
+  p.with("app.exe", exe({{"x\n::error::y\x1b[2J.dll", {"f"}}, {"own.dll", {"a\nb"}}})).with("own.dll", dll({{"run", ""}}));
+  const std::string s = textReport(check(p), {}, false);
+  CHECK(s.find("\n::error") == std::string::npos && s.find('\x1b') == std::string::npos && s.find("a?b") != std::string::npos);
+}
+
+// A new user has to learn which file is missing, why the program does not start and what to do.
+static void everyFindingExplainsItself() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}})).with("tool.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"msvcp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}));
+  std::string s = textReport(check(p), {}, false);
+  CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
+  CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
+
+  for (int rule = 0; rule <= int(Rule::mutexCrash); rule++)
+    for (bool error : {true, false})
+      for (const char* detail : {"", "detail"}) {
+        Report r;
+        r.programs = r.checked = 1;
+        Finding f;
+        f.rule = Rule(rule), f.error = error, f.dlls = {"x.dll"}, f.detail = detail, f.chain = {"app.exe", "x.dll"}, f.wants = "x64", f.has = "x86";
+        r.findings = {f};
+        s = textReport(r, {}, false);
+        CHECK(s.find("x.dll") != std::string::npos && s.find("\n  why: ") != std::string::npos && s.find("\n  fix: ") != std::string::npos);
+      }
+}
+
 static void annotations() {
   Pack p;
   p.with("100%/app.exe", exe({{"gone.dll", {"x"}}, {"later.dll", {"x"}, true}}));
   const std::string s = githubReport(check(p), {}, false, "secret");
-  CHECK(s.starts_with("::error title=rsCleanPC::gone.dll is not in the package and not part of Windows%0A100%25/app.exe -> gone.dll%0AShip it"));
+  CHECK(s.starts_with("::error title=rsCleanPC::100%25/app.exe will not start: gone.dll is missing%0Awhy: It is not in the package and not part of Windows 10 22H2.%0Afix: Put it next to"));
+  CHECK(s.find("add gone.dll to allow") != std::string::npos && s.find("--allow") == std::string::npos);
   CHECK(s.find("\n::warning title=rsCleanPC::1 DLL that is needed later is not") != std::string::npos);
-  CHECK(s.find("\n::stop-commands::secret\nerror: gone.dll") != std::string::npos && s.ends_with("\n::secret::\n"));
+  CHECK(s.find("\n::stop-commands::secret\nerror: 100%/app.exe") != std::string::npos && s.ends_with("\n::secret::\n"));
   CHECK(githubReport(check(Package{}), {}, false, "secret").starts_with("::error title=rsCleanPC::nothing was checked"));
 }
 
@@ -296,6 +393,7 @@ int main() {
   missingDll();
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
+  aPluginMayUseItsProgram();
   debugBuild();
   missingFunction();
   forwardedFunction();
@@ -308,6 +406,11 @@ int main() {
   unreadableIsNotClean();
   otherKindsAreNamed();
   normalDelayLoads();
+  mutexNeedsANewerRuntime();
+  filesThatOnlyLookLikePrograms();
+  separateDotNetRuntime();
+  namesCannotAddLines();
+  everyFindingExplainsItself();
   installersAreNotRead();
   annotations();
   names();
