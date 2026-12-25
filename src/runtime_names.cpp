@@ -58,13 +58,13 @@ int runtimeForToolset(int minor) {
 }
 
 bool isStartupFunction(std::string_view function) {
-  // Visual Studio 2015 and later, x86 and x64
+  // Visual Studio 2017 and later, x86 and x64. Nearly every small DLL of the two samples has the x64 names.
   static constexpr std::string_view kNames[] = {
-      "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetSystemTimeAsFileTime", "InitializeSListHead", "IsDebuggerPresent",
+      "DisableThreadLibraryCalls", "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetSystemTimeAsFileTime", "InitializeSListHead", "IsDebuggerPresent",
       "IsProcessorFeaturePresent", "QueryPerformanceCounter", "RtlCaptureContext", "RtlLookupFunctionEntry", "RtlVirtualUnwind", "SetUnhandledExceptionFilter",
       "TerminateProcess", "UnhandledExceptionFilter", "__C_specific_handler", "__std_type_info_destroy_list", "_cexit", "_configure_narrow_argv",
       "_except_handler4_common", "_execute_onexit_table", "_initialize_narrow_environment", "_initialize_onexit_table", "_initterm", "_initterm_e",
-      "_seh_filter_dll", "memset"};
+      "_seh_filter_dll", "memcpy", "memset"};
   return std::binary_search(std::begin(kNames), std::end(kNames), function);
 }
 
