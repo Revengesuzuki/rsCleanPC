@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/locate.hpp"
+#include "../src/windows_list.hpp"
 #include "check.hpp"
 
 using namespace cleanpc;
@@ -26,21 +26,18 @@ static void missedInTheTrial() {
   CHECK(state("icu.dll", Arch::x64, 17763) == Presence::partly);  // came with 1903
 }
 
-// Some packages carry API set files for old Windows versions. Windows 10 does not load them.
-static void apiSetsAreNotLookedUpInThePackage() {
-  const std::set<std::string> beside = {"api-ms-win-core-synch-l1-1-0.dll", "ucrtbase.dll", "own.dll"};
-  CHECK(locate("api-ms-win-core-synch-l1-1-0.dll", beside, Arch::x64) == Source::apiSet);
-  CHECK(locate("API-MS-Win-Crt-Heap-l1-1-0.dll", {}, Arch::x64) == Source::apiSet);
-  CHECK(locate("ext-ms-win-ntuser-window-l1-1-0.dll", {}, Arch::x86) == Source::apiSet);
-  CHECK(locate("Own.dll", beside, Arch::x64) == Source::package);
-  CHECK(locate("own", beside, Arch::x64) == Source::package);  // Windows adds .dll
+static void apiSets() {
+  CHECK(isApiSet("API-MS-Win-Crt-Heap-l1-1-0.dll") && isApiSet("ext-ms-win-ntuser-window-l1-1-0.dll") && !isApiSet("kernel32.dll"));
+  CHECK(isKnownApiSet("api-ms-win-crt-heap-l1-1-0.dll"));
+  CHECK(isKnownApiSet("api-ms-win-core-file-l1-2-9.dll"));  // the last number does not matter
+  CHECK(!isKnownApiSet("api-ms-win-made-up-l1-1-0.dll"));
 }
 
 static void notPartOfWindows() {
   for (Arch arch : {Arch::x64, Arch::x86})
     for (const char* dll : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "concrt140.dll", "vcomp140.dll", "mfc140u.dll", "msvcr100.dll", "msvcr120.dll",
                             "vcruntime140d.dll", "ucrtbased.dll", "xinput1_3.dll", "d3dx9_43.dll"}) {
-      if (locate(dll, {}, arch) == Source::nowhere) continue;
+      if (state(dll, arch) == Presence::never) continue;
       fprintf(stderr, "%s should not be part of Windows\n", dll);
       failures++;
     }
@@ -51,7 +48,6 @@ static void onlySomeBuilds() {
   CHECK(v.state == Presence::partly);
   CHECK(v.where == "Windows 11 24H2, Windows 11 25H2");
   CHECK(state("vulkan-1.dll", Arch::x64, 26100) == Presence::always);
-  CHECK(locate("vulkan-1.dll", {}, Arch::x64) == Source::windowsPartly);
   CHECK(state("msvbvm60.dll", Arch::x86) == Presence::always);
   CHECK(state("msvbvm60.dll", Arch::x64) == Presence::never);
 }
@@ -59,7 +55,7 @@ static void onlySomeBuilds() {
 int main() {
   newerThanWindows7();
   missedInTheTrial();
-  apiSetsAreNotLookedUpInThePackage();
+  apiSets();
   notPartOfWindows();
   onlySomeBuilds();
   return failures != 0;

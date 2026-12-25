@@ -18,6 +18,7 @@ struct PeBuilder {
 
   bool is64 = true, isDll = false, dotNet = false;
   int linkerMajor = 14, linkerMinor = 44;
+  uint16_t subsystem = 3, machine = 0;  // machine 0 follows is64
   std::vector<Dll> dlls;
   std::vector<Exported> exports;
   std::vector<uint16_t> version;  // four numbers
@@ -45,7 +46,7 @@ struct PeBuilder {
     const size_t pe = 0x80, opt = pe + 24, optSize = is64 ? 240 : 224;
     set32(f, 0x3C, pe);
     set32(f, pe, 0x4550);
-    set16(f, pe + 4, is64 ? 0x8664 : 0x14C);
+    set16(f, pe + 4, machine ? machine : is64 ? 0x8664 : 0x14C);
     set16(f, pe + 6, 1);
     set16(f, pe + 20, uint16_t(optSize));
     set16(f, pe + 22, isDll ? 0x2002 : 0x0002);
@@ -53,6 +54,7 @@ struct PeBuilder {
     f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
     set32(f, opt + (is64 ? 24 : 28), 0x400000);
     set32(f, opt + 60, kRaw);
+    set16(f, opt + 68, subsystem);
     const size_t table = opt + (is64 ? 112 : 96);
     set32(f, table - 4, 16);
     for (size_t i = 0; i < 16; i++) set32(f, table + i * 8, dirs[i][0]), set32(f, table + i * 8 + 4, dirs[i][1]);
