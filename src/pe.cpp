@@ -95,7 +95,7 @@ class Reader {
     if (!at(opt, magic) || (magic != 0x10B && magic != 0x20B)) return false;
     is64_ = magic == 0x20B;
     uint8_t major, minor;
-    if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 60, headerSize_)) return false;
+    if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
     if (is64_) {

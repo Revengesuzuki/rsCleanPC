@@ -1,0 +1,52 @@
+// The rules: what would stop this package on a PC without developer tools.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "package.hpp"
+#include "windows_list.hpp"
+
+#include <set>
+#include <string>
+#include <vector>
+
+namespace cleanpc {
+
+struct Options {
+  int oldestBuild = kDefaultBuild;
+  std::set<std::string> allowed;  // lower-case DLL names the user installs in some other way
+};
+
+enum class Rule {
+  missingRuntime,
+  missingDll,
+  debugRuntime,
+  missingFunction,
+  wrongProcessor,
+  otherFolder,
+  someWindows,
+  olderRuntime,
+};
+
+struct Finding {
+  Rule rule;
+  bool error = false;  // otherwise a warning
+  std::vector<std::string> dlls;
+  std::string detail;              // depends on the rule
+  std::vector<std::string> chain;  // from the program to the DLL
+  std::set<std::string> neededBy;  // every packaged file that has this problem
+};
+
+struct Report {
+  std::vector<Finding> findings;  // errors first
+  std::vector<UnreadFile> unread;
+  std::vector<std::string> notChecked;
+  std::set<std::string> allowed;  // the allowed names that were really needed
+  size_t programs = 0, checked = 0;
+
+  size_t errors() const;
+  // 0 nothing found, 1 problems found, 2 the check is incomplete
+  int exitCode(bool warningsFail) const;
+};
+
+Report check(const Package& package, const Options& options = {});
+
+}  // namespace cleanpc

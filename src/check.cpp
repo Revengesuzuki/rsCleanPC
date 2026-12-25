@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "check.hpp"
+
+#include "runtime_names.hpp"
+
+#include <algorithm>
+#include <map>
+#include <optional>
+#include <tuple>
+
+namespace cleanpc {
+namespace {
+
+using Folders = std::vector<std::string>;
+
+struct Exports {
+  std::map<std::string, const Export*> byName;
+  std::map<uint32_t, const Export*> byNumber;
+};
+
+enum class Place { windows, someWindows, package, otherFolder, wrongProcessor, nowhere };
+
+struct Found {
+  Place place = Place::nowhere;
+  size_t file = 0;     // for package, otherFolder and wrongProcessor
+  std::string detail;  // for someWindows
+};
+
+class Checker {
+ public:
+  Checker(const Package& p, const Options& o) : p_(p), o_(o) {}
+
+  Report run() {
+    r_.unread = p_.unread;
+    std::vector<size_t> programs, dlls;
+    size_t arm = 0, drivers = 0, dotNet = 0, others = 0;
+    for (size_t i = 0; i < p_.files.size(); i++) {
+      const PeFile& pe = p_.files[i].pe;
+      byName_[p_.files[i].name].push_back(i);
+      if (!pe.isDll) exeFolders_.insert(p_.files[i].folder);
+      if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
+        drivers++;
+      } else if (pe.isPureDotNet) {
+        dotNet++;
+      } else if (pe.machine == 0xAA64) {
+        arm++;
+      } else if (pe.machine != 0x8664 && pe.machine != 0x14C) {
+        others++;
+      } else {
+        (pe.isDll ? dlls : programs).push_back(i);
+      }
+    }
+    r_.programs = programs.size();
+    r_.checked = programs.size() + dlls.size();
+
+    // A plugin or library has no program of its own, so each DLL is a starting point.
+    const bool library = exeFolders_.empty();
+    for (size_t i : library ? dlls : programs) start(i);
+    for (size_t i : dlls)
+      if (!started_.contains(i)) later(i);
+    for (size_t i : programs) delayed(i);
+    for (size_t i : dlls) delayed(i);
+    olderRuntimes();
+
+    note(dotNet, ".NET file", "the native DLLs it calls are not listed in it", "the native DLLs they call are not listed in them");
+    note(arm, "arm64 file", "arm64 is not supported yet", "arm64 is not supported yet");
+    note(drivers, "driver or boot program", "it does not start like a normal program", "they do not start like normal programs");
+    note(others, "file for another processor", "only x86 and x64 are supported", "only x86 and x64 are supported");
+    note(fromOtherFolders_.size(), "DLL", "it uses DLLs from other folders of the package, which only works if the program loads those first",
+         "they use DLLs from other folders of the package, which only works if the program loads those first");
+    if (!unknownApiSets_.empty()) {
+      std::string s = "API set names this version does not know:";
+      for (const std::string& n : unknownApiSets_) s += " " + n;
+      r_.notChecked.push_back(s);
+    }
+    collect();
+    return std::move(r_);
+  }
+
+ private:
+  const PackagedFile& file(size_t i) const { return p_.files[i]; }
+
+  void note(size_t n, const std::string& what, const std::string& one, const std::string& many) {
+    if (n) r_.notChecked.push_back(std::to_string(n) + " " + what + (n > 1 ? "s: " + many : ": " + one));
+  }
+
+  // Everything that Windows loads before the program runs its first line.
+  void start(size_t root) {
+    forwards_.clear();
+    const Folders folders = searchFolders({file(root).folder}, root);
+    std::map<size_t, size_t> parent{{root, root}};
+    std::vector<size_t> queue{root};
+    for (size_t at = 0; at < queue.size(); at++) {
+      const size_t i = queue[at];
+      started_.insert(i);
+      auto chain = [&](const std::string& dll) {
+        std::vector<std::string> c{dll};
+        for (size_t f = i;; f = parent.at(f)) {
+          c.push_back(file(f).path);
+          if (f == root) break;
+        }
+        std::reverse(c.begin(), c.end());
+        return c;
+      };
+      auto follow = [&](size_t next) {
+        if (parent.emplace(next, i).second) queue.push_back(next);
+      };
+      for (const ImportedDll& d : file(i).pe.imports)
+        if (!d.delayed) resolve(i, d, folders, true, chain(withExtension(d.name)), follow);
+    }
+  }
+
+  // A DLL no program needs at start. The program may load it from its own folder or from the DLL's.
+  void later(size_t i) {
+    Folders where{file(i).folder};
+    where.insert(where.end(), exeFolders_.begin(), exeFolders_.end());
+    where = searchFolders(where, i);
+    for (const ImportedDll& d : file(i).pe.imports)
+      if (!d.delayed) resolve(i, d, where, false, {file(i).path, withExtension(d.name)}, [](size_t) {});
+  }
+
+  void delayed(size_t i) {
+    Folders where{file(i).folder};
+    where.insert(where.end(), exeFolders_.begin(), exeFolders_.end());
+    where = searchFolders(where, i);
+    for (const ImportedDll& d : file(i).pe.imports) {
+      // Node.js and similar modules delay-load the program that hosts them
+      if (!d.delayed || d.name.ends_with(".exe")) continue;
+      // older msvcp140.dll files name concrt140.dll for a few rarely used functions
+      if (visualCppRuntime(file(i).name) && visualCppRuntime(withExtension(d.name))) continue;
+      resolve(i, d, where, false, {file(i).path, withExtension(d.name)}, [](size_t) {});
+    }
+  }
+
+  template <class Follow>
+  void resolve(size_t from, const ImportedDll& d, const Folders& folders, bool atStart, const std::vector<std::string>& chain, Follow follow) {
+    const std::string dll = withExtension(d.name);
+    if (isApiSet(dll)) {
+      if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
+      return;
+    }
+    if (o_.allowed.contains(dll)) {
+      r_.allowed.insert(dll);
+      return;
+    }
+    const Found f = find(dll, folders, file(from).pe.machine);
+    if (isDebugRuntime(dll)) {
+      report(Rule::debugRuntime, atStart, "", dll, "", chain, from);
+      return;
+    }
+    switch (f.place) {
+      case Place::windows: return;
+      case Place::package: break;
+      case Place::someWindows: return report(Rule::someWindows, false, dll, dll, f.detail, chain, from);
+      case Place::otherFolder:
+        // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
+        if (!atStart) {
+          fromOtherFolders_.insert(file(from).path);
+          return;
+        }
+        return report(Rule::otherFolder, false, dll, dll, file(f.file).path, chain, from);
+      case Place::wrongProcessor: return report(Rule::wrongProcessor, atStart, dll, dll, file(f.file).path, chain, from);
+      case Place::nowhere:
+        if (const int v = visualCppRuntime(dll)) {
+          // the installer may put it there, but nothing shows that it runs
+          const bool installer = !p_.runtimeInstallers.empty();
+          return report(Rule::missingRuntime, atStart && !installer, std::to_string(v), dll, installer ? p_.runtimeInstallers[0] : "", chain, from);
+        }
+        return report(Rule::missingDll, atStart, dll, dll, "", chain, from);
+    }
+    // a runtime next to some other program says nothing about this file
+    if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
+    follow(f.file);
+    functions(from, d, f.file, folders, atStart, chain, follow);
+  }
+
+  // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
+  template <class Follow>
+  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const std::vector<std::string>& chain, Follow follow) {
+    const PackagedFile& target = file(to);
+    if (!target.pe.problems.empty()) return;  // already reported as unread
+    const Exports& known = exportsOf(to);
+    std::string missing;
+    size_t count = 0;
+    for (const ImportedFunction& fn : d.functions) {
+      const Export* e = nullptr;
+      if (fn.name.empty()) {
+        auto it = known.byNumber.find(fn.ordinal);
+        if (it != known.byNumber.end()) e = it->second;
+      } else {
+        auto it = known.byName.find(fn.name);
+        if (it != known.byName.end()) e = it->second;
+      }
+      if (!e) {
+        if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name);
+        continue;
+      }
+      const size_t dot = e->forwardedTo.rfind('.');
+      if (dot == std::string::npos) continue;
+      // the function lives in yet another DLL
+      ImportedDll next;
+      next.name = lower(e->forwardedTo.substr(0, dot));
+      if (!forwards_.emplace(to, next.name, atStart).second) continue;
+      std::vector<std::string> longer = chain;
+      longer.back() = target.path;
+      longer.push_back(withExtension(next.name));
+      resolve(to, next, folders, atStart, longer, follow);
+    }
+    if (!count) return;
+    if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
+    // Windows prefers its own copy of some DLLs, and that copy may well have the function
+    const bool alsoWindows = inWindows(target.name, arch(target.pe.machine), o_.oldestBuild).state == Presence::always;
+    report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, chain, from);
+  }
+
+  Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
+    // Windows 10 always uses its own copy of this one
+    const DllPresence w = inWindows(dll, arch(machine), o_.oldestBuild);
+    if (dll == "ucrtbase.dll" && w.state == Presence::always) return {Place::windows, 0, ""};
+    std::optional<size_t> elsewhere, wrong;
+    if (auto it = byName_.find(dll); it != byName_.end()) {
+      for (const std::string& folder : folders)
+        for (size_t i : it->second) {
+          if (file(i).folder != folder) continue;
+          if (file(i).pe.machine == machine) return {Place::package, i, ""};
+          if (!wrong) wrong = i;
+        }
+      for (size_t i : it->second)
+        if (file(i).pe.machine == machine && !elsewhere) elsewhere = i;
+    }
+    if (w.state == Presence::always) return {Place::windows, 0, ""};
+    if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
+    if (elsewhere) return {Place::otherFolder, *elsewhere, ""};
+    if (wrong) return {Place::wrongProcessor, *wrong, ""};
+    return {};
+  }
+
+  // A manifest can name a private assembly, which may sit in a folder of that name.
+  Folders searchFolders(Folders folders, size_t from) const {
+    const std::string manifest = lower(file(from).pe.manifest);
+    const size_t own = folders.size();
+    for (size_t at = 0; (at = manifest.find("<dependentassembly", at)) != std::string::npos; at++) {
+      const size_t end = manifest.find("</dependentassembly", at);
+      size_t name = manifest.find(" name=", at);
+      if (end == std::string::npos || name == std::string::npos || name + 7 > end) continue;
+      const char quote = manifest[name + 6];
+      const size_t stop = manifest.find(quote, name + 7);
+      if ((quote != '"' && quote != '\'') || stop == std::string::npos || stop > end) continue;
+      const std::string assembly = manifest.substr(name + 7, stop - name - 7);
+      for (size_t i = 0; i < own; i++) folders.push_back(folders[i].empty() ? assembly : folders[i] + "/" + assembly);
+    }
+    return folders;
+  }
+
+  // Microsoft only supports a runtime at least as new as the tools that built the files using it.
+  void olderRuntimes() {
+    for (const auto& [runtime, users] : runtimeUsers_) {
+      const std::optional<FileVersion>& v = file(runtime).pe.version;
+      if (!v || v->major != 14) continue;
+      const PackagedFile* newest = nullptr;
+      std::set<std::string> newer;
+      for (size_t i : users) {
+        const PackagedFile& u = file(i);
+        // some linkers always write 14.0, so that says nothing
+        if (u.pe.linkerMajor != 14 || u.pe.linkerMinor <= v->minor) continue;
+        newer.insert(u.path);
+        if (!newest || u.pe.linkerMinor > newest->pe.linkerMinor) newest = &u;
+      }
+      if (!newest) continue;
+      const std::string detail = "14." + std::to_string(v->minor) + " but 14." + std::to_string(newest->pe.linkerMinor);
+      // one finding for all runtime DLLs of the same version in a folder
+      Finding& f = findings_[{Rule::olderRuntime, false, file(runtime).folder + " " + detail}];
+      f.rule = Rule::olderRuntime;
+      f.dlls.push_back(file(runtime).name);
+      f.detail = detail;
+      if (f.chain.empty()) f.chain = {newest->path, file(runtime).path};
+      f.neededBy.insert(newer.begin(), newer.end());
+    }
+  }
+
+  void report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from) {
+    Finding& f = findings_[{rule, error, group}];
+    if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
+    f.rule = rule;
+    f.error = error;
+    f.detail = detail;
+    if (std::find(f.dlls.begin(), f.dlls.end(), dll) == f.dlls.end()) f.dlls.push_back(dll);
+    f.neededBy.insert(file(from).path);
+  }
+
+  void collect() {
+    for (auto& [key, f] : findings_) {
+      const auto& [rule, error, group] = key;
+      if (!error) {
+        // the same problem at start already says it all
+        auto same = findings_.find({rule, true, group});
+        if (same != findings_.end()) {
+          Finding& e = same->second;
+          e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+          for (const std::string& d : f.dlls)
+            if (std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end()) e.dlls.push_back(d);
+          continue;
+        }
+      }
+    }
+    for (auto& [key, f] : findings_) {
+      const auto& [rule, error, group] = key;
+      if (!error && findings_.contains({rule, true, group})) continue;
+      std::sort(f.dlls.begin(), f.dlls.end());
+      r_.findings.push_back(std::move(f));
+    }
+    std::stable_partition(r_.findings.begin(), r_.findings.end(), [](const Finding& f) { return f.error; });
+  }
+
+  const Exports& exportsOf(size_t i) {
+    auto [it, fresh] = exports_.try_emplace(i);
+    if (fresh)
+      for (const Export& e : file(i).pe.exports) {
+        if (!e.name.empty()) it->second.byName.emplace(e.name, &e);
+        it->second.byNumber.emplace(e.ordinal, &e);
+      }
+    return it->second;
+  }
+
+  static Arch arch(uint16_t machine) { return machine == 0x8664 ? Arch::x64 : Arch::x86; }
+
+  static std::string withExtension(const std::string& name) { return name.find('.') == std::string::npos ? name + ".dll" : name; }
+
+  const Package& p_;
+  const Options& o_;
+  Report r_;
+  std::map<std::string, std::vector<size_t>> byName_;
+  std::set<std::string> exeFolders_;
+  std::set<size_t> started_;
+  std::map<size_t, Exports> exports_;
+  std::map<size_t, std::set<size_t>> runtimeUsers_;
+  std::set<std::tuple<size_t, std::string, bool>> forwards_;
+  std::set<std::string> unknownApiSets_, fromOtherFolders_;
+  std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
+};
+
+}  // namespace
+
+size_t Report::errors() const {
+  return size_t(std::count_if(findings.begin(), findings.end(), [](const Finding& f) { return f.error; }));
+}
+
+int Report::exitCode(bool warningsFail) const {
+  if (errors() || (warningsFail && !findings.empty())) return 1;
+  if (!unread.empty() || !checked) return 2;
+  return 0;
+}
+
+Report check(const Package& package, const Options& options) { return Checker(package, options).run(); }
+
+}  // namespace cleanpc

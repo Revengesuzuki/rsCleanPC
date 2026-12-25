@@ -51,4 +51,7 @@ DllPresence inWindows(std::string_view dll, Arch arch, int oldestBuild = kDefaul
 // It never looks for them next to the program on Windows 10 and later.
 bool isApiSet(std::string_view dll);
 
+// Whether Windows 10 is known to have something behind that name.
+bool isKnownApiSet(std::string_view dll);
+
 }  // namespace cleanpc

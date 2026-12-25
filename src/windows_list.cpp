@@ -15,6 +15,10 @@ constexpr Row kRows[] = {
 #include "windows_dlls.inc"
 };
 
+constexpr std::string_view kApiSets[] = {
+#include "api_sets.inc"
+};
+
 }  // namespace
 
 std::string lower(std::string_view s) {
@@ -48,6 +52,14 @@ DllPresence inWindows(std::string_view dll, Arch arch, int oldestBuild) {
 bool isApiSet(std::string_view dll) {
   const std::string n = lower(dll);
   return n.starts_with("api-ms-win-") || n.starts_with("ext-ms-");
+}
+
+bool isKnownApiSet(std::string_view dll) {
+  std::string n = lower(dll);
+  if (n.ends_with(".dll")) n.resize(n.size() - 4);
+  const size_t last = n.rfind('-');
+  if (last == std::string::npos) return false;
+  return std::binary_search(std::begin(kApiSets), std::end(kApiSets), std::string_view(n).substr(0, last));
 }
 
 }  // namespace cleanpc
