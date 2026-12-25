@@ -213,7 +213,7 @@ static void olderRuntime() {
   CHECK(check(q).findings.empty());
 }
 
-// Built with toolset 14.40 or later, a std::mutex cannot be locked by runtimes up to 14.34.
+// Built with toolset 14.40 or later, a std::mutex cannot be locked by runtimes up to 14.37.
 static void mutexNeedsANewerRuntime() {
   auto runtime = [](uint16_t minor) {
     PeBuilder b;
@@ -229,7 +229,8 @@ static void mutexNeedsANewerRuntime() {
   };
   const Finding crash = finding(34, 40, {"_Mtx_lock"});
   CHECK(crash.rule == Rule::mutexCrash && crash.error && crash.detail == "14.34");
-  CHECK(finding(36, 40, {"_Mtx_lock"}).rule == Rule::olderRuntime);                       // not tried
+  CHECK(finding(37, 40, {"_Mtx_lock"}).rule == Rule::mutexCrash);
+  CHECK(finding(38, 40, {"_Mtx_lock"}).rule == Rule::olderRuntime);
   CHECK(finding(34, 38, {"_Mtx_lock"}).rule == Rule::olderRuntime);                       // old kind of mutex
   CHECK(finding(34, 44, {"_Mtx_lock", "_Mtx_init_in_situ"}).rule == Rule::olderRuntime);  // asked for the old kind
 
@@ -308,6 +309,22 @@ static void installersAreNotRead() {
   CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 installers or archives"));
 }
 
+static void qtNeedsItsPlatformPlugin() {
+  Pack p;
+  p.with("app.exe", exe({{"Qt6Widgets.dll", {"w"}}})).with("Qt6Widgets.dll", dll({{"w", ""}}, {{"Qt6Gui.dll", {"g"}}})).with("Qt6Gui.dll", dll({{"g", ""}}));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::qtPlugin && !f.error && f.chain.size() == 3 && f.dlls[0] == "qwindows.dll");
+  Options o;
+  o.allowed = {"qwindows.dll"};
+  CHECK(check(p, o).findings.empty());
+  p.with("plugins/platforms/qwindows.dll", dll({}));
+  CHECK(check(p).findings.empty());
+
+  Pack library;  // its program brings the plugin
+  library.with("Qt6Widgets.dll", dll({{"w", ""}}, {{"Qt6Gui.dll", {"g"}}})).with("Qt6Gui.dll", dll({{"g", ""}}));
+  CHECK(check(library).findings.empty());
+}
+
 static void filesThatOnlyLookLikePrograms() {
   std::vector<uint8_t> cut = exe({{"gone.dll", {"x"}}});
   cut.resize(0x70);
@@ -340,7 +357,7 @@ static void everyFindingExplainsItself() {
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
   CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
-  for (int rule = 0; rule <= int(Rule::mutexCrash); rule++)
+  for (int rule = 0; rule <= int(Rule::qtPlugin); rule++)
     for (bool error : {true, false})
       for (const char* detail : {"", "detail"}) {
         Report r;
@@ -407,6 +424,7 @@ int main() {
   otherKindsAreNamed();
   normalDelayLoads();
   mutexNeedsANewerRuntime();
+  qtNeedsItsPlatformPlugin();
   filesThatOnlyLookLikePrograms();
   separateDotNetRuntime();
   namesCannotAddLines();
