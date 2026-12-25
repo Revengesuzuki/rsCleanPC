@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -71,6 +71,7 @@ Warnings:
 - a packaged runtime older than the one that comes with the toolset of a file that uses it
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it. Since 0.1.7 it is only a note when a program in the package names that installer.
 - a DLL that only some Windows versions or editions have
+- the problems of a program whose file does not end in `.exe`, `.com` or `.scr`, since 0.1.8. It may be data, see the fifth sample.
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
@@ -97,7 +98,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 5. Open, on 10 January 2027: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
-8. From 21 January: audit and bug fixes only. Final version on 23 January.
+8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
+9. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -113,7 +115,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last six rows were added later.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last eight rows were added later.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -133,6 +135,8 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | its export table points at something else, as after UPX | starts | no errors, since 0.1.6 |
 | Visual C++ 2008 style, with its manifest in `app.exe.manifest` | starts | warning, since 0.1.7 |
 | the same without any manifest | 0xC0000135 | error |
+| own DLL for x86 next to an x64 program, since 0.1.8 | 0xC000007B | error |
+| an x86 `version.dll` next to an x64 program, since 0.1.8 | starts | no errors |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -352,6 +356,45 @@ Changed in 0.1.7, each with a failing test first:
 After that, 0.1.7 gives the same 15 errors and 110 warnings in 77 releases. Five minutes of libFuzzer on the zip reader, which now also looks for these names and manifests, found no crash or hang (7.2 million runs).
 
 Limits: only projects on GitHub, and only zips up to 500 MB, so large games are missing. None of the programs was started.
+
+## Fifth sample, zips over 500 MB
+
+Rule, written down on 26 December before any of these releases was opened, for version 0.1.7 and the code after it:
+
+- The first four samples leave out every zip over 500 MB. This one has nothing else. GitHub does not take files over 2 GB.
+- The list comes from GH Archive again, this time from 1 to 24 December 2026. The newest release of each repository and one of its zip files are chosen as for the fourth sample, and repositories in Scoop's Main or Extras are left out.
+- The repositories are sorted by name and shuffled by Python's `random` with seed 20261228. They are downloaded one after the other, checked and deleted. A zip without a Windows program or DLL is counted and skipped. The sample ends at 40 releases with Windows programs, or at the end of the list.
+- Wrong errors, wrong warnings and files that could not be read are counted as before. Time and memory are measured too.
+
+Results, 26 December. The list had 305 releases, 281 GB in total. The 40th release with Windows programs was at place 75. 12 of the 75 downloads no longer existed or failed, and 23 had no Windows program. The 40 zips have 4,942 Windows files.
+
+- 11 releases have an error in 0.1.7. The second script finds the same DLLs missing, and every DLL, version and toolset named in the reports was compared with what pefile reads. No error is wrong by the rule. With 0 of 40 the true rate could still be up to 7%, so this sample says little about the rate.
+- 8 releases have warnings, all of them true. No file could not be read. In three releases there was nothing to check: two have only .NET DLLs and one has boot programs.
+- Half of the zips took less than 3 seconds, the slowest 14. The memory is that of the zip plus its largest program: 2.25 GB for a zip of 2.15 GB.
+
+Two of the errors are right and still of no use:
+
+- A web version of a game from the 1990s has the files of the old CD in its data folder, and some of them are programs named `370.bin` and the like. Nobody starts those. Problems of such files are warnings since 0.1.8. In 199 releases from Scoop, taken at random, no error is about a program with such a name.
+- Three releases bring a Python with setuptools, which has templates for launchers. Four of these are x86 programs that need `vcruntime140.dll`, and in two of the three there is no other error. The only way to a passing build was to allow `vcruntime140.dll`, which hides the same problem in the main program. That is why 0.1.8 has `--skip` with the path of a file. The report says how many files each path matched, so a path that matches nothing is noticed.
+
+After the changes, 10 of the 40 releases have an error, and the only one that changed is the one with the old CD. Limits: none of the programs was started, and most of these releases are one large program with few DLLs.
+
+## Second audit
+
+26 December, all source files, the workflows, the README and this plan. Each bug had a failing test before it was fixed in 0.1.8:
+
+- `msvcm80.dll` and `msvcm90.dll`, which C++ programs with .NET code from 2005 and 2008 need, were not known as parts of the Visual C++ runtime. Such a program got an error although its manifest names the runtime. Windows Server 2022 has both in WinSxS, next to the DLLs that were known.
+- Two API sets, `api-ms-onecoreuap-print-render` and `api-ms-onecoreuap-settingsync-status`, were in the list but reported as missing DLLs, because their names begin differently.
+- `vc_redist.x64.exe` in a package without other programs counted as its program. Missing DLLs of a plugin or library were then warnings and not errors. For the same reason a DLL next to the installer was only a warning.
+- Archives like `.tar.gz` in the package were not named as not read.
+- A file name with the character U+009B could send a command to some terminals.
+- The Action did not find a zip with square brackets in its name, such as `Game [x64].zip`, and stopped with "there is no file or folder at the given path".
+
+One suspicion was wrong. rscleanpc says nothing about an x86 DLL next to an x64 program when Windows has a DLL of that name, and I expected such a program not to start. In the container it starts, because Windows passes over the wrong file and takes its own. The row is in the table under "Order of work".
+
+What the README said and the code did not do: a program that names the installer does not have to lie next to it, and not every installer is listed as not checked. Both sentences are corrected. Everything else in it was compared with the code or tried: the downloads and their checksums, both commands to build it, each command and option, and each input of the Action, run from its script on Linux.
+
+0.1.7 and the new code were compared on 199 releases from Scoop. The errors and warnings are the same. Four reports differ in what they say about archives or in the number of files, as intended. After the changes, libFuzzer ran for 200 seconds on each reader without a corpus (4.8 million and 78.7 million runs) and found no crash or hang.
 
 ## .NET programs
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.1.7 LANGUAGES CXX)
+project(rsCleanPC VERSION 0.1.8 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,9 @@ if(BUILD_TESTING)
 
   add_test(NAME allow_without_extension COMMAND rscleanpc --allow vcruntime140 --windows 11 ${CMAKE_CURRENT_BINARY_DIR}/releases/bad)
   set_tests_properties(allow_without_extension PROPERTIES FIXTURES_REQUIRED releases PASS_REGULAR_EXPRESSION "allowed: vcruntime140.dll.*Windows 11 21H2 and later: 0 errors")
+
+  add_test(NAME skip COMMAND rscleanpc --skip own.dll --skip "a*.EXE" ${CMAKE_CURRENT_BINARY_DIR}/releases/bad)
+  set_tests_properties(skip PROPERTIES FIXTURES_REQUIRED releases PASS_REGULAR_EXPRESSION "skipped: own.dll .1 file.\nskipped: a.*EXE .1 file.\nnothing was checked")
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)

@@ -28,6 +28,8 @@ I wrote the rules while looking at the first 142. The other 578 came in two roun
 
 The causes are fixed. The 19 were Unreal packages, where the small exe at the top finds out that the runtime is missing and offers to install it. Before the third round I had also run the program on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
 
+A last round was 40 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 ## In a workflow
@@ -35,7 +37,7 @@ I compared the errors with a second list of Windows DLLs and a second program th
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.7
+- uses: Revengesuzuki/rsCleanPC@v0.1.8
   with:
     path: dist/*.zip
 ```
@@ -45,6 +47,7 @@ Put it after the step that makes the release:
 | `path` | A folder or a zip file. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs your users install themselves, separated by spaces. `dotnet` stands for every .NET runtime. |
+| `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`. |
 | `fail-on-warnings` | `true` makes warnings fail too |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
@@ -58,7 +61,10 @@ To build it yourself, run `cmake -S . -B build` and `cmake --build build --confi
 ```sh
 rscleanpc dist/
 rscleanpc --windows 1809 --allow vulkan-1.dll app.zip
+rscleanpc --skip "*/setuptools/*" app.zip
 ```
+
+A package can contain programs that nobody starts, such as the launcher templates of setuptools in a bundled Python. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program.
 
 It exits with 1 when it found an error. 2 means that something could not be read, or that there was nothing to check, and a build should stop for that as well. 0 means no errors were found in what it could check.
 
@@ -74,7 +80,7 @@ A program in the package will not start because
 
 One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
-You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program next to it contains its name and so probably runs it, as in Unreal packages.
+You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program in the package contains its name and so probably runs it, as in Unreal packages. Problems of a program whose file does not end in `.exe`, `.com` or `.scr` are warnings, because such a file may only be data.
 
 A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`.
 
@@ -84,7 +90,7 @@ If the package has no exe, it is treated as a library, and every DLL in it has t
 
 ## Checked on a real Windows
 
-Sixteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same sixteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the seven that did not run and for none of the nine that did.
+Eighteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eighteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor and a DLL without a needed function. rsCleanPC reported an error for each of the eight that did not run and for none of the ten that did.
 
 Five small .NET programs were started there as well. Three asked for a .NET that the container does not have, and they did not run. rsCleanPC warned about these three and not about the other two. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
@@ -97,9 +103,10 @@ These are the kinds of mistakes it was written for, and four of the five package
 ## What it cannot tell you
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The one exception is `qwindows.dll`, which Qt programs need to open a window.
-- It does not look at the native DLLs that .NET files call. Files for arm64 and whatever is inside installers and nested archives are listed as not checked.
+- It does not look at the native DLLs that .NET files call. Files for arm64 are listed as not checked. So are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
+- A zip file is read into memory as a whole, so a 2 GB one needs a little more than 2 GB.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.
