@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 and 2 are done. Step 3 is next.
+Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -53,7 +53,7 @@ All three causes now have a test in `tests/test_windows_list.cpp` or `tests/test
 
 ## Version 0.1
 
-Input: a folder or a zip. Output: text, or GitHub annotations in the Action. Exit code 1 for errors, 2 when a file could not be read or there was nothing to check, 0 otherwise. Warnings only count with `--fail-on-warnings`.
+Input: a folder or a zip file. Output: text, and GitHub annotations in the Action. Exit code 1 for errors, 2 when a file could not be read or there was nothing to check, 0 otherwise. Warnings only count with `--fail-on-warnings`.
 
 Errors:
 
@@ -61,11 +61,12 @@ Errors:
 - a debug runtime import
 - a packaged DLL that lacks a function another packaged file imports from it
 - a packaged DLL built for the wrong processor
+- a DLL needed at start that is only in a folder where Windows will not look for it
 
 Warnings:
 
 - the same problems in delay-loaded DLLs or in files no exe needs at start
-- a DLL needed at start that is packaged where Windows will not look for it
+- the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both.
 - a packaged runtime older than the linker version of a file that uses it
 - a runtime installer in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
@@ -88,7 +89,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
-3. By 10 January: a DLL needed at start that is only in another folder becomes an error; Action, zip input, README, working 0.1. Run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
+3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Still open, by 10 January: run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
 4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
 5. From 21 January: audit and bug fixes only. Final version on 23 January.
 
@@ -117,11 +118,21 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | own DLL shipped | starts | no errors |
 | own DLL missing | 0xC0000135 | error |
 | own DLL without a needed function | 0xC0000139 | error |
-| own DLL in a subfolder | 0xC0000135 | warning only |
+| own DLL in a subfolder | 0xC0000135 | warning only, an error since step 3 |
 | own DLL missing, but delay-loaded and never used | starts | warning |
 | rscleanpc.exe itself | starts | no errors |
 
-The subfolder case should be an error, because the program did not start. None of the 142 trial releases has it, so the change adds no false alarm there. It is the first change of step 3.
+None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
+
+Results of step 3, 25 December:
+
+- The real Windows check ran again with the new code (2 minutes 6 seconds). All ten programs match, including the subfolder one. The same run used the Action on a Windows runner.
+- The zip reader has its own deflate code, so there is still nothing to install. It reads stored and deflated files, zip64, and zips with something in front of them. It checks every checksum and writes nothing to disk. Encrypted files, other compression methods and split zips are reported as not read, with exit code 2.
+- 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
+- Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
+- Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
+- The Action builds from source, because a downloaded program would have to be trusted separately. It has only been used from inside this repository. Using it from another one has to be tried when the repository is public.
+- Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
 
 ## When to stop
 
