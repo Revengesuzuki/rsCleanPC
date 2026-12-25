@@ -22,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.4
+      - uses: Revengesuzuki/rsCleanPC@v0.1.5
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.4
+      - uses: Revengesuzuki/rsCleanPC@v0.1.5
         id: all
         continue-on-error: true
         with:
@@ -75,6 +75,37 @@ jobs:
           # its DLL needs the missing runtime, and that is worth a note but not a warning
           & build/Release/rscleanpc.exe --fail-on-warnings start/cases/dataonly
           if ($LASTEXITCODE) { $bad++ }
+          if ($bad) { exit $bad }
+      # The container has .NET Framework 4.8 and no other .NET. All programs that do not start get a warning.
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $expected = [ordered]@{ fx = "starts"; fx481 = "fails"; fx20 = "fails"; needsdotnet = "fails"; bringsdotnet = "starts" }
+          foreach ($name in $expected.Keys) { New-Item -ItemType Directory dotnet/cases/$name | Out-Null }
+          'class App { static void Main() { System.Console.WriteLine("started"); } }' | Set-Content dotnet/app.cs
+          & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:dotnet\cases\fx\app.exe dotnet\app.cs
+          Copy-Item dotnet/cases/fx/app.exe dotnet/cases/fx481
+          '<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8.1"/></startup></configuration>' | Set-Content dotnet/cases/fx481/app.exe.config
+          # the only thing that Windows looks at here is the name of the runtime
+          $latin = [Text.Encoding]::Latin1
+          $old = $latin.GetString([IO.File]::ReadAllBytes("$PWD/dotnet/cases/fx/app.exe")).Replace("v4.0.30319", "v2.0.50727")
+          [IO.File]::WriteAllBytes("$PWD/dotnet/cases/fx20/app.exe", $latin.GetBytes($old))
+          dotnet new console -o dotnet/new/app | Out-Null
+          dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained false -o dotnet/cases/needsdotnet | Out-Null
+          dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained true -o dotnet/cases/bringsdotnet | Out-Null
+          # a message box that nobody can close counts as not started
+          $loop = "foreach (`$n in '$($expected.Keys -join "','")') { `$p = Start-Process C:\cases\`$n\app.exe -PassThru -NoNewWindow; `$null = `$p.Handle; if (`$p.WaitForExit(30000)) { `$n + ' ' + `$p.ExitCode } else { `$p.Kill(); `$n + ' hangs' } }"
+          $output = docker run --rm -v "${PWD}\dotnet\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -Command $loop
+          $output
+          $bad = 0
+          foreach ($name in $expected.Keys) {
+            $code = (($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
+            $text = & build/Release/rscleanpc.exe --fail-on-warnings "dotnet/cases/$name"
+            $got = $(if ($code -eq "0") { "starts" } else { "fails" })
+            $line = "{0,-12} {1,-6} expected {2,-6} result {3}, rscleanpc {4}" -f $name, $got, $expected[$name], $code, $LASTEXITCODE
+            if ($got -ne $expected[$name] -or $LASTEXITCODE -ne [int]($got -eq "fails")) { $bad++; $line += "  WRONG"; $text }
+            $line
+          }
           exit $bad
       - uses: ./
         with:
