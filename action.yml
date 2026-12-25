@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: rsCleanPC
+description: Fails when a Windows release would not start on a PC that has no developer tools
+branding:
+  icon: check-square
+  color: blue
+inputs:
+  path:
+    description: The release, as a folder or a zip file. May contain * to match several.
+    required: true
+  windows:
+    description: Oldest Windows to support, such as 1809, 22H2 or 11-24H2
+    default: 22H2
+  allow:
+    description: DLLs that users install themselves, separated by spaces
+    default: ""
+  fail-on-warnings:
+    description: Set to true to fail for warnings too
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RELEASE: ${{ inputs.path }}
+        WINDOWS: ${{ inputs.windows }}
+        ALLOW: ${{ inputs.allow }}
+        STRICT: ${{ inputs.fail-on-warnings }}
+      run: |
+        build="$GITHUB_ACTION_PATH/build-action"
+        echo "::group::Build rsCleanPC"
+        cmake -S "$GITHUB_ACTION_PATH" -B "$build" -DBUILD_TESTING=OFF && cmake --build "$build" --config Release --parallel || exit 2
+        echo "::endgroup::"
+        program="$build/rscleanpc"
+        if [ -f "$build/Release/rscleanpc.exe" ]; then program="$build/Release/rscleanpc.exe"; fi
+
+        set -f
+        options=(--github --windows "$WINDOWS")
+        for dll in $ALLOW; do options+=(--allow "$dll"); done
+        if [ "$STRICT" = true ]; then options+=(--fail-on-warnings); fi
+        set +f
+        if [ "$RUNNER_OS" = Windows ]; then RELEASE="${RELEASE//\\//}"; fi
+
+        result=0 found=0
+        while IFS= read -r one; do
+          [ -n "$one" ] || continue
+          found=1
+          echo "$one"
+          code=0
+          "$program" "${options[@]}" "$one" || code=$?
+          if [ "$code" = 1 ] || [ "$result" = 0 ]; then result=$code; fi
+        done < <(compgen -G "$RELEASE")
+        if [ "$found" = 0 ]; then
+          echo "::error title=rsCleanPC::there is no file or folder at the given path"
+          result=2
+        fi
+        exit "$result"
