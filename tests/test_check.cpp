@@ -422,6 +422,11 @@ static void privateAssembly() {
   Pack without;
   without.with("app.exe", exe({{"msvcr90.dll", {"x"}}}));
   CHECK(only(check(without)).rule == Rule::missingRuntime && only(check(without)).error);
+  Pack mixed;  // the part of the same assembly that C++ programs with .NET need
+  PeBuilder n = b;
+  n.dlls = {{"msvcm90.dll", {"x"}}, {"msvcr90.dll", {"x"}}};
+  mixed.with("app.exe", n.build());
+  CHECK(only(check(mixed)).rule == Rule::sideBySide && !only(check(mixed)).error);
   Pack mfc;  // but not of MFC
   PeBuilder m = b;
   m.dlls = {{"mfc90u.dll", {"x"}}};
@@ -518,6 +523,11 @@ static void apiSetFilesAreIgnored() {
   const Report r = check(p);
   CHECK(r.findings.empty());
   CHECK(r.notChecked.size() == 1 && r.notChecked[0].find("made-up") != std::string::npos);
+
+  // two sets do not begin with api-ms-win-
+  Pack print;
+  print.with("app.exe", exe({{"api-ms-onecoreuap-print-render-l1-1-0.dll", {"x"}}}));
+  CHECK(check(print).findings.empty() && check(print).notChecked.empty());
 }
 
 static void unreadableIsNotClean() {
@@ -555,6 +565,48 @@ static void normalDelayLoads() {
   CHECK(check(r).findings.empty());
 }
 
+// The files of an old game in the data folder of a web version, for example. Nobody starts those by a double click.
+static void aProgramWithAnotherName() {
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("data/370.bin", exe({{"gone.dll", {"x"}}, {"vcruntime140.dll", {"memcpy"}}}));
+  Report r = check(p);
+  CHECK(r.findings.size() == 2 && r.errors() == 0 && r.exitCode(false) == 0 && r.exitCode(true) == 1);
+  p.with("saver.scr", exe({{"gone.dll", {"x"}}}));
+  r = check(p);
+  CHECK(r.errors() == 1 && r.findings[0].dlls[0] == "gone.dll" && r.findings[0].chain[0] == "saver.scr");
+}
+
+static void skippedFiles() {
+  for (const char* yes : {"lib/setuptools/cli-32.exe", "*cli-32.exe", "LIB/*", "*", "lib/*/cli*.exe", "*lib*32*"}) CHECK(matches("Lib/setuptools/cli-32.exe", yes));
+  for (const char* no : {"", "cli-32.exe", "lib", "lib/*/gui*.exe", "*cli-32.ex", "lib/setuptools/cli-32.exe.", "**x"}) CHECK(!matches("Lib/setuptools/cli-32.exe", no));
+
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}));
+  p.with("python/cli-32.exe", exe({{"vcruntime140.dll", {"memcpy"}}})).with("python/more.dll", dll({{"x", ""}}, {{"gone.dll", {"x"}}}));
+  CHECK(check(p).errors() == 1);
+  Options o;
+  o.skipped = {"python/*", "nothing.exe"};
+  Report r = check(p, o);
+  CHECK(r.findings.empty() && r.checked == 2 && r.exitCode(true) == 0);
+  CHECK(textReport(r, o, false).find("skipped: python/* (2 files)\nskipped: nothing.exe (no such file)\n") != std::string::npos);
+
+  // a program that needs a skipped DLL still has to start
+  o.skipped = {"own.dll"};
+  Pack needed;
+  needed.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"gone.dll", {"x"}}}));
+  CHECK(only(check(needed, o)).error);
+
+  // damaged files can be left out too, and the others still count
+  std::vector<uint8_t> cut = exe({{"kernel32.dll", {"Sleep"}}});
+  cut.resize(cut.size() - 20);
+  Pack broken;
+  broken.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("test/cut.exe", cut);
+  CHECK(check(broken).exitCode(false) == 2);
+  o.skipped = {"test/*"};
+  r = check(broken, o);
+  CHECK(r.exitCode(false) == 0 && r.unread.empty() && r.skipped[0].second == 1);
+}
+
 static void installersAreNotRead() {
   PeBuilder setup;
   setup.manifest = "<assembly><assemblyIdentity name='JR.Inno.Setup'/></assembly>";
@@ -562,6 +614,23 @@ static void installersAreNotRead() {
   p.with("setup.exe", setup.build()).with("app.MSI", {}).with("notes.txt", {});
   const Report r = check(p);
   CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 installers or archives"));
+
+  Pack tar;
+  tar.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("extra.tar.gz", {}).with("more.tgz", {}).with("log.gz", {});
+  CHECK(check(tar).notChecked.size() == 1 && check(tar).notChecked[0].starts_with("2 installers or archives"));
+}
+
+// Microsoft's installer is no program of the package, so the DLLs next to it are still a library.
+static void anInstallerIsNoProgram() {
+  Pack p;
+  p.with("effect.dll", dll({{"run", ""}}, {{"gone.dll", {"x"}}})).with("vc_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  const Report r = check(p);
+  CHECK(only(r).rule == Rule::missingDll && only(r).error && r.programs == 0 && r.checked == 1);
+
+  // and Windows does not look for a program's DLLs in the folder of the installer
+  Pack app;
+  app.with("app.exe", exe({{"own.dll", {"run"}}})).with("redist/own.dll", dll({{"run", ""}})).with("redist/vc_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  CHECK(only(check(app)).rule == Rule::otherFolder && only(check(app)).error);
 }
 
 static void qtNeedsItsPlatformPlugin() {
@@ -678,6 +747,12 @@ static void namesCannotAddLines() {
   p.with("app.exe", exe({{"x\n::error::y\x1b[2J.dll", {"f"}}, {"own.dll", {"a\nb"}}})).with("own.dll", dll({{"run", ""}}));
   const std::string s = textReport(check(p), {}, false);
   CHECK(s.find("\n::error") == std::string::npos && s.find('\x1b') == std::string::npos && s.find("a?b") != std::string::npos);
+
+  // U+009B starts a command for some terminals, like the escape character
+  Pack c1;
+  c1.with("\xC2\x9B" "2Japp\xC3\xB6.exe", exe({{"y\xC2\x9B" "2J.dll", {"f"}}}));
+  for (const std::string& out : {textReport(check(c1), {}, false), githubReport(check(c1), {}, false, "word")})
+    CHECK(out.find("\xC2\x9B") == std::string::npos && out.find("?2Japp\xC3\xB6.exe") != std::string::npos);
 }
 
 // A new user has to learn which file is missing, why the program does not start and what to do.
@@ -713,9 +788,9 @@ static void annotations() {
 }
 
 static void names() {
-  for (const char* n : {"vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll", "msvcp140_1d.dll", "msvcp140d_atomic_wait.dll", "ucrtbased.dll", "msvcr120d.dll", "mfc140ud.dll", "concrt140d.dll"}) CHECK(isDebugRuntime(n));
+  for (const char* n : {"vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll", "msvcp140_1d.dll", "msvcp140d_atomic_wait.dll", "ucrtbased.dll", "msvcr120d.dll", "mfc140ud.dll", "concrt140d.dll", "msvcm90d.dll"}) CHECK(isDebugRuntime(n));
   for (const char* n : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "mfc140u.dll", "msvcr100.dll", "ucrtbase.dll", "atl100.dll", "mfc140enu.dll"}) CHECK(!isDebugRuntime(n));
-  CHECK(visualCppRuntime("msvcp140_1.dll") == 140 && visualCppRuntime("msvcr90.dll") == 90 && visualCppRuntime("vcomp140.dll") == 140);
+  CHECK(visualCppRuntime("msvcp140_1.dll") == 140 && visualCppRuntime("msvcr90.dll") == 90 && visualCppRuntime("msvcm90.dll") == 90 && visualCppRuntime("vcomp140.dll") == 140);
   CHECK(!visualCppRuntime("msvcrt.dll") && !visualCppRuntime("msvcp60.dll") && !visualCppRuntime("mfc42.dll") && !visualCppRuntime("atlas.dll") && !visualCppRuntime("vcruntime140_1_clr0400.dll"));
 }
 
@@ -771,7 +846,10 @@ int main() {
   dotNetFramework();
   namesCannotAddLines();
   everyFindingExplainsItself();
+  aProgramWithAnotherName();
+  skippedFiles();
   installersAreNotRead();
+  anInstallerIsNoProgram();
   annotations();
   names();
   realFolder();
