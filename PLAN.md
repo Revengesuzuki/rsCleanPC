@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -94,8 +94,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. steam-release-doctor and PEDep were run on the same releases, also on 25 December.
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
-5. Open, on 10 January: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
-6. Done on 25 December: .NET programs, see below. Until 20 January there is room for one more improvement if the samples show a need.
+5. Open, on 10 January 2027: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
+6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
 7. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
@@ -112,7 +112,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last three rows were added later the same day.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last four rows were added later the same day.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -129,13 +129,14 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | `std::mutex` with runtime 14.34 | 0xC0000005 | error |
 | Visual C++ 2008 style, `msvcr90.dll` not shipped | starts | warning, since 0.1.3 |
 | reads a DLL that only holds data and lacks its runtime | starts | note, since 0.1.4 |
+| its export table points at something else, as after UPX | starts | no errors, since 0.1.6 |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
 Results of step 3, 25 December:
 
 - The real Windows check ran again with the new code (2 minutes 6 seconds). All ten programs match, including the subfolder one. The same run used the Action on a Windows runner.
-- The zip reader has its own deflate code, so there is still nothing to install. It reads stored and deflated files, zip64, and zips with something in front of them. It checks every checksum and writes nothing to disk. Encrypted files, other compression methods and split zips are reported as not read, with exit code 2.
+- The zip reader has its own deflate code, so there is still nothing to install. It reads stored and deflated files, since 0.1.6 also Deflate64, zip64, and zips with something in front of them. It checks every checksum and writes nothing to disk. Encrypted files, other compression methods and split zips are reported as not read, with exit code 2.
 - 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
 - Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
@@ -276,6 +277,35 @@ Rule, written down on 25 December before any of these releases was downloaded, f
 - An error is wrong if the DLL is not imported at the start, or is in the package where Windows finds it, or is part of Windows. A warning is wrong if what it says is not true of the files. Each one is checked with a separate script that uses pefile and delvewheel's list. The script also looks for missing DLLs that rscleanpc did not report.
 - The limit is the same as before: more than 1 in 50 releases with a wrong error is too many.
 
+Results, also on 25 December. The 300th package was at place 2,773 of the list.
+
+- 290 of the 300 could be analysed by 0.1.5, with 4,460 Windows files. Six downloads no longer exist, two are over the limit of 500 MB, and two zips use Deflate64, which 0.1.5 could not read.
+- 50 releases have an error, and none of the 50 is wrong. With 0 of 290 the true rate could still be up to 1.0% (one-sided 95% limit).
+- 49 of them lack the Visual C++ runtime, and one lacks a MinGW DLL. For 46 of the 49, neither the README nor the documents in the package mention the runtime. Text that only appears in a list of licenses was not counted as a mention.
+- The winget entry of 24 of the 49 names the runtime as something to install first. Those entries are written by other people, so they had found the same problem. Nine more analysed releases have such an entry and get no error. Four of them get a warning about the runtime. The other five do not import it.
+- 22 releases have warnings, 27 in total. All of them are true: the imports, versions and .NET settings were read again with Python.
+- The second script found nothing that rscleanpc had missed. Delvewheel's list starts at Windows 7, so names that Windows got later were left out by hand. After that the script named missing DLLs in three releases without an error. One has a warning, because the installer for the runtime is in the package. In two the DLL is in a folder that the program's manifest names.
+
+What was wrong is that four sound releases ended with "could not be read", and that can stop a build with exit code 2. Each cause had a failing test before it was fixed in 0.1.6:
+
+- Deflate64, in two releases. The zip reader knows it now. The test data was unpacked by the inflate64 package for Python with the same result, and the checksums of the real files match.
+- An exe packed with UPX. Its export table points into packed data. Only files that import from the exe need that table, so it is no longer a reason to stop.
+- A driver whose sections begin at offsets that are not multiples of 512. The reader rounded them down, which Windows does not do for such files.
+
+### Trying the changes on more releases
+
+To see that nothing else changed, 0.1.5 and 0.1.6 were run on the 292 releases and on 447 from Scoop. Those were drawn like the first two samples, but the list came out with 1,653 entries instead of 1,650, so the order is another one and an unknown part of them is new. This was not planned as a measurement.
+
+- The same three causes turned up there, once each.
+- One release got more than a hundred wrong errors from 0.1.5. Its program was made with Godot, which had put its data into a section that claims 8 bytes of memory and has 34 MB in the file. The reader took the whole 34 MB for the addresses of that section, and so it read game data where the import table was expected. Windows maps only as many pages as the section claims. A test showed it first, and 0.1.6 reads the program correctly.
+- 91 of the 447 have an error in 0.1.6. The second script finds every DLL named in them missing as well.
+
+This matters more than its number suggests, because Godot games are the kind of release this tool is for, and there are hardly any in the lists of Scoop and winget.
+
+Found by reading the code, also with a failing test first: a package with a DLL, a driver and no exe was not treated as a library, because the driver counted as a program. Its missing DLLs were warnings and not errors.
+
+Not covered, and in none of the samples: a program whose manifest is a separate file (`app.exe.manifest`) instead of being inside the exe. One release of the third sample has such a file, and it makes no difference there.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
@@ -307,7 +337,7 @@ Limits: single-file programs from .NET Core 3 are not recognised, and only the n
 ## When to stop
 
 - On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. PEDep would if it knew what Windows contains.
-- If more than 1 in 50 releases in the second sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288.
+- If more than 1 in 50 releases in the second or third sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
 
 ## Known limits
 

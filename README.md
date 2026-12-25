@@ -17,16 +17,25 @@ error: app.exe will not start: vcruntime140.dll is missing
 DLLs that a program loads by name while running cannot be seen here.
 ```
 
-I tried it on 430 Windows zip releases, picked at random from the GitHub projects in Scoop's lists. In 99 of them a program needs the Visual C++ runtime, and the package has neither the runtime nor its installer. For 88 of those, neither the README nor the files in the package mention it. Scoop has many command line tools, so other kinds of software may do better or worse.
+I tried it on 720 Windows zip releases from GitHub, picked at random: 430 from Scoop's lists and 290 from winget's. In 148 of them a program needs the Visual C++ runtime, and the package has neither the runtime nor its installer. For 134 of those, neither the README nor the files in the package mention it. Both lists have many command line tools, so other kinds of software may do better or worse.
 
-I wrote the rules while looking at the first 142. The other 288 were new to the program, and 2 of them got a wrong error. Both causes are fixed. I compared the errors with a second list of Windows DLLs and a second program that reads the files. Later I also went through the warnings, which 36 of the 288 had. In 4 of them a warning was wrong, and that is fixed too. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
+I wrote the rules while looking at the first 142. The other 578 came in two rounds that the program had never seen:
+
+| | 288 from Scoop | 290 from winget |
+|---|---|---|
+| releases with a wrong error | 2 | 0 |
+| releases with a wrong warning | 4 | 0 |
+
+The causes are fixed. After that I ran it on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
+
+I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 ## In a workflow
 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.5
+- uses: Revengesuzuki/rsCleanPC@v0.1.6
   with:
     path: dist/*.zip
 ```
@@ -75,7 +84,7 @@ If the package has no exe, it is treated as a library, and every DLL in it has t
 
 ## Checked on a real Windows
 
-Thirteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same thirteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the seven that did.
+Fourteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same fourteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the eight that did.
 
 Five small .NET programs were started there as well. Three asked for a .NET that the container does not have, and they did not run. rsCleanPC warned about these three and not about the other two. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
@@ -91,7 +100,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 - It does not look at the native DLLs that .NET files call. Files for arm64 and whatever is inside installers and nested archives are listed as not checked.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
-- Zip files with encryption or a compression other than deflate cannot be read. It says so and exits with 2.
+- Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.
 
