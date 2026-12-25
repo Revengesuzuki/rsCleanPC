@@ -28,6 +28,7 @@ int main() {
   std::mt19937 random(20261225);
   for (bool wide : {false, true}) {
     z.wideEnd = wide;
+    z.entries[0].method = wide ? 9 : 8;
     const std::vector<uint8_t> good = z.build();
     // the program in the middle is what fuzz_pe is for
     const size_t front = 30 + 8 + kDeflatedText.size() + 40, back = good.size() - 400;

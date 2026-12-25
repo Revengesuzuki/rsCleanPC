@@ -128,12 +128,42 @@ static void aLibraryHasNoProgram() {
   p.with("effect.vst3", dll({{"run", ""}}, {{"MSVCP140.dll", {"x"}}}));
   const Report r = check(p);
   CHECK(only(r).rule == Rule::missingRuntime && only(r).error);
+
+  // a driver is not a program that could load the library
+  PeBuilder driver;
+  driver.subsystem = 1;
+  driver.dlls = {{"ntoskrnl.exe", {"x"}}};
+  p.with("driver.sys", driver.build());
+  CHECK(only(check(p)).rule == Rule::missingRuntime && only(check(p)).error);
 }
 
 static void aPluginMayUseItsProgram() {
   Pack p;
   p.with("plugin.dll", dll({{"run", ""}}, {{"host.exe", {"f"}}}));
   CHECK(check(p).findings.empty() && check(p).notChecked.size() == 1);
+}
+
+// UPX packs the exports of an exe as well and leaves their old address behind.
+static void exportsOfAProgramMayBeUnreadable() {
+  PeBuilder b;
+  b.dlls = {{"kernel32.dll", {"Sleep"}}};
+  b.exports = {{"f", ""}};
+  std::vector<uint8_t> broken = b.build();
+  const size_t directory = 0x80 + 24 + 112;
+  const size_t table = (broken[directory] | size_t(broken[directory + 1]) << 8) - PeBuilder::kBase + PeBuilder::kRaw;
+  PeBuilder::set32(broken, table + 20, 0x7FFFFFFF);
+  Pack p;
+  p.with("app.exe", broken).with("plugin.dll", dll({{"run", ""}}, {{"app.exe", {"g"}}}));
+  const Report r = check(p);
+  CHECK(r.unread.empty() && r.findings.empty() && r.exitCode(false) == 0);
+
+  // a DLL is there for its exports
+  b.isDll = true;
+  broken = b.build();
+  PeBuilder::set32(broken, table + 20, 0x7FFFFFFF);
+  Pack q;
+  q.with("app.exe", exe({{"own.dll", {"g"}}})).with("own.dll", broken);
+  CHECK(check(q).unread.size() == 1 && check(q).exitCode(false) == 2);
 }
 
 static void debugBuild() {
@@ -639,6 +669,7 @@ int main() {
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
   aPluginMayUseItsProgram();
+  exportsOfAProgramMayBeUnreadable();
   debugBuild();
   missingFunction();
   forwardedFunction();
