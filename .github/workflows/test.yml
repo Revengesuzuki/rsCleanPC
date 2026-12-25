@@ -29,4 +29,9 @@ jobs:
         continue-on-error: true
         with:
           path: build/releases/*.zip
-      - run: test "${{ steps.bad.outcome }}" = failure
+      - run: |
+          test "${{ steps.bad.outcome }}" = failure
+          mv build/releases/good.zip "build/releases/good [x64].zip"
+      - uses: ./
+        with:
+          path: build/releases/good [x64].zip
