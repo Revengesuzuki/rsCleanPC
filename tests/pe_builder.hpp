@@ -26,9 +26,14 @@ struct PeBuilder {
   size_t code = 0;  // bytes after the tables, which the reader has no use for
 
   static constexpr uint32_t kBase = 0x1000, kRaw = 0x400;
+  // Drivers made with old tools keep everything at the same place in memory and in the file, in steps of 128 bytes.
+  bool packed = false;
+  size_t gameData = 0;  // Godot can put its data into a section of which only 8 bytes belong to the program
 
   std::vector<uint8_t> build() {
     body.clear();
+    base = packed ? 0x480 : gameData ? kBase + 0x1000 : kBase;
+    const uint32_t raw = packed ? base : kRaw;
     uint32_t dirs[16][2] = {};
     imports(false, dirs[1]);
     imports(true, dirs[13]);
@@ -47,29 +52,36 @@ struct PeBuilder {
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
     body.resize(body.size() + code);
 
-    std::vector<uint8_t> f(kRaw);
+    std::vector<uint8_t> f(raw);
     f[0] = 'M', f[1] = 'Z';
     const size_t pe = 0x80, opt = pe + 24, optSize = is64 ? 240 : 224;
     set32(f, 0x3C, pe);
     set32(f, pe, 0x4550);
     set16(f, pe + 4, machine ? machine : is64 ? 0x8664 : 0x14C);
-    set16(f, pe + 6, 1);
+    set16(f, pe + 6, gameData ? 2 : 1);
     set16(f, pe + 20, uint16_t(optSize));
     set16(f, pe + 22, isDll ? 0x2002 : 0x0002);
     set16(f, opt, is64 ? 0x20B : 0x10B);
     f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
     set32(f, opt + (is64 ? 24 : 28), 0x400000);
-    set32(f, opt + 60, kRaw);
+    set32(f, opt + 32, packed ? 0x80 : 0x1000), set32(f, opt + 36, packed ? 0x80 : 0x200);
+    set32(f, opt + 60, raw);
     set16(f, opt + 68, subsystem);
     const size_t table = opt + (is64 ? 112 : 96);
     set32(f, table - 4, 16);
     for (size_t i = 0; i < 16; i++) set32(f, table + i * 8, dirs[i][0]), set32(f, table + i * 8 + 4, dirs[i][1]);
-    const size_t s = opt + optSize;
+    size_t s = opt + optSize;
+    if (gameData) {
+      body.resize((body.size() + 0x1FF) / 0x200 * 0x200);
+      set32(f, s + 8, 8), set32(f, s + 12, kBase), set32(f, s + 16, uint32_t(gameData)), set32(f, s + 20, uint32_t(raw + body.size()));
+      s += 40;
+    }
     set32(f, s + 8, uint32_t(body.size()));
-    set32(f, s + 12, kBase);
+    set32(f, s + 12, base);
     set32(f, s + 16, uint32_t(body.size()));
-    set32(f, s + 20, kRaw);
+    set32(f, s + 20, raw);
     f.insert(f.end(), body.begin(), body.end());
+    f.resize(f.size() + gameData, 'g');
     return f;
   }
 
@@ -78,8 +90,9 @@ struct PeBuilder {
 
  private:
   std::vector<uint8_t> body;
+  uint32_t base = kBase;
 
-  uint32_t here() const { return kBase + uint32_t(body.size()); }
+  uint32_t here() const { return base + uint32_t(body.size()); }
   void align(size_t n) {
     while (body.size() % n) body.push_back(0);
   }
@@ -180,7 +193,7 @@ struct PeBuilder {
       word(0), word(0), word(0), word(0);  // filled in below
     }
     for (uint32_t i = 0; i < n; i++) {
-      const size_t entry = root - kBase + top + i * 64 + 48;
+      const size_t entry = root - base + top + i * 64 + 48;
       align(8);
       set32(body, entry, here());
       set32(body, entry + 4, uint32_t(items[i].second.size()));

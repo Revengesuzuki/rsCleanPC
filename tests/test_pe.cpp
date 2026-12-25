@@ -28,8 +28,10 @@ static bool same(const PeFile& a, const PeFile& b) {
   return true;
 }
 
-static void readsEverything(bool is64) {
-  const PeResult r = readPe(full(is64).build());
+static void readsEverything(bool is64, bool packed, size_t gameData = 0) {
+  PeBuilder b = full(is64);
+  b.packed = packed, b.gameData = gameData;
+  const PeResult r = readPe(b.build());
   CHECK(r.status == PeStatus::ok);
   const PeFile& f = r.file;
   CHECK(f.problems.empty());
@@ -129,8 +131,9 @@ static void hugeTablesStop() {
 }
 
 int main() {
-  readsEverything(true);
-  readsEverything(false);
+  for (bool is64 : {true, false})
+    for (bool packed : {true, false}) readsEverything(is64, packed);
+  readsEverything(true, false, 0x5000);
   cutEachPart(true);
   cutEachPart(false);
   otherFiles();

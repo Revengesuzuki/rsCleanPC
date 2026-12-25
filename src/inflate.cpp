@@ -73,7 +73,7 @@ class Huffman {
 
 class Inflater {
  public:
-  Inflater(std::span<const uint8_t> in, std::span<uint8_t> out) : in_(in), out_(out) {}
+  Inflater(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64) : in_(in), out_(out), wide_(deflate64) {}
 
   Inflated run() {
     bool last = false, good = true;
@@ -151,12 +151,12 @@ class Inflater {
 
   bool dynamic() {
     const unsigned codes = bits(5) + 257, distances = bits(5) + 1, lengths = bits(4) + 4;
-    if (codes > 286 || distances > 30) return false;
+    if (codes > 286 || (distances > 30 && !wide_)) return false;
     static constexpr uint8_t kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
     std::array<uint8_t, 19> first{};
     for (unsigned i = 0; i < lengths; i++) first[kOrder[i]] = uint8_t(bits(3));
     if (!codes_.build(first)) return false;
-    std::array<uint8_t, 316> l{};
+    std::array<uint8_t, 318> l{};
     for (unsigned i = 0; i < codes + distances;) {
       const unsigned s = symbol(codes_);
       if (s < 16) {
@@ -177,7 +177,8 @@ class Inflater {
   bool block() {
     static constexpr uint16_t kLength[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
     static constexpr uint8_t kLengthBits[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
-    static constexpr uint16_t kDistance[30] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
+    // the last two only exist in Deflate64
+    static constexpr uint16_t kDistance[32] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 32769, 49153};
     while (!past_) {
       const unsigned s = symbol(codes_);
       if (s == 256) return true;
@@ -187,9 +188,10 @@ class Inflater {
         continue;
       }
       if (s > 285) return false;
-      size_t length = kLength[s - 257] + bits(kLengthBits[s - 257]);
+      // Deflate64 can repeat up to 65,538 bytes with this one
+      size_t length = wide_ && s == 285 ? 3 + bits(16) : kLength[s - 257] + bits(kLengthBits[s - 257]);
       const unsigned d = symbol(distances_);
-      if (d > 29) return false;
+      if (d > (wide_ ? 31 : 29)) return false;
       const size_t distance = kDistance[d] + bits(d < 4 ? 0 : d / 2 - 1);
       if (distance > at_ || past_) return false;
       const bool fits = length <= out_.size() - at_;
@@ -202,6 +204,7 @@ class Inflater {
 
   std::span<const uint8_t> in_;
   std::span<uint8_t> out_;
+  const bool wide_;
   size_t next_ = 0, at_ = 0;
   uint64_t hold_ = 0;
   unsigned have_ = 0, padding_ = 0;
@@ -211,6 +214,6 @@ class Inflater {
 
 }  // namespace
 
-Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out) { return Inflater(in, out).run(); }
+Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64) { return Inflater(in, out, deflate64).run(); }
 
 }  // namespace cleanpc

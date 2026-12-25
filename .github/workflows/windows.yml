@@ -22,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.5
+      - uses: Revengesuzuki/rsCleanPC@v0.1.6
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.5
+      - uses: Revengesuzuki/rsCleanPC@v0.1.6
         id: all
         continue-on-error: true
         with:
@@ -52,12 +52,19 @@ jobs:
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
-            sidebyside = "starts 0"; dataonly = "starts 0" }
+            sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
           python -m zipfile -e (Get-Item old/*.whl).FullName old
           Get-ChildItem old -Recurse -Include msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll | Copy-Item -Destination start/cases/oldruntime
+          # an exe whose export table points at something else, as UPX leaves it
+          New-Item -ItemType Directory start/cases/badexports | Out-Null
+          $bytes = [IO.File]::ReadAllBytes("$PWD/start/cases/static/app.exe")
+          $exports = [BitConverter]::ToInt32($bytes, 0x3C) + 24 + 112
+          [BitConverter]::GetBytes(0x1000).CopyTo($bytes, $exports)
+          [BitConverter]::GetBytes(0x100).CopyTo($bytes, $exports + 4)
+          [IO.File]::WriteAllBytes("$PWD/start/cases/badexports/app.exe", $bytes)
           $names = $expected.Keys -join " "
           $loop = "(dir /b C:\Windows\WinSxS | findstr /i vc.0.crt) & (if exist C:\Windows\System32\vcruntime140.dll echo RUNTIME PRESENT) & for %d in ($names) do @(C:\cases\%d\app.exe --version >nul 2>&1 & echo %d !errorlevel!)"
           $output = docker run --rm -v "${PWD}\start\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 cmd /v:on /c $loop

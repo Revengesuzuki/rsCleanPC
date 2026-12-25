@@ -41,11 +41,13 @@ class Checker {
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
-      // a .NET program without native code can run as x86 or x64
-      if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
-      } else if (pe.isPureDotNet) {
+        continue;
+      }
+      // a .NET program without native code can run as x86 or x64
+      if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
+      if (pe.isPureDotNet) {
         dotNet++;
         if (!pe.isDll && (pe.machine == 0x8664 || pe.machine == 0x14C)) dotNetPrograms.push_back(i);
       } else if (pe.machine == 0xAA64) {
@@ -277,7 +279,7 @@ class Checker {
   template <class Follow>
   void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const std::vector<std::string>& chain, Follow follow) {
     const PackagedFile& target = file(to);
-    if (!target.pe.problems.empty()) return;  // already reported as unread
+    if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
     const Exports& known = exportsOf(to);
     std::string missing;
     size_t count = 0;

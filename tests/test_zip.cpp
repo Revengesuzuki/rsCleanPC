@@ -50,6 +50,49 @@ static void inflating() {
   CHECK(!inflate(tooFarBack, ten).complete && !inflate(noSuchBlock, ten).complete);
 }
 
+// The codes that only Deflate64 has, written by hand. The inflate64 package for Python unpacks this to the same bytes.
+static std::vector<uint8_t> farApart() {
+  std::vector<uint8_t> r;
+  unsigned used = 0;
+  auto bits = [&](uint32_t v, unsigned n) {
+    for (unsigned i = 0; i < n; i++, used++) {
+      if (used % 8 == 0) r.push_back(0);
+      r.back() = uint8_t(r.back() | (v >> i & 1) << used % 8);
+    }
+  };
+  auto code = [&](uint32_t v, unsigned n) {
+    while (n--) bits(v >> n & 1, 1);
+  };
+  auto run = [&](uint32_t length) { code(0xC0 + 285 - 280, 8), bits(length - 3, 16); };
+  bits(1, 1), bits(1, 2);  // the last block, with the built-in codes
+  for (char c : {'M', 'Z', 'a'}) code(0x30u + uint8_t(c), 8);
+  run(39997), code(0, 5);                          // 'a' up to 40000
+  run(3), code(30, 5), bits(40000 - 32769, 14);    // the first three again
+  run(19997), code(0, 5);                          // 'a' up to 60000
+  run(65538), code(31, 5), bits(60000 - 49153, 14);
+  code(0, 7);
+  return r;
+}
+
+static void inflating64() {
+  std::string s = "MZa" + std::string(39997, 'a') + "MZa" + std::string(19997, 'a');
+  while (s.size() < 60000 + 65538) s += s[s.size() - 60000];
+  const std::vector<uint8_t> expected(s.begin(), s.end()), packed = farApart();
+  std::vector<uint8_t> out(expected.size());
+  CHECK(inflate(packed, out, true).complete && out == expected);
+  CHECK(!inflate(packed, out).complete);
+  for (size_t cut = 0; cut < packed.size(); cut++) CHECK(!inflate(std::span(packed).first(cut), out, true).complete);
+  // what the two have in common
+  std::vector<uint8_t> text(plainText().size());
+  CHECK(inflate(kDeflatedText, text, true).complete && text == plainText());
+
+  ZipBuilder z;
+  std::vector<uint8_t> app = program();
+  z.entries = {{"a.exe", app, ZipBuilder::copyBlock(app), 9}, {"b.exe", expected, packed, 9}};
+  const Package p = readZip(z.build());
+  CHECK(p.files.size() == 1 && p.unread.empty() && p.notPrograms.size() == 1);
+}
+
 static void everyWayToStoreAFile() {
   ZipBuilder z;
   z.entries = {{"App/app.exe", program(), {}}, {"App\\Lib\\b.exe", program(), ZipBuilder::copyBlock(program()), 8}, {"./c.exe", program(), {}, 0, 0, true}, {"empty/", {}, {}}, {"readme.txt", {'h', 'i'}, {}}, {"none", {}, {}}};
@@ -119,6 +162,7 @@ static void namesCannotAddLines() {
 
 int main() {
   inflating();
+  inflating64();
   everyWayToStoreAFile();
   whatCannotBeReadIsNamed();
   aSmallFileCannotClaimToBeHuge();

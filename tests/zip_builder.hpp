@@ -25,7 +25,7 @@ struct ZipBuilder {
       for (int i = 0; i < size; i++) to.push_back(uint8_t(v >> (8 * i)));
     };
     for (const Entry& e : entries) {
-      const std::vector<uint8_t>& data = e.method == 8 ? e.packed : e.content;
+      const std::vector<uint8_t>& data = e.packed.empty() ? e.content : e.packed;
       const size_t offset = f.size() - before.size();
       put(f, 0x04034B50, 4), put(f, 20, 2), put(f, uint64_t(e.flags), 2), put(f, uint64_t(e.method), 2), put(f, 0, 4), put(f, crc(e.content), 4);
       put(f, data.size(), 4), put(f, e.content.size(), 4), put(f, e.name.size(), 2), put(f, 0, 2);

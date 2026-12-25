@@ -54,7 +54,9 @@ class Reader {
   // Turns an address in the loaded program into an offset in the file.
   uint64_t offset(uint64_t rva) const {
     for (const Section& s : sections_) {
-      const uint64_t span = std::max(s.virtualSize, s.rawSize);
+      // Windows maps whole pages, and nothing after the last one. Godot puts its data into a section that claims 8 bytes,
+      // and its other sections begin at addresses that the rest of that data would cover.
+      const uint64_t page = std::max(alignment_, 1u), span = s.virtualSize ? (s.virtualSize + page - 1) / page * page : s.rawSize;
       if (rva < s.address || rva - s.address >= span) continue;
       const uint64_t into = rva - s.address;
       return into < s.rawSize ? s.rawOffset + into : kNowhere;
@@ -96,7 +98,7 @@ class Reader {
     if (!at(opt, magic) || (magic != 0x10B && magic != 0x20B)) return false;
     is64_ = magic == 0x20B;
     uint8_t major, minor;
-    if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
+    if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 32, alignment_) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
     if (is64_) {
@@ -117,7 +119,7 @@ class Reader {
       const uint64_t s = opt + optionalSize + i * 40ull;
       Section x;
       if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset)) return false;
-      x.rawOffset &= ~0x1FFu;  // the loader rounds down as well
+      if (alignment_ >= 0x1000) x.rawOffset &= ~0x1FFu;  // the loader rounds down as well, but not for sections smaller than a page
       sections_.push_back(x);
       // Windows refuses a file that ends before its last section does, also when the tables are intact.
       const uint32_t needed = x.virtualSize ? std::min(x.rawSize, x.virtualSize) : x.rawSize;
@@ -184,14 +186,21 @@ class Reader {
     }
   }
 
+  // UPX packs the exports of an exe and leaves their old address behind. Windows only reads them for files that import from it,
+  // so such an exe starts all the same (tried in windows.yml).
+  void exportProblem(const char* what) {
+    f_.exportsKnown = false;
+    if (f_.isDll) problem(what);
+  }
+
   void exports() {
     const auto [rva, size] = dirs_[kExport];
     if (!rva) return;
     uint32_t base, functionCount, nameCount, functionTable, nameTable, ordinalTable;
     if (!atRva(rva + 16ull, base) || !atRva(rva + 20ull, functionCount) || !atRva(rva + 24ull, nameCount) || !atRva(rva + 28ull, functionTable) || !atRva(rva + 32ull, nameTable) ||
         !atRva(rva + 36ull, ordinalTable))
-      return problem("the export table cannot be read");
-    if (functionCount > kMaxFunctions || nameCount > kMaxFunctions) return problem("the export table is too large to be real");
+      return exportProblem("the export table cannot be read");
+    if (functionCount > kMaxFunctions || nameCount > kMaxFunctions) return exportProblem("the export table is too large to be real");
     auto add = [&](std::string name, uint32_t index) {
       uint32_t target;
       if (index >= functionCount || !atRva(functionTable + index * 4ull, target)) return false;
@@ -212,7 +221,7 @@ class Reader {
     }
     for (uint32_t i = 0; i < functionCount && good; i++)
       if (!named[i]) good = add({}, i);
-    if (!good) problem("the export table cannot be read to its end");
+    if (!good) exportProblem("the export table cannot be read to its end");
   }
 
   void dotNet() {
@@ -281,7 +290,7 @@ class Reader {
   PeFile f_;
   bool is64_ = false;
   uint64_t imageBase_ = 0;
-  uint32_t headerSize_ = 0;
+  uint32_t headerSize_ = 0, alignment_ = 0;
   std::vector<Section> sections_;
   struct {
     uint32_t rva = 0, size = 0;
