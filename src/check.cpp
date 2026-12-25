@@ -86,7 +86,10 @@ class Checker {
     for (size_t i : dlls) delayed(i);
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
-    for (size_t i : dotNetPrograms) dotNetRuntime(i);
+    for (size_t i : dotNetPrograms) {
+      dotNetRuntime(i);
+      dotNetFiles(i);
+    }
 
     if (const size_t n = onlyData_.size())
       r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
@@ -102,7 +105,7 @@ class Checker {
     if (const size_t n = p_.notPrograms.size())
       r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " : " file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: ") + p_.notPrograms[0]);
     for (const auto& [low, settings] : p_.dotNetSettings) {
-      const std::string runtime = low.ends_with(".json") && !bringsDotNet() && !usedSettings_.contains(low) && !o_.allowed.contains("dotnet") ? separateRuntime(settings.second) : "";
+      const std::string runtime = low.ends_with(".runtimeconfig.json") && !bringsDotNet() && !usedSettings_.contains(low) && !o_.allowed.contains("dotnet") ? separateRuntime(settings.second) : "";
       if (runtime.empty()) continue;
       r_.notChecked.push_back(settings.first + " asks for the " + runtime + ", which is not in the package and not part of Windows");
       break;
@@ -168,6 +171,42 @@ class Checker {
   bool canBeStarted(size_t i) const {
     const std::string& n = file(i).name;
     return file(i).pe.isDll || n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
+  }
+
+  // What "dotnet publish" puts next to the exe. Each kind was taken away from a real program, see windows.yml and PLAN.md.
+  void dotNetFiles(size_t i) {
+    const PackagedFile& f = file(i);
+    if (!f.startsDotNet) return;
+    const std::string path = lower(f.path), stem = path.substr(0, path.size() - 4), name = f.name.substr(0, f.name.size() - 4);
+    // a program can be changed so that it looks in another folder, so a file that is anywhere in the package counts
+    auto missing = [&](const std::string& dll) {
+      if (byName_.contains(dll)) return false;
+      if (!o_.allowed.contains(dll)) return true;
+      r_.allowed.insert(dll);
+      return false;
+    };
+    auto add = [&](bool error, const std::string& dll, const std::string& why) {
+      Finding& found = report(Rule::dotNetFile, error, path + " " + why, dll, why, {f.path}, i);
+      found.programs.insert(f.path);
+    };
+    if (missing(name + ".dll")) add(true, name + ".dll", "program");
+
+    static constexpr const char* kRuntime[] = {"clrjit.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "system.private.corelib.dll"};
+    const auto config = p_.dotNetSettings.find(stem + ".runtimeconfig.json");
+    const bool any = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](const char* dll) { return byName_.contains(dll); });
+    if (config == p_.dotNetSettings.end()) {
+      const bool elsewhere = std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return s.first.ends_with("/" + name + ".runtimeconfig.json"); });
+      if (!any && !elsewhere) add(true, name + ".runtimeconfig.json", "settings");
+    }
+    std::set<std::string> known{name + ".dll"};
+    if (any || (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second)))
+      for (const char* dll : kRuntime) {
+        known.insert(dll);
+        if (missing(dll)) add(true, dll, "runtime");
+      }
+    if (const auto deps = p_.dotNetSettings.find(stem + ".deps.json"); deps != p_.dotNetSettings.end())
+      for (const std::string& dll : filesInDeps(deps->second.second, f.pe.machine == 0x8664 ? "win-x64" : "win-x86"))
+        if (!known.contains(dll) && missing(dll)) add(false, dll, deps->second.first);
   }
 
   // Everything that Windows loads before the program runs its first line.

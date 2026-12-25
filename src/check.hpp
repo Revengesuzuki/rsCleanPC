@@ -29,6 +29,7 @@ enum class Rule {
   qtPlugin,
   sideBySide,
   dotNet,
+  dotNetFile,
 };
 
 struct Finding {

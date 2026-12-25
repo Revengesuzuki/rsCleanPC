@@ -3,13 +3,14 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
 
 namespace cleanpc {
 
-// Files next to a program that say which .NET it needs: app.exe.config and app.runtimeconfig.json.
+// Files next to a program that say which .NET it needs: app.exe.config, app.runtimeconfig.json and app.deps.json.
 // Takes a lower-case name.
 bool isDotNetSettings(std::string_view name);
 
@@ -19,6 +20,17 @@ std::string separateRuntime(std::string_view runtimeConfig);
 
 // The runtimeconfig.json inside a .NET program that was packed into a single file. Empty for every other file.
 std::string_view bundledRuntimeConfig(std::span<const uint8_t> exe);
+
+// Whether this is the small exe that "dotnet publish" makes to start a DLL of the given lower-case name.
+// False when the program and .NET are packed into it.
+bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll);
+
+// Whether a runtimeconfig.json says that the package brings its own runtime.
+bool bringsRuntime(std::string_view runtimeConfig);
+
+// The names of the DLLs that a .deps.json lists for a Windows program, in lower case and without folders.
+// Translations are left out. rid is win-x64 or win-x86.
+std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view rid);
 
 // The version of .NET Framework that is turned on in a new Windows, such as "4.8".
 std::string_view frameworkInWindows(int build);

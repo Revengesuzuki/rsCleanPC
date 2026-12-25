@@ -17,6 +17,7 @@ struct PackagedFile {
   std::string folder;  // lower case, empty for the top folder
   PeFile pe;
   std::vector<std::string> runtimeInstallers;  // the ones that a program names in its text, lower case, with the folder if it says one
+  bool startsDotNet = false;   // the small exe of a .NET program, which starts the DLL of the same name
   std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 

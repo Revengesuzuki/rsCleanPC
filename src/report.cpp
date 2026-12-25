@@ -19,8 +19,9 @@ std::string count(size_t n, const std::string& one, const std::string& many) { r
 
 std::string listed(const std::vector<std::string>& names) {
   std::string s;
-  for (size_t i = 0; i < names.size(); i++) s += (i ? i + 1 == names.size() ? " and " : ", " : "") + names[i];
-  return s;
+  const size_t shown = names.size() > 12 ? 10 : names.size();  // a .NET program can lack hundreds of files
+  for (size_t i = 0; i < shown; i++) s += (i ? i + 1 == names.size() ? " and " : ", " : "") + names[i];
+  return shown < names.size() ? s + " and " + std::to_string(names.size() - shown) + " more" : s;
 }
 
 std::string capital(std::string s) {
@@ -51,6 +52,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
     case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
     case Rule::sideBySide: return may + dlls + are + " not in the package";
+    case Rule::dotNetFile: return (f.error ? fails : who + " may not work: ") + dlls + are + " missing";
     case Rule::dotNet: return who + (f.programs.size() > 1 ? " need " : " needs ") + (f.has.empty() ? "the " + f.detail + ", which is not in the package" : f.detail);
   }
   return {};
@@ -87,6 +89,11 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
     case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.";
+    case Rule::dotNetFile:
+      if (!f.error) return f.detail + " lists " + them + ". The program can start without " + them + " and fails when it first needs " + (many ? "one of them." : "it.");
+      if (f.detail == "program") return f.chain.front() + " only starts .NET. The program itself is in this DLL.";
+      if (f.detail == "settings") return "It says which .NET the program needs, and " + f.chain.front() + " does not start without it.";
+      return std::string(many ? "They are" : "It is") + " part of .NET, and the package brings its own .NET for this program.";
     case Rule::dotNet:
       if (f.has.empty()) return "Windows does not have it. Without it, users get a message and a download link instead of the program.";
       return windows + " comes with .NET Framework " + f.has + ". For another version, users get a message that asks them to install it first.";
@@ -123,6 +130,7 @@ std::string fix(const Finding& f, bool library, bool action) {
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
     case Rule::sideBySide: return "Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.";
+    case Rule::dotNetFile: return f.error || f.dlls.size() > 12 ? "Ship every file that dotnet publish writes." : "Ship every file that dotnet publish writes, or " + allow;
     case Rule::dotNet: return (f.has.empty() ? "Publish with --self-contained" : "Build it for .NET Framework " + f.has) + ", or say in your README what users have to install and " + allow;
   }
   return {};
