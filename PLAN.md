@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Next is reading which native DLLs .NET files call, see "Next improvement". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -71,6 +71,7 @@ Warnings:
 - a packaged runtime older than the one that comes with the toolset of a file that uses it
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
+- a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
 A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
@@ -94,7 +95,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. steam-release-doctor and PEDep were run on the same releases, also on 25 December.
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
 5. Open, on 10 January: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
-6. Until 20 January: the next improvement, see below.
+6. Done on 25 December: .NET programs, see below. Until 20 January there is room for one more improvement if the samples show a need.
 7. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
@@ -264,9 +265,33 @@ After the changes the second sample has 63 warnings in 33 releases, and the erro
 
 One warning that looked wrong was right. A Python program lacked `python3t.dll`, which Python 3.15 loads for some modules, so one of its modules cannot be loaded.
 
-## Next improvement
+## .NET programs
 
-.NET files name the native DLLs they call in their metadata (table ModuleRef). Up to 0.1.3 the report said that they do not, which was wrong. In the two samples 14 releases have nothing but .NET files and get no check at all. Reading that table could find native DLLs that were left out of the package. A missing one can only be a warning, because .NET looks for it at the first call, tries several names and folders, and the program may handle the failure. Before it is added, both samples have to show that it is right nearly always.
+Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
+
+Not added: the native DLLs that .NET files call. Their names are in the metadata (table ModuleRef), and up to 0.1.3 the report wrongly said that they are not. 49 releases have such calls, and in 26 of them a name is neither in the package nor part of Windows. All of those names were read. They are libraries for Linux and macOS, parts of the .NET runtime itself, DLLs of drivers and other optional programs, or DLLs that the program unpacks on its own. I found no real problem among them, so a warning would only be noise. The report still says that these calls are not looked at.
+
+Added in 0.1.5: the .NET that a program asks for. A new Windows has .NET Framework 4 in one version and nothing else. That gives three rules, each with the page from Microsoft:
+
+- A program that was published without the runtime needs a separate one, such as the .NET 8.0 Desktop Runtime. This is in its `.runtimeconfig.json`, or in the copy of that file inside a program packed into a single file. [Without the runtime it shows a message with a download link](https://devblogs.microsoft.com/dotnet/?p=40615).
+- A program built for .NET Framework 2.0 to 3.5 needs version 3.5, which [Windows does not turn on by itself](https://learn.microsoft.com/dotnet/framework/install/dotnet-35-windows), unless its `.exe.config` allows version 4.
+- When the `.exe.config` names a newer .NET Framework than Windows has, [the program does not run](https://learn.microsoft.com/dotnet/framework/configure-apps/file-schema/startup/supportedruntime-element). Windows 10 22H2 [comes with 4.8](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies).
+
+10 releases get such a warning. A separate script had found the same 10 before. Before 0.1.5, 6 of them got a note, 2 got no hint, and for 2 the report said that nothing was checked. It is a warning and not an error, because the user is told what to install. `--allow dotnet` turns it off.
+
+.NET programs without native code count as checked now. 14 releases have nothing else, and rscleanpc used to end with exit code 2 for them. The errors in both samples are the same as before.
+
+The rules were tried in the same Windows Server Core 2022 container, which has .NET Framework 4.8 and no other .NET. Five small programs were started there:
+
+| Program | Windows | rscleanpc |
+|---|---|---|
+| built for .NET Framework 4 | starts | no warning |
+| the same, and its settings ask for 4.8.1 | 0x80131700 | warning |
+| the same, marked as built for .NET Framework 2.0 | 0x80131700 | warning |
+| .NET in a single file, without the runtime | 0x80008083 | warning |
+| .NET in a single file, with the runtime | starts | no warning |
+
+Limits: single-file programs from .NET Core 3 are not recognised, and only the name of the runtime is read, not whether a newer one would do.
 
 ## When to stop
 

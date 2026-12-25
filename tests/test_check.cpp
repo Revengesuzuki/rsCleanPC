@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/check.hpp"
+#include "../src/dotnet.hpp"
 #include "../src/report.hpp"
 #include "../src/runtime_names.hpp"
 #include "check.hpp"
@@ -431,8 +432,9 @@ static void otherKindsAreNamed() {
   driver.subsystem = 1;
   driver.dlls = {{"ntoskrnl.exe", {"x"}}};
   net.dotNet = true;
+  net.isDll = true;
   Pack p;
-  p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.exe", net.build());
+  p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.dll", net.build());
   const Report r = check(p);
   CHECK(r.findings.empty() && r.checked == 0 && r.notChecked.size() == 3 && r.exitCode(false) == 2);
 }
@@ -481,12 +483,90 @@ static void filesThatOnlyLookLikePrograms() {
   CHECK(r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 files are named like programs"));
 }
 
+static std::vector<uint8_t> bytes(const std::string& s) { return {s.begin(), s.end()}; }
+
 static void separateDotNetRuntime() {
+  const std::string desktop = R"({"runtimeOptions": {"tfm": "net8.0", "frameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.0"}, {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.0"}]}})";
   Pack p;
-  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("app.runtimeconfig.json", {});
-  CHECK(check(p).notChecked.size() == 1 && check(p).notChecked[0].starts_with("the .NET runtime"));
+  p.with("App.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("App.runtimeconfig.json", bytes(desktop));
+  const Report r = check(p);
+  CHECK(only(r).rule == Rule::dotNet && !only(r).error && only(r).detail == ".NET 8.0 Desktop Runtime" && r.notChecked.empty() && r.exitCode(false) == 0);
+  CHECK(textReport(r, {}, false).starts_with("warning: App.exe needs the .NET 8.0 Desktop Runtime, which is not in the package\n"));
+  Options o;
+  o.allowed = {"dotnet"};
+  CHECK(check(p, o).findings.empty() && check(p, o).allowed.contains("dotnet"));
   p.with("hostfxr.dll", dll({}));
-  CHECK(check(p).notChecked.empty());
+  CHECK(check(p).findings.empty() && check(p).notChecked.empty());
+
+  // started with "dotnet tool.dll", so there is no program to blame
+  Pack tool;
+  tool.with("other.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("tool.runtimeconfig.json", bytes(R"({"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"9.0.0"}}})"));
+  CHECK(check(tool).findings.empty() && check(tool).notChecked.size() == 1 && check(tool).notChecked[0].starts_with("tool.runtimeconfig.json asks for the .NET 9.0 Runtime"));
+
+  CHECK(separateRuntime(R"({"runtimeOptions": {"includedFrameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.1"}]}})").empty());
+  CHECK(separateRuntime(R"({"framework": {"name": "Microsoft.AspNetCore.App", "version": "10.0.1"}})") == "ASP.NET Core 10.0 Runtime");
+  CHECK(separateRuntime(R"({"framework": {"name": "Microsoft.NETCore.App")") == ".NET Runtime");
+  CHECK(separateRuntime("{}").empty() && separateRuntime("").empty());
+
+  // the same settings inside a program that was packed into a single file
+  auto packed = [&](const std::string& config, uint32_t major) {
+    std::vector<uint8_t> f = exe({{"kernel32.dll", {"Sleep"}}});
+    auto number = [&](uint64_t v, int n) {
+      for (int i = 0; i < n; i++) f.push_back(uint8_t(v >> 8 * i));
+    };
+    const size_t place = f.size();
+    number(0, 8);
+    for (int b : {0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32, 0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae}) f.push_back(uint8_t(b));
+    const size_t at = f.size();
+    f.insert(f.end(), config.begin(), config.end());
+    PeBuilder::set32(f, place, uint32_t(f.size()));
+    number(major, 4), number(0, 4), number(1, 4), number(3, 1);
+    for (char c : {'a', 'b', 'c'}) f.push_back(uint8_t(c));
+    number(0, 8), number(0, 8), number(at, 8), number(config.size(), 8), number(0, 8);
+    return f;
+  };
+  Pack single;
+  single.with("app.exe", packed(desktop, 6));
+  single.with("app.runtimeconfig.json", bytes(desktop));
+  CHECK(check(single).notChecked.empty());
+  CHECK(only(check(single)).rule == Rule::dotNet && only(check(single)).detail == ".NET 8.0 Desktop Runtime");
+  Pack old;  // .NET Core 3 did not write down where the settings are
+  old.with("app.exe", packed(desktop, 1));
+  CHECK(check(old).findings.empty());
+  const std::vector<uint8_t> whole = packed(desktop, 6);
+  for (size_t n = whole.size() - 90; n < whole.size(); n++) bundledRuntimeConfig(std::span(whole).first(n));  // cut short, and nothing outside is read
+}
+
+static void dotNetFramework() {
+  auto program = [](const char* version) {
+    PeBuilder b;
+    b.dotNet = true;
+    b.dotNetVersion = version;
+    return b.build();
+  };
+  const std::string newest = R"(<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8.1" /></startup></configuration>)";
+  Pack p;
+  p.with("app.exe", program("v4.0.30319"));
+  CHECK(check(p).findings.empty() && check(p).programs == 1 && check(p).checked == 1 && check(p).exitCode(false) == 0);
+  p.with("App.exe.Config", bytes(newest));
+  CHECK(only(check(p)).rule == Rule::dotNet && !only(check(p)).error && only(check(p)).detail == ".NET Framework 4.8.1" && only(check(p)).has == "4.8");
+  Options o;
+  o.oldestBuild = 22621;
+  CHECK(check(p, o).findings.empty());
+
+  Pack old;
+  old.with("app.exe", program("v2.0.50727"));
+  CHECK(only(check(old)).detail == ".NET Framework 3.5");
+  CHECK(textReport(check(old), {}, false).find("\n  why: Windows 10 22H2 comes with .NET Framework 4.8. ") != std::string::npos);
+  old.with("app.exe.config", bytes("<supportedRuntime version='v2.0.50727'/><supportedRuntime version='v4.0'/>"));
+  CHECK(check(old).findings.empty());
+
+  const int w = kDefaultBuild;
+  CHECK(missingFramework("v4.0.30319", "", w).empty() && missingFramework("v1.1.4322", "", w) == "3.5");
+  CHECK(missingFramework("v2.0.50727", "<!-- <supportedRuntime version=\"v4.0\"/> -->", w) == "3.5");
+  CHECK(missingFramework("v4.0.30319", "<supportedRuntime version=\"v4.0\" sku=\".NETFramework,Version=v4.0,Profile=Client\"/>", w).empty());
+  CHECK(missingFramework("v4.0.30319", "<supportedRuntime version=\"v4.0\" sku=\".NETFramework,Version=v4.7.2\"/>", 16299) == "4.7.2");
+  CHECK(missingFramework("v4.0.30319", "<supportedRuntime", w).empty() && missingFramework("v4.0.30319", "<supportedRuntime version=\"v4.0", w).empty());
 }
 
 static void namesCannotAddLines() {
@@ -504,7 +584,7 @@ static void everyFindingExplainsItself() {
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
   CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
-  for (int rule = 0; rule <= int(Rule::sideBySide); rule++)
+  for (int rule = 0; rule <= int(Rule::dotNet); rule++)
     for (bool error : {true, false})
       for (const char* detail : {"", "detail"}) {
         Report r;
@@ -580,6 +660,7 @@ int main() {
   qtNeedsItsPlatformPlugin();
   filesThatOnlyLookLikePrograms();
   separateDotNetRuntime();
+  dotNetFramework();
   namesCannotAddLines();
   everyFindingExplainsItself();
   installersAreNotRead();

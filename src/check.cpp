@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "check.hpp"
 
+#include "dotnet.hpp"
 #include "runtime_names.hpp"
 
 #include <algorithm>
@@ -35,7 +36,7 @@ class Checker {
 
   Report run() {
     r_.unread = p_.unread;
-    std::vector<size_t> programs, dlls;
+    std::vector<size_t> programs, dlls, dotNetPrograms;
     size_t arm = 0, drivers = 0, dotNet = 0, others = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
@@ -46,6 +47,7 @@ class Checker {
         drivers++;
       } else if (pe.isPureDotNet) {
         dotNet++;
+        if (!pe.isDll && (pe.machine == 0x8664 || pe.machine == 0x14C)) dotNetPrograms.push_back(i);
       } else if (pe.machine == 0xAA64) {
         arm++;
       } else if (pe.machine != 0x8664 && pe.machine != 0x14C) {
@@ -54,8 +56,8 @@ class Checker {
         (pe.isDll ? dlls : programs).push_back(i);
       }
     }
-    r_.programs = programs.size();
-    r_.checked = programs.size() + dlls.size();
+    r_.programs = programs.size() + dotNetPrograms.size();
+    r_.checked = r_.programs + dlls.size();
 
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
@@ -67,6 +69,8 @@ class Checker {
     for (size_t i : programs) delayed(i);
     for (size_t i : dlls) delayed(i);
     olderRuntimes();
+    dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
+    for (size_t i : dotNetPrograms) dotNetRuntime(i);
 
     if (const size_t n = onlyData_.size())
       r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
@@ -81,9 +85,12 @@ class Checker {
          "they use DLLs from other folders of the package, which only works if the program loads those first");
     if (const size_t n = p_.notPrograms.size())
       r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " : " file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: ") + p_.notPrograms[0]);
-    // a package that brings its own .NET runtime has this DLL
-    if (!p_.needDotNet.empty() && !byName_.contains("hostfxr.dll"))
-      r_.notChecked.push_back("the .NET runtime: " + p_.needDotNet[0] + " says that the program needs one. It is not in the package, and Windows does not have it.");
+    for (const auto& [low, settings] : p_.dotNetSettings) {
+      const std::string runtime = low.ends_with(".json") && !bringsDotNet() && !usedSettings_.contains(low) && !o_.allowed.contains("dotnet") ? separateRuntime(settings.second) : "";
+      if (runtime.empty()) continue;
+      r_.notChecked.push_back(settings.first + " asks for the " + runtime + ", which is not in the package and not part of Windows");
+      break;
+    }
     for (const std::string& host : hosts_) r_.notChecked.push_back("whether the plugins fit " + host + ", which loads them and is not in the package");
     if (!unknownApiSets_.empty()) {
       std::string s = "API set names this version does not know:";
@@ -99,6 +106,37 @@ class Checker {
 
   void note(size_t n, const std::string& what, const std::string& one, const std::string& many) {
     if (n) r_.notChecked.push_back(std::to_string(n) + " " + what + (n > 1 ? "s: " + many : ": " + one));
+  }
+
+  // a package that brings its own .NET runtime has this DLL
+  bool bringsDotNet() const { return byName_.contains("hostfxr.dll"); }
+
+  // Windows has .NET Framework 4 and no other .NET. The user gets a message about what to install, so this is a warning.
+  void dotNetRuntime(size_t i) {
+    const PackagedFile& f = file(i);
+    const std::string low = lower(f.path);
+    std::string need, has;
+    if (f.pe.isDotNet) {
+      auto it = p_.dotNetSettings.find(low + ".config");
+      need = missingFramework(f.pe.dotNetVersion, it == p_.dotNetSettings.end() ? "" : it->second.second, o_.oldestBuild);
+      has = frameworkInWindows(o_.oldestBuild);
+      if (!need.empty()) need = ".NET Framework " + need;
+    } else if (!bringsDotNet()) {
+      need = f.separateDotNet;
+      auto it = low.ends_with(".exe") ? p_.dotNetSettings.find(low.substr(0, low.size() - 4) + ".runtimeconfig.json") : p_.dotNetSettings.end();
+      if (it != p_.dotNetSettings.end()) {
+        if (need.empty()) need = separateRuntime(it->second.second);
+        usedSettings_.insert(it->first);
+      }
+    }
+    if (need.empty()) return;
+    if (o_.allowed.contains("dotnet")) {
+      r_.allowed.insert("dotnet");
+      return;
+    }
+    Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {f.path}, i);
+    found.has = has;
+    found.programs.insert(f.path);
   }
 
   // Everything that Windows loads before the program runs its first line.
@@ -474,7 +512,7 @@ class Checker {
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
   std::set<std::tuple<size_t, std::string, bool>> forwards_;
-  std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_;
+  std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_, usedSettings_;
   std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
   std::map<std::pair<std::string, std::string>, std::string> firstUser_;  // group and DLL of a warning, and the first file that needs it
 };

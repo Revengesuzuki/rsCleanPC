@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "package.hpp"
 
+#include "dotnet.hpp"
 #include "runtime_names.hpp"
 #include "windows_list.hpp"
 
 #include <algorithm>
 #include <fstream>
-#include <map>
 
 namespace fs = std::filesystem;
 
@@ -45,7 +45,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   } else if (isContainer(f.name)) {
     containers.push_back(path);
   }
-  if (f.name.ends_with(".runtimeconfig.json")) needDotNet.push_back(path);
+  if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, std::string(bytes.begin(), bytes.end())};
   PeResult r = readPe(bytes);
   if (r.status == PeStatus::notPe) {
     if (f.name.ends_with(".exe") || f.name.ends_with(".dll")) notPrograms.push_back(path);
@@ -57,6 +57,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   }
   for (const std::string& p : r.file.problems) unread.push_back({path, p});
   f.pe = std::move(r.file);
+  if (!f.pe.isDll && !f.pe.isDotNet) f.separateDotNet = separateRuntime(bundledRuntimeConfig(bytes));
   if (!runtimeInstallers.empty() && runtimeInstallers.back().path == path && f.pe.version) runtimeInstallers.back().version = f.pe.version->major * 10;
   // Inno Setup and NSIS name themselves in the manifest
   const std::string manifest = lower(f.pe.manifest);
@@ -78,7 +79,7 @@ Package readFolder(const fs::path& folder) {
       continue;
     }
     in.read(start, 2);
-    if (in.gcount() < 2 || start[0] != 'M' || start[1] != 'Z') {
+    if (in.gcount() < 2 || ((start[0] != 'M' || start[1] != 'Z') && !isDotNetSettings(lower(name)))) {
       if (in.bad()) package.unread.push_back({printable(name), "the file cannot be read"});
       package.add(name, {});
       continue;
