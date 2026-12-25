@@ -51,7 +51,7 @@ DllPresence inWindows(std::string_view dll, Arch arch, int oldestBuild) {
 
 bool isApiSet(std::string_view dll) {
   const std::string n = lower(dll);
-  return n.starts_with("api-ms-win-") || n.starts_with("ext-ms-");
+  return n.starts_with("api-ms-win-") || n.starts_with("ext-ms-") || isKnownApiSet(n);
 }
 
 bool isKnownApiSet(std::string_view dll) {

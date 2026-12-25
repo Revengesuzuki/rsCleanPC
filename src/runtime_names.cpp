@@ -7,7 +7,7 @@
 namespace cleanpc {
 namespace {
 
-constexpr std::string_view kFamilies[] = {"vcruntime", "msvcp", "msvcr", "concrt", "vccorlib", "vcomp", "vcamp", "mfcm", "mfc", "atl"};
+constexpr std::string_view kFamilies[] = {"vcruntime", "msvcp", "msvcr", "msvcm", "concrt", "vccorlib", "vcomp", "vcamp", "mfcm", "mfc", "atl"};
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 

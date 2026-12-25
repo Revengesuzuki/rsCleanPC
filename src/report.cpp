@@ -153,6 +153,13 @@ std::string oldestWindows(const Options& o) {
 
 constexpr size_t kMaxUnread = 20;
 
+// Some terminals take U+0080 to U+009F for commands. Names from files can have them, and no real one does.
+std::string withoutCommands(std::string s) {
+  for (size_t at = 0; (at = s.find('\xC2', at)) != std::string::npos; at++)
+    if (at + 1 < s.size() && uint8_t(s[at + 1]) >= 0x80 && uint8_t(s[at + 1]) < 0xA0) s.replace(at, 2, "?");
+  return s;
+}
+
 // The same escapes as in GitHub's own toolkit.
 std::string annotation(bool error, const std::string& text) {
   std::string s = error ? "::error title=rsCleanPC::" : "::warning title=rsCleanPC::";
@@ -208,7 +215,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   return s;
 }
 
-std::string textReport(const Report& r, const Options& o, bool warningsFail) { return text(r, o, warningsFail, false); }
+std::string textReport(const Report& r, const Options& o, bool warningsFail) { return withoutCommands(text(r, o, warningsFail, false)); }
 
 std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token) {
   std::string s;
@@ -225,7 +232,7 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
   if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
   if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
   if (!r.checked) s += annotation(true, "nothing was checked: no x86 or x64 program or DLL could be read");
-  return s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n";
+  return withoutCommands(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");
 }
 
 }  // namespace cleanpc

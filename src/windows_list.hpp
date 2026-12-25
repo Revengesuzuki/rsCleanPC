@@ -47,7 +47,7 @@ std::string lower(std::string_view s);
 // oldestBuild is the oldest Windows the program has to start on.
 DllPresence inWindows(std::string_view dll, Arch arch, int oldestBuild = kDefaultBuild);
 
-// api-ms-win-* and ext-ms-* are names Windows maps to real DLLs by itself.
+// api-ms-win-*, ext-ms-* and two others are names Windows maps to real DLLs by itself.
 // It never looks for them next to the program on Windows 10 and later.
 bool isApiSet(std::string_view dll);
 

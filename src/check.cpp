@@ -44,6 +44,7 @@ class Checker {
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
+      if (!pe.isDll && isRuntimeInstaller(p_.files[i].name)) continue;  // Microsoft's, not a program of this package
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
         continue;
