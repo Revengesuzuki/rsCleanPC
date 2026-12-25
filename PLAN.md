@@ -265,6 +265,17 @@ After the changes the second sample has 63 warnings in 33 releases, and the erro
 
 One warning that looked wrong was right. A Python program lacked `python3t.dll`, which Python 3.15 loads for some modules, so one of its modules cannot be loaded.
 
+## Third sample
+
+Rule, written down on 25 December before any of these releases was downloaded, for version 0.1.5:
+
+- The first two samples come from Scoop. This one comes from winget, whose list is kept by other people: [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) at commit 76cffec6, 17,663 packages. For each package only the highest version counts.
+- The package names are sorted and then shuffled by Python's `random` with seed 20261226. Going through that list, a package is taken if its manifest has an x64 download that is a zip of a GitHub release with programs that run from the unpacked folder (`InstallerType: zip`, `NestedInstallerType: portable`). If there are several such downloads, the first one is taken.
+- A project is skipped if its GitHub repository appears anywhere in Scoop's Main or Extras at the commits named above, so nothing from the first two samples can come back. It is also skipped if it was already met in this list.
+- The first 300 are the sample. Releases that are over 500 MB, cannot be downloaded or cannot be read are counted and not replaced.
+- An error is wrong if the DLL is not imported at the start, or is in the package where Windows finds it, or is part of Windows. A warning is wrong if what it says is not true of the files. Each one is checked with a separate script that uses pefile and delvewheel's list. The script also looks for missing DLLs that rscleanpc did not report.
+- The limit is the same as before: more than 1 in 50 releases with a wrong error is too many.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
