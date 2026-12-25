@@ -22,7 +22,7 @@ struct PeBuilder {
   std::vector<Dll> dlls;
   std::vector<Exported> exports;
   std::vector<uint16_t> version;  // four numbers
-  std::string manifest;
+  std::string manifest, dotNetVersion = "v4.0.30319";
   size_t code = 0;  // bytes after the tables, which the reader has no use for
 
   static constexpr uint32_t kBase = 0x1000, kRaw = 0x400;
@@ -39,6 +39,10 @@ struct PeBuilder {
       size_t o = body.size();
       body.resize(o + 72);
       set32(body, o + 16, mixed ? 0 : 1);
+      const uint32_t metadata = here();
+      for (int i = 0; i < 4; i++) word(0);
+      text(dotNetVersion);
+      set32(body, o + 8, metadata);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
     body.resize(body.size() + code);
