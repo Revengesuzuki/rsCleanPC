@@ -13,13 +13,6 @@ std::string join(const List& items, const char* between) {
   return s;
 }
 
-// Names come out of files, so they must not be able to control the terminal.
-std::string safe(std::string s) {
-  for (char& c : s)
-    if ((c >= 0 && c < 32 && c != '\n') || c == 127) c = '?';
-  return s;
-}
-
 std::string count(size_t n, const std::string& one, const std::string& many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
 std::string headline(const Finding& f) {
@@ -50,11 +43,28 @@ std::string fix(const Finding& f) {
     case Rule::debugRuntime: return "Ship a release build.";
     case Rule::missingFunction: return "Ship the version of the DLL that the program was built with.";
     case Rule::wrongProcessor: return "Ship the DLL for the same processor.";
-    case Rule::otherFolder: return "Move it next to the exe, unless the program sets the search path itself.";
+    case Rule::otherFolder:
+      if (f.error) return "Move it next to the exe. If a script sets PATH before it starts the exe, pass --allow " + f.dlls.front() + ".";
+      return "Move it next to the file that needs it, unless the program that starts or loads this file takes care of that.";
     case Rule::someWindows: return "Ship it, or make sure the program also works without it.";
     case Rule::olderRuntime: return "Ship the runtime that comes with the newer compiler. Microsoft does not support an older one.";
   }
   return {};
+}
+
+std::string details(const Finding& f, const std::string& indent) {
+  std::string s = indent + join(f.chain, " -> ") + "\n";
+  if (f.neededBy.size() > 1) s += indent + count(f.neededBy.size(), "file", "files") + " in the package are affected\n";
+  return s + indent + fix(f) + "\n";
+}
+
+constexpr size_t kMaxUnread = 20;
+
+// The same escapes as in GitHub's own toolkit.
+std::string annotation(bool error, const std::string& text) {
+  std::string s = error ? "::error title=rsCleanPC::" : "::warning title=rsCleanPC::";
+  for (char c : text) s += c == '%' ? "%25" : c == '\r' ? "%0D" : c == '\n' ? "%0A" : std::string(1, c);
+  return s + "\n";
 }
 
 }  // namespace
@@ -68,9 +78,7 @@ std::string textReport(const Report& r, const Options& o, bool warningsFail) {
       later += "\n";
       continue;
     }
-    s += (f.error ? "error: " : "warning: ") + headline(f) + "\n  " + join(f.chain, " -> ") + "\n";
-    if (f.neededBy.size() > 1) s += "  " + count(f.neededBy.size(), "file", "files") + " in the package are affected\n";
-    s += "  " + fix(f) + "\n\n";
+    s += (f.error ? "error: " : "warning: ") + headline(f) + "\n" + details(f, "  ") + "\n";
   }
   if (!later.empty()) {
     s += "warning: these DLLs are not in the package and not part of Windows. The program starts without\n"
@@ -78,7 +86,8 @@ std::string textReport(const Report& r, const Options& o, bool warningsFail) {
   }
   if (!r.unread.empty()) {
     s += "could not be read, so nothing is known about:\n";
-    for (const UnreadFile& u : r.unread) s += "  " + u.path + ": " + u.why + "\n";
+    for (size_t i = 0; i < r.unread.size() && i < kMaxUnread; i++) s += "  " + r.unread[i].path + ": " + r.unread[i].why + "\n";
+    if (r.unread.size() > kMaxUnread) s += "  and " + std::to_string(r.unread.size() - kMaxUnread) + " more\n";
     s += "\n";
   }
   if (!r.notChecked.empty()) {
@@ -94,12 +103,30 @@ std::string textReport(const Report& r, const Options& o, bool warningsFail) {
   const size_t errors = r.errors(), warnings = r.findings.size() - errors;
   if (!r.checked) {
     s += "nothing was checked: no x86 or x64 program or DLL could be read\n";
-    return safe(s);
+    return s;
   }
   s += count(r.checked, "file", "files") + " checked for " + windows + " and later: " + count(errors, "error", "errors") + ", " + count(warnings, "warning", "warnings");
   if (r.exitCode(warningsFail) == 2) s += ", incomplete";
   s += "\nDLLs that a program loads by name while running cannot be seen here.\n";
-  return safe(s);
+  return s;
+}
+
+std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token) {
+  std::string s;
+  size_t unusable = 0;  // DLLs that no program needs at start
+  for (const Finding& f : r.findings) {
+    if (f.rule == Rule::missingDll && !f.error) {
+      unusable++;
+      continue;
+    }
+    std::string text = headline(f) + "\n" + details(f, "");
+    text.pop_back();
+    s += annotation(f.error, text);
+  }
+  if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
+  if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
+  if (!r.checked) s += annotation(true, "nothing was checked: no x86 or x64 program or DLL could be read");
+  return s + "::stop-commands::" + token + "\n" + textReport(r, o, warningsFail) + "::" + token + "::\n";
 }
 
 }  // namespace cleanpc

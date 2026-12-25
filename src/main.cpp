@@ -2,22 +2,25 @@
 #include "report.hpp"
 
 #include <cstdio>
-#include <exception>
+#include <fstream>
+#include <random>
+#include <stdexcept>
 
 using namespace cleanpc;
 
 namespace {
 
 constexpr const char* kUsage =
-    "usage: rscleanpc [options] FOLDER\n"
+    "usage: rscleanpc [options] FOLDER-OR-ZIP\n"
     "\n"
-    "Checks whether the Windows programs in FOLDER will start on a PC that has\n"
+    "Checks whether the Windows programs of a release will start on a PC that has\n"
     "no developer tools. It reads the files and never runs them.\n"
     "\n"
     "  --windows VERSION    oldest Windows to support, such as 1809, 22H2 (default),\n"
     "                       11-24H2 or a build number\n"
     "  --allow DLL          accept that users install this DLL themselves, repeatable\n"
     "  --fail-on-warnings   exit with 1 for warnings too\n"
+    "  --github             also print annotations for GitHub Actions\n"
     "  --version\n"
     "  --help\n"
     "\n"
@@ -36,12 +39,28 @@ int buildOf(const std::string& version) {
   return 0;
 }
 
+std::vector<uint8_t> readFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  const std::streamoff size = in ? std::streamoff(in.tellg()) : -1;
+  if (size < 0) throw std::runtime_error("the file cannot be opened");
+  std::vector<uint8_t> bytes(static_cast<size_t>(size));
+  in.seekg(0);
+  in.read(reinterpret_cast<char*>(bytes.data()), size);
+  if (!in) throw std::runtime_error("the file cannot be read");
+  return bytes;
+}
+
+std::string token() {
+  std::random_device random;
+  return "rscleanpc-" + std::to_string(random()) + std::to_string(random());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   Options options;
-  bool warningsFail = false;
-  std::string folder;
+  bool warningsFail = false, github = false;
+  std::string input;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     const bool more = i + 1 < argc;
@@ -55,6 +74,8 @@ int main(int argc, char** argv) {
     }
     if (a == "--fail-on-warnings") {
       warningsFail = true;
+    } else if (a == "--github") {
+      github = true;
     } else if (a == "--windows") {
       if (!more) return wrong("--windows needs a version");
       options.oldestBuild = buildOf(argv[++i]);
@@ -64,19 +85,20 @@ int main(int argc, char** argv) {
       options.allowed.insert(lower(argv[++i]));
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + a);
-    } else if (!folder.empty()) {
-      return wrong("only one folder can be checked at a time");
+    } else if (!input.empty()) {
+      return wrong("only one folder or zip file can be checked at a time");
     } else {
-      folder = a;
+      input = a;
     }
   }
-  if (folder.empty()) return wrong("no folder given");
+  if (input.empty()) return wrong("no folder or zip file given");
   try {
-    if (!std::filesystem::is_directory(folder)) return wrong(folder + " is not a folder");
-    const Report report = check(readFolder(folder), options);
-    fputs(textReport(report, options, warningsFail).c_str(), stdout);
+    if (!std::filesystem::exists(input)) return wrong(input + " does not exist");
+    const Package package = std::filesystem::is_directory(input) ? readFolder(input) : readZip(readFile(input));
+    const Report report = check(package, options);
+    fputs((github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail)).c_str(), stdout);
     return report.exitCode(warningsFail);
   } catch (const std::exception& e) {
-    return wrong(e.what());
+    return wrong(input + ": " + e.what());
   }
 }
