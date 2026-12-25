@@ -96,7 +96,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
 5. Open, on 10 January 2027: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
-7. From 21 January: audit and bug fixes only. Final version on 23 January.
+7. Open: a fourth sample made only of games, with its rule written down first. The three samples have hardly any, and one Godot program outside them was enough to find the worst mistake so far. In the same sample, count programs whose manifest is a separate file, and read those manifests only if an error turns out wrong because of them.
+8. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
