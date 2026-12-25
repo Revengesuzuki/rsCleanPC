@@ -12,7 +12,7 @@ inputs:
     description: Oldest Windows to support, such as 1809, 22H2 or 11-24H2
     default: 22H2
   allow:
-    description: DLLs that users install themselves, separated by spaces
+    description: DLLs that users install themselves, separated by spaces. dotnet stands for every .NET runtime
     default: ""
   fail-on-warnings:
     description: Set to true to fail for warnings too

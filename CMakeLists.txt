@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.1.4 LANGUAGES CXX)
+project(rsCleanPC VERSION 0.1.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,7 +28,7 @@ if(RSCLEANPC_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(cleanpc STATIC src/pe.cpp src/windows_list.cpp src/runtime_names.cpp src/inflate.cpp src/package.cpp src/zip.cpp src/check.cpp src/report.cpp)
+add_library(cleanpc STATIC src/pe.cpp src/windows_list.cpp src/runtime_names.cpp src/dotnet.cpp src/inflate.cpp src/package.cpp src/zip.cpp src/check.cpp src/report.cpp)
 
 add_executable(rscleanpc src/main.cpp)
 target_compile_definitions(rscleanpc PRIVATE RSCLEANPC_VERSION="${PROJECT_VERSION}")
@@ -71,7 +71,7 @@ endif()
 
 if(RSCLEANPC_FUZZ)
   foreach(name fuzz_pe fuzz_zip)
-    add_executable(${name}_libfuzzer tests/${name}.cpp src/pe.cpp src/inflate.cpp src/package.cpp src/zip.cpp src/runtime_names.cpp src/windows_list.cpp)
+    add_executable(${name}_libfuzzer tests/${name}.cpp src/pe.cpp src/inflate.cpp src/package.cpp src/zip.cpp src/runtime_names.cpp src/dotnet.cpp src/windows_list.cpp)
     target_compile_definitions(${name}_libfuzzer PRIVATE RSCLEANPC_FUZZ)
     target_compile_options(${name}_libfuzzer PRIVATE -fsanitize=fuzzer,address,undefined -g)
     target_link_options(${name}_libfuzzer PRIVATE -fsanitize=fuzzer,address,undefined)
