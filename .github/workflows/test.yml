@@ -21,3 +21,12 @@ jobs:
       - run: cmake -S . -B build -DRSCLEANPC_SANITIZE=ON
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
+      - uses: ./
+        with:
+          path: build/releases/good*
+      - uses: ./
+        id: bad
+        continue-on-error: true
+        with:
+          path: build/releases/*.zip
+      - run: test "${{ steps.bad.outcome }}" = failure
