@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open.
+Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open. Of step 4, the runtime version rule is done and the second sample is open. The first full audit of the code is done.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -58,7 +58,8 @@ Input: a folder or a zip file. Output: text, and GitHub annotations in the Actio
 Errors:
 
 - a DLL needed at start that is neither in the package nor in the chosen Windows version, including the Visual C++ runtime
-- a debug runtime import
+- a debug runtime import, unless the package has those DLLs (then a warning, because nobody may ship them)
+- a packaged `msvcp140.dll` up to 14.34 next to a file that locks a `std::mutex` built with toolset 14.40 or later
 - a packaged DLL that lacks a function another packaged file imports from it
 - a packaged DLL built for the wrong processor
 - a DLL needed at start that is only in a folder where Windows will not look for it
@@ -68,7 +69,7 @@ Warnings:
 - the same problems in delay-loaded DLLs or in files no exe needs at start
 - the same, when a different program lies next to that DLL. It may start this one with its own folder as the current folder or in PATH, and Windows searches both.
 - a packaged runtime older than the linker version of a file that uses it
-- a runtime installer in the package, because nothing shows that the user runs it
+- a runtime installer of the right version and processor in the package, because nothing shows that the user runs it
 - a DLL that only some Windows versions or editions have
 
 A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
@@ -90,7 +91,7 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Still open, by 10 January: run steam-release-doctor and PEDep on the same releases and record what each one finds and gets wrong.
-4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
+4. By 20 January: a second random sample that was not used while writing the rules; the runtime version rule (done on 25 December, see below); fixes.
 5. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
@@ -107,7 +108,7 @@ Results of step 2, on the 142 releases of the trial:
 - The rules were adjusted on these same releases, so this is not an independent measurement. The second sample is for that.
 - Three kinds of warning turned out to be unreliable and were removed: plugins that use DLLs from other folders, modules that delay-load the program hosting them, and `concrt140.dll` named by `msvcp140.dll`.
 
-Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): ten small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders.
+Real Windows check, run once on 25 December (1 minute 26 seconds, started by hand in `windows.yml`): eleven small programs were started in a Windows Server Core 2022 container that has no `vcruntime140.dll`, and rscleanpc checked the same folders. The last row was added later the same day.
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -121,6 +122,7 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | own DLL in a subfolder | 0xC0000135 | warning only, an error since step 3 |
 | own DLL missing, but delay-loaded and never used | starts | warning |
 | rscleanpc.exe itself | starts | no errors |
+| `std::mutex` with runtime 14.34 | 0xC0000005 | error |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -133,6 +135,30 @@ Results of step 3, 25 December:
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
 - The Action builds from source, because a downloaded program would have to be trusted separately. It has only been used from inside this repository. Using it from another one has to be tried when the repository is public.
 - Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
+
+Results of the runtime version rule, 25 December:
+
+- Since toolset 14.40 (Visual Studio 2022 17.10) the constructor of `std::mutex` is constexpr and leaves zeros behind. An older `msvcp140.dll` follows a null pointer when it locks one.
+- A mutex in that state was locked with Microsoft's own DLLs under Wine. Versions 14.16, 14.26, 14.28, 14.29, 14.32 and 14.34 crashed. Versions 14.38, 14.39, 14.40, 14.42, 14.44 and 14.51 worked. 14.35 to 14.37 were not tried, so they only get the general warning.
+- On Windows Server 2022 a program built with Visual C++ and shipped with 14.34 ended with 0xC0000005, and rscleanpc reported an error.
+- The rule needs three things in the file: toolset 14.40 or later, an import of `_Mtx_lock`, and no import of `_Mtx_init_in_situ`, which the old kind of mutex uses.
+- None of 50 Python packages for Windows gave this error. Eight got the general warning about an older runtime.
+- Every other old runtime stays a warning, because no crash is known for it.
+
+Results of the audit, 25 December. Each bug had a failing test before it was fixed:
+
+- Names of imported DLLs and functions could add lines or control characters to the report.
+- A file named .exe or .dll that is not a program, or is cut off before its header, was skipped without a word.
+- `--allow name` without `.dll` was accepted and had no effect.
+- On Windows, a path with characters outside the system's code page could not be opened. Found and checked under Wine.
+- An installer for another runtime version or processor turned an error into a warning.
+- A plugin that uses functions of its own program was reported as an error.
+- A package whose program needs a separate .NET runtime got no note.
+- A manifest with a line break before the name of a private assembly was not understood.
+- Debug DLLs in the package were reported as if the program could not start.
+- Every finding now says which program is affected, which file is the problem, why, and what to do. A test checks this for every kind.
+
+The published 0.1.0 was downloaded and every command in the README was run with it on Linux. Under Wine, the exe checked a folder and a zip file.
 
 ## When to stop
 
