@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.1.1 LANGUAGES CXX)
+project(rsCleanPC VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,7 +39,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  foreach(name test_pe test_windows_list test_check test_zip fuzz_pe fuzz_zip)
+  foreach(name test_pe test_windows_list test_check test_zip test_breaking fuzz_pe fuzz_zip)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} cleanpc)
     add_test(NAME ${name} COMMAND ${name})
