@@ -133,7 +133,7 @@ Results of step 3, 25 December:
 - 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
 - Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
-- The Action builds from source, because a downloaded program would have to be trusted separately. It has only been used from inside this repository. Using it from another one has to be tried when the repository is public.
+- The Action builds from source, because a downloaded program would have to be trusted separately. Later that day the example from the README ran with the published `v0.1.1`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`). That was a workflow of this repository. Using the Action from another one has to be tried when the repository is public.
 - Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
 
 Results of the runtime version rule, 25 December:
