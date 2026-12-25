@@ -253,6 +253,14 @@ static void dllWithoutCode() {
   library.with("icons.dll", dll({}, startup));
   CHECK(check(library).findings.empty() && check(library).notChecked.size() == 1);
 
+  // the names that Visual Studio 2022 leaves in an empty x64 DLL
+  for (const char* n : {"DisableThreadLibraryCalls", "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetSystemTimeAsFileTime", "InitializeSListHead", "IsDebuggerPresent",
+                        "IsProcessorFeaturePresent", "QueryPerformanceCounter", "RtlCaptureContext", "RtlLookupFunctionEntry", "RtlVirtualUnwind", "SetUnhandledExceptionFilter", "TerminateProcess",
+                        "UnhandledExceptionFilter", "__C_specific_handler", "__std_type_info_destroy_list", "memcpy", "memset", "_cexit", "_configure_narrow_argv", "_execute_onexit_table",
+                        "_initialize_narrow_environment", "_initialize_onexit_table", "_initterm", "_initterm_e", "_seh_filter_dll", "_except_handler4_common"})
+    CHECK(isStartupFunction(n));
+  CHECK(!isStartupFunction("CreateThread") && !isStartupFunction(""));
+
   // each of these can do something
   std::vector<Dll> hook = startup;
   hook[2].functions.push_back("CreateThread");
