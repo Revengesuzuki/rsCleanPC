@@ -13,6 +13,40 @@ namespace fs = std::filesystem;
 namespace cleanpc {
 namespace {
 
+constexpr std::string_view kManifestEnding = ".exe.manifest";
+
+// Looks for texts such as Engine\\Extras\\Redist\\en-us\\vc_redist.x64.exe, in one or two bytes for each character.
+std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
+  constexpr size_t kMaxPath = 260;
+  std::vector<std::string> found;
+  for (size_t step : {size_t(1), size_t(2)}) {
+    // the plain character at this place in lower case, or 0
+    auto at = [&](size_t i) { return i + step <= b.size() && (step == 1 || !b[i + 1]) && b[i] >= 32 && b[i] < 127 ? char(b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]) : '\0'; };
+    for (size_t i = 0; i + 4 * step <= b.size(); i++) {
+      if (b[i] != '.' || (at(i + step) != 'e' && at(i + step) != 'm')) continue;
+      const std::string ending{'.', at(i + step), at(i + 2 * step), at(i + 3 * step)};
+      if (!at(i) || (ending != ".exe" && ending != ".msi")) continue;
+      std::string text;
+      for (size_t o = i; o >= step && text.size() < kMaxPath; o -= step) {
+        const char c = at(o - step);
+        if (!c || std::string_view("\"'<>|*?%$={},;").find(c) != std::string_view::npos) break;
+        text += c == '\\' ? '/' : c;
+      }
+      std::reverse(text.begin(), text.end());
+      text += ending;
+      if (text.find("://") != std::string::npos) continue;  // a download
+      const size_t slash = text.rfind('/');
+      const std::string file = slash == std::string::npos ? text : text.substr(slash + 1);
+      const std::string name(runtimeInstallerIn(file));
+      if (name.empty()) continue;
+      // in "start /wait vc_redist.x64.exe" the slash is no folder
+      std::string one = name == file ? text : name;
+      if (std::find(found.begin(), found.end(), one) == found.end()) found.push_back(std::move(one));
+    }
+  }
+  return found;
+}
+
 std::string utf8(const fs::path& p) {
   const auto s = p.generic_u8string();
   return std::string(s.begin(), s.end());
@@ -24,6 +58,8 @@ bool isContainer(std::string_view name) {
 }
 
 }  // namespace
+
+bool isSettings(std::string_view name) { return isDotNetSettings(name) || name.ends_with(kManifestEnding); }
 
 std::string printable(std::string name) {
   for (char& c : name)
@@ -46,6 +82,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
     containers.push_back(path);
   }
   if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, std::string(bytes.begin(), bytes.end())};
+  if (low.ends_with(kManifestEnding)) manifests[low.substr(0, low.size() - (kManifestEnding.size() - 4))] = std::string(bytes.begin(), bytes.end());
   PeResult r = readPe(bytes);
   if (r.status == PeStatus::notPe) {
     if (f.name.ends_with(".exe") || f.name.ends_with(".dll")) notPrograms.push_back(path);
@@ -58,7 +95,9 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   for (const std::string& p : r.file.problems) unread.push_back({path, p});
   f.pe = std::move(r.file);
   if (!f.pe.isDll && !f.pe.isDotNet) f.separateDotNet = separateRuntime(bundledRuntimeConfig(bytes));
-  if (!runtimeInstallers.empty() && runtimeInstallers.back().path == path && f.pe.version) runtimeInstallers.back().version = f.pe.version->major * 10;
+  if (!f.pe.isDll && !isRuntimeInstaller(f.name)) f.runtimeInstallers = installersNamedIn(bytes);
+  // the version of Unreal's installer is not that of the runtime
+  if (!runtimeInstallers.empty() && runtimeInstallers.back().path == path && f.pe.version && f.name.starts_with('v')) runtimeInstallers.back().version = f.pe.version->major * 10;
   // Inno Setup and NSIS name themselves in the manifest
   const std::string manifest = lower(f.pe.manifest);
   if (manifest.find("jr.inno.setup") != std::string::npos || manifest.find("nullsoft.nsis") != std::string::npos) containers.push_back(path);
@@ -79,7 +118,7 @@ Package readFolder(const fs::path& folder) {
       continue;
     }
     in.read(start, 2);
-    if (in.gcount() < 2 || ((start[0] != 'M' || start[1] != 'Z') && !isDotNetSettings(lower(name)))) {
+    if (in.gcount() < 2 || ((start[0] != 'M' || start[1] != 'Z') && !isSettings(lower(name)))) {
       if (in.bad()) package.unread.push_back({printable(name), "the file cannot be read"});
       package.add(name, {});
       continue;

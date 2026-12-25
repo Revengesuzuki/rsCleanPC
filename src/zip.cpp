@@ -1,7 +1,6 @@
 // Reads the programs and DLLs of a zip file in memory. Nothing is written to disk.
 // Format: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "dotnet.hpp"
 #include "inflate.hpp"
 #include "package.hpp"
 #include "windows_list.hpp"
@@ -125,7 +124,7 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   uint8_t start[2] = {};
   if (e.size >= 2 && e.method == 0) std::copy_n(packed.begin(), 2, start);
   if (e.size >= 2 && e.method != 0 && inflate(packed, start, deflate64).written < 2) return "the zip file is damaged there";
-  if ((start[0] != 'M' || start[1] != 'Z') && !isDotNetSettings(lower(e.name))) {
+  if ((start[0] != 'M' || start[1] != 'Z') && !isSettings(lower(e.name))) {
     package.add(e.name, {});
     return {};
   }

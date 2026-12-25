@@ -89,8 +89,14 @@ bool isMinGwRuntime(std::string_view dll) {
   return dll.starts_with("libgcc_s_") || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
 }
 
-bool isRuntimeInstaller(std::string_view file) {
-  return (file.starts_with("vc_redist") || file.starts_with("vcredist") || file.starts_with("vc_runtime")) && (file.ends_with(".exe") || file.ends_with(".msi"));
+std::string_view runtimeInstallerIn(std::string_view text) {
+  if (!text.ends_with(".exe") && !text.ends_with(".msi")) return {};
+  // the last two come with Unreal Engine 5 and 4
+  for (std::string_view start : {"vc_redist", "vcredist", "vc_runtime", "ueprereqsetup", "ue4prereqsetup"})
+    if (const size_t at = text.rfind(start); at != std::string_view::npos) return text.substr(at);
+  return {};
 }
+
+bool isRuntimeInstaller(std::string_view file) { return !file.empty() && runtimeInstallerIn(file) == file; }
 
 }  // namespace cleanpc
