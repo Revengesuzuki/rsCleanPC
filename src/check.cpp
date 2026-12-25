@@ -56,6 +56,7 @@ class Checker {
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
     for (size_t i : library ? dlls : programs) start(i);
+    root_.reset();
     for (size_t i : dlls)
       if (!started_.contains(i)) later(i);
     for (size_t i : programs) delayed(i);
@@ -70,6 +71,12 @@ class Checker {
     note(others, "file for another processor", "only x86 and x64 are supported", "only x86 and x64 are supported");
     note(fromOtherFolders_.size(), "DLL", "it uses DLLs from other folders of the package, which only works if the program loads those first",
          "they use DLLs from other folders of the package, which only works if the program loads those first");
+    if (const size_t n = p_.notPrograms.size())
+      r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " : " file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: ") + p_.notPrograms[0]);
+    // a package that brings its own .NET runtime has this DLL
+    if (!p_.needDotNet.empty() && !byName_.contains("hostfxr.dll"))
+      r_.notChecked.push_back("the .NET runtime: " + p_.needDotNet[0] + " says that the program needs one. It is not in the package, and Windows does not have it.");
+    for (const std::string& host : hosts_) r_.notChecked.push_back("whether the plugins fit " + host + ", which loads them and is not in the package");
     if (!unknownApiSets_.empty()) {
       std::string s = "API set names this version does not know:";
       for (const std::string& n : unknownApiSets_) s += " " + n;
@@ -148,28 +155,43 @@ class Checker {
     }
     const Found f = find(dll, folders, file(from).pe.machine);
     if (isDebugRuntime(dll)) {
-      report(Rule::debugRuntime, atStart, "", dll, "", chain, from);
+      const bool shipped = f.place == Place::package;
+      report(Rule::debugRuntime, atStart && !shipped, "", dll, shipped ? "shipped" : "", chain, from);
       return;
     }
     switch (f.place) {
       case Place::windows: return;
       case Place::package: break;
-      case Place::someWindows: return report(Rule::someWindows, false, dll, dll, f.detail, chain, from);
+      case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, chain, from); return;
       case Place::otherFolder:
         // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
         if (!atStart) {
           fromOtherFolders_.insert(file(from).path);
           return;
         }
-        return report(Rule::otherFolder, !mayStillStart(f.file), dll, dll, file(f.file).path, chain, from);
-      case Place::wrongProcessor: return report(Rule::wrongProcessor, atStart, dll, dll, file(f.file).path, chain, from);
+        report(Rule::otherFolder, !mayStillStart(f.file), dll, dll, file(f.file).path, chain, from);
+        return;
+      case Place::wrongProcessor: {
+        Finding& w = report(Rule::wrongProcessor, atStart, dll, dll, file(f.file).path, chain, from);
+        w.wants = machineName(file(from).pe.machine);
+        w.has = machineName(file(f.file).pe.machine);
+        return;
+      }
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
           // the installer may put it there, but nothing shows that it runs
-          const bool installer = !p_.runtimeInstallers.empty();
-          return report(Rule::missingRuntime, atStart && !installer, std::to_string(v), dll, installer ? p_.runtimeInstallers[0] : "", chain, from);
+          const auto& all = p_.runtimeInstallers;
+          const auto installer = std::find_if(all.begin(), all.end(), [&](const RuntimeInstaller& r) { return (!r.version || r.version == v) && (!r.machine || r.machine == file(from).pe.machine); });
+          const bool found = installer != all.end();
+          report(Rule::missingRuntime, atStart && !found, std::to_string(v) + (found ? " " + installer->path : ""), dll, found ? installer->path : "", chain, from);
+          return;
         }
-        return report(Rule::missingDll, atStart, dll, dll, "", chain, from);
+        if (dll.ends_with(".exe") && file(from).pe.isDll) {
+          hosts_.insert(dll);  // a plugin that uses functions of its program
+          return;
+        }
+        report(Rule::missingDll, atStart, dll, dll, "", chain, from);
+        return;
     }
     // a runtime next to some other program says nothing about this file
     if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
@@ -218,7 +240,7 @@ class Checker {
 
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
   // that way, and only the program that loads a plugin knows where it looks.
-  bool mayStillStart(size_t dll) const { return file(root_).pe.isDll || exeFolders_.contains(file(dll).folder); }
+  bool mayStillStart(size_t dll) const { return file(*root_).pe.isDll || exeFolders_.contains(file(dll).folder); }
 
   Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
     // Windows 10 always uses its own copy of this one
@@ -244,7 +266,9 @@ class Checker {
 
   // A manifest can name a private assembly, which may sit in a folder of that name.
   Folders searchFolders(Folders folders, size_t from) const {
-    const std::string manifest = lower(file(from).pe.manifest);
+    std::string manifest = lower(file(from).pe.manifest);
+    for (char& c : manifest)
+      if (c == '\t' || c == '\r' || c == '\n') c = ' ';
     const size_t own = folders.size();
     for (size_t at = 0; (at = manifest.find("<dependentassembly", at)) != std::string::npos; at++) {
       const size_t end = manifest.find("</dependentassembly", at);
@@ -259,33 +283,67 @@ class Checker {
     return folders;
   }
 
+  // Since toolset 14.40 a std::mutex starts out as zeros, and only newer runtimes can lock that.
+  // Tried with Microsoft's DLLs: 14.16 to 14.34 crash, 14.38 and later work.
+  // A file that still prepares its mutexes with _Mtx_init_in_situ was built in the old way.
+  bool crashesOnLock(size_t runtime, const PackagedFile& user) const {
+    if (file(runtime).name != "msvcp140.dll" || file(runtime).pe.version->minor > 34) return false;
+    if (user.pe.linkerMajor != 14 || user.pe.linkerMinor < 40) return false;
+    bool locks = false;
+    for (const ImportedDll& d : user.pe.imports)
+      for (const ImportedFunction& fn : d.functions) {
+        if (fn.name == "_Mtx_init_in_situ") return false;
+        locks = locks || fn.name == "_Mtx_lock";
+      }
+    return locks;
+  }
+
   // Microsoft only supports a runtime at least as new as the tools that built the files using it.
   void olderRuntimes() {
+    std::set<std::string> crashFolders;
+    auto folderOf = [](const Finding& f) {
+      const std::string& runtime = f.chain.back();
+      return lower(runtime.substr(0, runtime.find_last_of('/') == std::string::npos ? 0 : runtime.find_last_of('/')));
+    };
     for (const auto& [runtime, users] : runtimeUsers_) {
       const std::optional<FileVersion>& v = file(runtime).pe.version;
       if (!v || v->major != 14) continue;
       const PackagedFile* newest = nullptr;
       std::set<std::string> newer;
+      const std::string folder = file(runtime).folder;
       for (size_t i : users) {
         const PackagedFile& u = file(i);
         // some linkers always write 14.0, so that says nothing
         if (u.pe.linkerMajor != 14 || u.pe.linkerMinor <= v->minor) continue;
+        if (crashesOnLock(runtime, u)) {
+          const bool atStart = started_.contains(i);
+          Finding& f = findings_[{Rule::mutexCrash, atStart, folder}];
+          f.rule = Rule::mutexCrash;
+          f.error = atStart;
+          f.dlls = {file(runtime).name};
+          f.detail = "14." + std::to_string(v->minor);
+          if (f.chain.empty()) f.chain = {u.path, file(runtime).path};
+          f.neededBy.insert(u.path);
+          crashFolders.insert(folder);
+        }
         newer.insert(u.path);
         if (!newest || u.pe.linkerMinor > newest->pe.linkerMinor) newest = &u;
       }
       if (!newest) continue;
       const std::string detail = "14." + std::to_string(v->minor) + " but 14." + std::to_string(newest->pe.linkerMinor);
       // one finding for all runtime DLLs of the same version in a folder
-      Finding& f = findings_[{Rule::olderRuntime, false, file(runtime).folder + " " + detail}];
+      Finding& f = findings_[{Rule::olderRuntime, false, folder + " " + detail}];
       f.rule = Rule::olderRuntime;
       f.dlls.push_back(file(runtime).name);
       f.detail = detail;
       if (f.chain.empty()) f.chain = {newest->path, file(runtime).path};
       f.neededBy.insert(newer.begin(), newer.end());
     }
+    // a crash says it all
+    std::erase_if(findings_, [&](const auto& f) { return std::get<0>(f.first) == Rule::olderRuntime && crashFolders.contains(folderOf(f.second)); });
   }
 
-  void report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from) {
+  Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from) {
     Finding& f = findings_[{rule, error, group}];
     if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
     f.rule = rule;
@@ -293,6 +351,8 @@ class Checker {
     f.detail = detail;
     if (std::find(f.dlls.begin(), f.dlls.end(), dll) == f.dlls.end()) f.dlls.push_back(dll);
     f.neededBy.insert(file(from).path);
+    if (root_) f.programs.insert(file(*root_).path);
+    return f;
   }
 
   void collect() {
@@ -304,6 +364,7 @@ class Checker {
         if (same != findings_.end()) {
           Finding& e = same->second;
           e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+          e.programs.insert(f.programs.begin(), f.programs.end());
           for (const std::string& d : f.dlls)
             if (std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end()) e.dlls.push_back(d);
           continue;
@@ -336,14 +397,14 @@ class Checker {
   const Package& p_;
   const Options& o_;
   Report r_;
-  size_t root_ = 0;  // the program or library that start() is looking at
+  std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<std::string, std::vector<size_t>> byName_;
   std::set<std::string> exeFolders_;
   std::set<size_t> started_;
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
   std::set<std::tuple<size_t, std::string, bool>> forwards_;
-  std::set<std::string> unknownApiSets_, fromOtherFolders_;
+  std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_;
   std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
 };
 

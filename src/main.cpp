@@ -2,6 +2,7 @@
 #include "report.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <random>
 #include <stdexcept>
@@ -17,14 +18,15 @@ constexpr const char* kUsage =
     "no developer tools. It reads the files and never runs them.\n"
     "\n"
     "  --windows VERSION    oldest Windows to support, such as 1809, 22H2 (default),\n"
-    "                       11-24H2 or a build number\n"
+    "                       11, 11-24H2 or a build number\n"
     "  --allow DLL          accept that users install this DLL themselves, repeatable\n"
     "  --fail-on-warnings   exit with 1 for warnings too\n"
     "  --github             also print annotations for GitHub Actions\n"
     "  --version\n"
     "  --help\n"
     "\n"
-    "exit code: 0 no errors, 1 errors, 2 something could not be checked\n";
+    "exit code: 0 no errors, 1 errors, 2 a file could not be read or there was nothing\n"
+    "to check\n";
 
 int wrong(const std::string& what) {
   fprintf(stderr, "rscleanpc: %s\ntry rscleanpc --help\n", what.c_str());
@@ -33,13 +35,15 @@ int wrong(const std::string& what) {
 
 // Returns 0 for a version that is not in the list.
 int buildOf(const std::string& version) {
-  const std::string v = lower(version);
+  std::string v = lower(version);
+  if (v == "10") v = "1507";
+  if (v == "11") v = "11-21h2";
   for (const WindowsBuild& b : kWindowsBuilds)
     if (v == lower(b.dataName) || v == std::to_string(b.build) || v == "10-" + lower(b.dataName)) return b.build;
   return 0;
 }
 
-std::vector<uint8_t> readFile(const std::string& path) {
+std::vector<uint8_t> readFile(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   const std::streamoff size = in ? std::streamoff(in.tellg()) : -1;
   if (size < 0) throw std::runtime_error("the file cannot be opened");
@@ -55,15 +59,14 @@ std::string token() {
   return "rscleanpc-" + std::to_string(random()) + std::to_string(random());
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+// The arguments are UTF-8 on every system.
+int run(const std::vector<std::string>& args) {
   Options options;
   bool warningsFail = false, github = false;
   std::string input;
-  for (int i = 1; i < argc; i++) {
-    const std::string a = argv[i];
-    const bool more = i + 1 < argc;
+  for (size_t i = 0; i < args.size(); i++) {
+    const std::string a = args[i];
+    const bool more = i + 1 < args.size();
     if (a == "--help" || a == "-h") {
       fputs(kUsage, stdout);
       return 0;
@@ -78,11 +81,16 @@ int main(int argc, char** argv) {
       github = true;
     } else if (a == "--windows") {
       if (!more) return wrong("--windows needs a version");
-      options.oldestBuild = buildOf(argv[++i]);
-      if (!options.oldestBuild) return wrong(std::string("unknown Windows version ") + argv[i]);
+      options.oldestBuild = buildOf(args[++i]);
+      if (!options.oldestBuild) {
+        std::string known;
+        for (const WindowsBuild& b : kWindowsBuilds) known += " " + std::string(b.dataName);
+        return wrong("unknown Windows version " + args[i] + "\nknown:" + known);
+      }
     } else if (a == "--allow") {
       if (!more) return wrong("--allow needs a DLL name");
-      options.allowed.insert(lower(argv[++i]));
+      const std::string dll = lower(args[++i]);
+      options.allowed.insert(dll.find('.') == std::string::npos ? dll + ".dll" : dll);
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + a);
     } else if (!input.empty()) {
@@ -93,8 +101,9 @@ int main(int argc, char** argv) {
   }
   if (input.empty()) return wrong("no folder or zip file given");
   try {
-    if (!std::filesystem::exists(input)) return wrong(input + " does not exist");
-    const Package package = std::filesystem::is_directory(input) ? readFolder(input) : readZip(readFile(input));
+    const std::filesystem::path path(std::u8string(input.begin(), input.end()));
+    if (!std::filesystem::exists(path)) return wrong(input + " does not exist");
+    const Package package = std::filesystem::is_directory(path) ? readFolder(path) : readZip(readFile(path));
     const Report report = check(package, options);
     fputs((github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail)).c_str(), stdout);
     return report.exitCode(warningsFail);
@@ -102,3 +111,34 @@ int main(int argc, char** argv) {
     return wrong(input + ": " + e.what());
   }
 }
+
+}  // namespace
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+// The plain main() would lose every character that is not in the system's old code page.
+int wmain(int argc, wchar_t** argv) {
+  const UINT before = GetConsoleOutputCP();
+  SetConsoleOutputCP(CP_UTF8);
+  int result = 2;
+  try {
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; i++) {
+      const std::u8string a = std::filesystem::path(argv[i]).u8string();
+      args.emplace_back(a.begin(), a.end());
+    }
+    result = run(args);
+  } catch (const std::exception&) {
+    result = wrong("an argument is not valid text");
+  }
+  fflush(stdout);
+  SetConsoleOutputCP(before);
+  return result;
+}
+#else
+int main(int argc, char** argv) { return run({argv + 1, argv + argc}); }
+#endif

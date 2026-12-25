@@ -12,7 +12,7 @@ namespace cleanpc {
 
 struct Options {
   int oldestBuild = kDefaultBuild;
-  std::set<std::string> allowed;  // lower-case DLL names the user installs in some other way
+  std::set<std::string> allowed;  // lower-case DLL names with their extension, which users install in some other way
 };
 
 enum class Rule {
@@ -24,6 +24,7 @@ enum class Rule {
   otherFolder,
   someWindows,
   olderRuntime,
+  mutexCrash,
 };
 
 struct Finding {
@@ -31,8 +32,10 @@ struct Finding {
   bool error = false;  // otherwise a warning
   std::vector<std::string> dlls;
   std::string detail;              // depends on the rule
+  std::string wants, has;          // processors, for wrongProcessor
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
+  std::set<std::string> programs;  // what does not start because of it, empty when the DLL is only needed later
 };
 
 struct Report {
