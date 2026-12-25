@@ -29,6 +29,8 @@ static std::vector<uint8_t> dll(std::vector<PeBuilder::Exported> exports, std::v
   return b.build();
 }
 
+static std::vector<uint8_t> bytes(const std::string& s) { return {s.begin(), s.end()}; }
+
 struct Pack : Package {
   Pack& with(const std::string& path, const std::vector<uint8_t>& bytes) {
     add(path, bytes);
@@ -434,6 +436,80 @@ static void privateAssembly() {
   CHECK(check(lines).findings.empty());
 }
 
+// Windows reads app.exe.manifest when the exe has no manifest of its own.
+static void manifestNextToTheProgram() {
+  const std::vector<uint8_t> manifest = bytes("<assembly><dependency><dependentAssembly><assemblyIdentity type='win32' name='Microsoft.VC90.CRT'/></dependentAssembly></dependency></assembly>");
+  Pack p;
+  p.with("bin/App.exe", exe({{"msvcr90.dll", {"x"}}})).with("bin/App.exe.Manifest", manifest);
+  CHECK(only(check(p)).rule == Rule::sideBySide && !only(check(p)).error);
+  p.with("bin/microsoft.vc90.crt/msvcr90.dll", dll({{"x", ""}}));
+  CHECK(check(p).findings.empty());
+
+  PeBuilder own;
+  own.dlls = {{"msvcr90.dll", {"x"}}};
+  own.manifest = "<assembly/>";
+  Pack q;
+  q.with("app.exe", own.build()).with("app.exe.manifest", manifest).with("other.exe.manifest", manifest);
+  CHECK(only(check(q)).rule == Rule::missingRuntime && only(check(q)).error);
+}
+
+// The small exe at the top of an Unreal package looks for the runtime and offers to run this installer.
+static void aProgramThatRunsTheInstaller() {
+  const std::string path = "Engine\\Extras\\Redist\\en-us\\";
+  auto launcher = [](const std::string& text, bool wide) {
+    std::vector<uint8_t> f = exe({{"kernel32.dll", {"Sleep"}}});
+    for (char c : text + '\0') {
+      f.push_back(uint8_t(c));
+      if (wide) f.push_back(0);
+    }
+    return f;
+  };
+  const std::vector<uint8_t> game = exe({{"vcruntime140.dll", {"memcpy"}}});
+  PeBuilder setup;  // Epic's own installer has a version number that says nothing about the runtime
+  setup.version = {1, 0, 14, 0};
+  for (const char* name : {"vc_redist.x64.exe", "UEPrereqSetup_x64.exe", "UE4PrereqSetup_x64.exe"}) {
+    const std::vector<uint8_t> installer = name[0] == 'v' ? exe({}) : setup.build();
+    Pack p;
+    p.with("Game/Game/Binaries/Win64/Game-Win64-Shipping.exe", game).with("Game/Engine/Extras/Redist/en-us/" + std::string(name), installer);
+    CHECK(only(check(p)).rule == Rule::missingRuntime && !only(check(p)).error);
+    p.with("Game/Game.exe", launcher(path + name, true));
+    const Report r = check(p);
+    CHECK(r.findings.empty() && r.exitCode(true) == 0 && r.notChecked.size() == 1);
+    CHECK(!r.notChecked.empty() && r.notChecked[0].find("Game/Game.exe") != std::string::npos && r.notChecked[0].find(name) != std::string::npos);
+  }
+
+  // the name alone, as in a .NET launcher that puts the path together, or in a script language
+  for (bool wide : {true, false}) {
+    Pack p;
+    p.with("app.exe", game).with("setup/VC_redist.x64.exe", exe({})).with("start.exe", launcher("vc_redist.x64.exe", wide));
+    CHECK(check(p).findings.empty());
+  }
+
+  // none of these runs the installer that is in the package
+  for (const std::string& text : {path + "vc_redist.x64.exe", std::string("https://aka.ms/vs/17/release/vc_redist.x64.exe"), std::string("vc_redist.x86.exe"), std::string("vc_redist.x64")}) {
+    Pack p;
+    p.with("app.exe", game).with("setup/vc_redist.x64.exe", exe({})).with("start.exe", launcher(text, true));
+    CHECK(only(check(p)).rule == Rule::missingRuntime);
+  }
+  Pack itself;  // Microsoft's installers know their own name
+  itself.with("app.exe", game).with("vc_redist.x64.exe", launcher("vc_redist.x64.exe", true)).with("vc_redist.x86.exe", launcher("vc_redist.x64.exe", true));
+  CHECK(only(check(itself)).rule == Rule::missingRuntime);
+  // and the installer has to be there
+  Pack gone;
+  gone.with("app.exe", game).with("start.exe", launcher(path + "vc_redist.x64.exe", true));
+  CHECK(only(check(gone)).error);
+}
+
+// The program needs one DLL that the installer brings, and a plugin needs another one.
+static void installerForAPlugin() {
+  Pack p;
+  p.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}})).with("vc_redist.x64.exe", exe({}));
+  p.with("plugins/a.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}, {"msvcp140.dll", {"x"}}}));
+  const std::string s = textReport(check(p), {}, false);
+  CHECK(s.starts_with("warning: app.exe may not start: vcruntime140.dll is only there after vc_redist.x64.exe has run\n"));
+  CHECK(only(check(p)).later.size() == 1 && s.find("\n  also: msvcp140.dll ") != std::string::npos && s.find("plugins/a.dll needs it") != std::string::npos);
+}
+
 // Some packages carry API set files for old Windows versions. Windows 10 does not load them.
 static void apiSetFilesAreIgnored() {
   Pack p;
@@ -512,8 +588,6 @@ static void filesThatOnlyLookLikePrograms() {
   const Report r = check(p);
   CHECK(r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 files are named like programs"));
 }
-
-static std::vector<uint8_t> bytes(const std::string& s) { return {s.begin(), s.end()}; }
 
 static void separateDotNetRuntime() {
   const std::string desktop = R"({"runtimeOptions": {"tfm": "net8.0", "frameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.0"}, {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.0"}]}})";
@@ -683,6 +757,9 @@ int main() {
   onlySomeWindows();
   olderRuntime();
   privateAssembly();
+  manifestNextToTheProgram();
+  aProgramThatRunsTheInstaller();
+  installerForAPlugin();
   apiSetFilesAreIgnored();
   unreadableIsNotClean();
   otherKindsAreNamed();

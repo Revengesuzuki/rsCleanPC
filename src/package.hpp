@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cleanpc {
@@ -15,6 +16,7 @@ struct PackagedFile {
   std::string name;    // lower case, no folder
   std::string folder;  // lower case, empty for the top folder
   PeFile pe;
+  std::vector<std::string> runtimeInstallers;  // the ones that a program names in its text, lower case, with the folder if it says one
   std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 
@@ -36,9 +38,14 @@ struct Package {
   std::vector<std::string> notPrograms;  // named .exe or .dll, but nothing that 64-bit Windows could load
   std::map<std::string, std::pair<std::string, std::string>> dotNetSettings;  // by lower-case path: the path and the text
 
-  // Call it for every file. Only Windows programs, DLLs and .NET settings need their bytes, the others can be empty.
+  std::map<std::string, std::string> manifests;  // files like app.exe.manifest: the text by the lower-case path of the exe
+
+  // Call it for every file. Only Windows programs, DLLs and the files that isSettings names need their bytes, the others can be empty.
   void add(const std::string& rawPath, std::span<const uint8_t> bytes);
 };
+
+// Text files next to a program that change how it starts. Takes a lower-case name.
+bool isSettings(std::string_view name);
 
 // Throws std::filesystem::filesystem_error when the folder itself cannot be read.
 Package readFolder(const std::filesystem::path& folder);

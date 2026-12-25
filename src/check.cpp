@@ -15,6 +15,9 @@ namespace {
 // Without it no Qt program can open a window. Qt looks for it by name while it starts.
 constexpr const char* kQtPlugin = "qwindows.dll";
 
+// Ends the group of a warning about DLLs that nothing needs at start, when there may be a warning about those that are needed.
+const std::string kLater = " later";
+
 using Folders = std::vector<std::string>;
 
 struct Exports {
@@ -93,6 +96,8 @@ class Checker {
       r_.notChecked.push_back(settings.first + " asks for the " + runtime + ", which is not in the package and not part of Windows");
       break;
     }
+    for (const auto& [starter, installer] : installerStarters_)
+      r_.notChecked.push_back("whether users get the Visual C++ runtime. The package only has its installer, " + installer + ", and " + starter + " names that file and probably runs it");
     for (const std::string& host : hosts_) r_.notChecked.push_back("whether the plugins fit " + host + ", which loads them and is not in the package");
     if (!unknownApiSets_.empty()) {
       std::string s = "API set names this version does not know:";
@@ -259,7 +264,14 @@ class Checker {
           const auto& all = p_.runtimeInstallers;
           const auto installer = std::find_if(all.begin(), all.end(), [&](const RuntimeInstaller& r) { return (!r.version || r.version == v) && (!r.machine || r.machine == file(from).pe.machine); });
           const bool found = installer != all.end();
-          report(Rule::missingRuntime, atStart && !found, std::to_string(v) + (found ? " " + installer->path : ""), dll, found ? installer->path : "", chain, from, f.detail);
+          if (found) {
+            if (const PackagedFile* starter = startsInstaller(installer->path)) {
+              installerStarters_.emplace(starter->path, installer->path);
+              return;
+            }
+          }
+          const std::string group = std::to_string(v) + (found ? " " + installer->path + (atStart ? "" : kLater) : "");
+          report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", chain, from, f.detail);
           return;
         }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
@@ -328,10 +340,30 @@ class Checker {
     return exeFolders_.contains(program) && file(*root_).folder.starts_with(folder + "/");
   }
 
+  // A program that can start without the runtime and knows where the installer is, like the small exe at the top of an Unreal package.
+  const PackagedFile* startsInstaller(const std::string& installer) const {
+    const std::string path = lower(installer), name = path.substr(folderOf(path).empty() ? 0 : folderOf(path).size() + 1);
+    for (const PackagedFile& f : p_.files) {
+      if (f.runtimeInstallers.empty() || std::any_of(f.pe.imports.begin(), f.pe.imports.end(), [](const ImportedDll& d) { return visualCppRuntime(d.name) != 0; })) continue;
+      const std::string from = f.folder.empty() ? "" : f.folder + "/";
+      for (const std::string& named : f.runtimeInstallers)
+        if (named == name || (named.find('/') != std::string::npos && path.starts_with(from) && named.ends_with(path.substr(from.size())))) return &f;
+    }
+    return nullptr;
+  }
+
+  // A manifest can also be a file next to the program. Windows only reads that when the exe has none of its own.
+  std::string manifestOf(size_t i) const {
+    const PackagedFile& f = file(i);
+    if (!f.pe.manifest.empty() || f.pe.isDll) return lower(f.pe.manifest);
+    const auto it = p_.manifests.find(lower(f.path));
+    return it == p_.manifests.end() ? "" : lower(it->second);
+  }
+
   // Programs from Visual C++ 2005 and 2008 name the runtime in their manifest and get it from WinSxS.
   bool wantsSideBySide(size_t from, int version) const {
     const std::string assembly = "microsoft.vc" + std::to_string(version) + ".crt";
-    auto names = [&](size_t i) { return lower(file(i).pe.manifest).find(assembly) != std::string::npos; };
+    auto names = [&](size_t i) { return manifestOf(i).find(assembly) != std::string::npos; };
     return names(from) || (root_ && names(*root_));
   }
 
@@ -360,7 +392,7 @@ class Checker {
 
   // A manifest can name a private assembly, which may sit in a folder of that name.
   Folders searchFolders(Folders folders, size_t from) const {
-    std::string manifest = lower(file(from).pe.manifest);
+    std::string manifest = manifestOf(from);
     for (char& c : manifest)
       if (c == '\t' || c == '\r' || c == '\n') c = ' ';
     const size_t own = folders.size();
@@ -455,7 +487,7 @@ class Checker {
       const auto& [rule, error, group] = key;
       if (!error) {
         // the same problem at start already says it all
-        auto same = findings_.find({rule, true, group});
+        auto same = findings_.find({rule, !group.ends_with(kLater), withoutLater(group)});
         if (same != findings_.end()) {
           Finding& e = same->second;
           e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
@@ -469,7 +501,7 @@ class Checker {
     }
     for (auto& [key, f] : findings_) {
       const auto& [rule, error, group] = key;
-      if (!error && findings_.contains({rule, true, group})) continue;
+      if (!error && findings_.contains({rule, !group.ends_with(kLater), withoutLater(group)})) continue;
       // a Release build gets rid of these too
       if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
@@ -488,6 +520,8 @@ class Checker {
     }
     std::stable_partition(r_.findings.begin(), r_.findings.end(), [](const Finding& f) { return f.error; });
   }
+
+  static std::string withoutLater(const std::string& group) { return group.ends_with(kLater) ? group.substr(0, group.size() - kLater.size()) : group; }
 
   const Exports& exportsOf(size_t i) {
     auto [it, fresh] = exports_.try_emplace(i);
@@ -509,6 +543,7 @@ class Checker {
   std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
+  std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::set<size_t> started_;
   std::map<size_t, Exports> exports_;

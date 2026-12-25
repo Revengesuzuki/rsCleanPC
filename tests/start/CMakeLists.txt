@@ -56,8 +56,18 @@ set_target_properties(data PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL RUNT
 file(WRITE ${CMAKE_BINARY_DIR}/msvcr90.def "LIBRARY msvcr90\nEXPORTS\n _encoded_null\n")
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/msvcr90.lib COMMAND ${CMAKE_AR} /nologo /machine:x64 /def:${CMAKE_BINARY_DIR}/msvcr90.def /out:${CMAKE_BINARY_DIR}/msvcr90.lib DEPENDS ${CMAKE_BINARY_DIR}/msvcr90.def)
 add_custom_target(msvcr90_lib DEPENDS ${CMAKE_BINARY_DIR}/msvcr90.lib)
-case(sidebyside MultiThreaded)
-target_compile_definitions(sidebyside PRIVATE USE_MSVCR90)
-target_link_libraries(sidebyside ${CMAKE_BINARY_DIR}/msvcr90.lib)
-add_dependencies(sidebyside msvcr90_lib)
+foreach(name sidebyside manifestfile nomanifest)
+  case(${name} MultiThreaded)
+  target_compile_definitions(${name} PRIVATE USE_MSVCR90)
+  target_link_libraries(${name} ${CMAKE_BINARY_DIR}/msvcr90.lib)
+  add_dependencies(${name} msvcr90_lib)
+endforeach()
 target_link_options(sidebyside PRIVATE "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.VC90.CRT' version='9.0.21022.8' processorArchitecture='amd64' publicKeyToken='1fc8b3b9a1e18e3b'")
+# the same manifest as a file, and without any
+target_link_options(manifestfile PRIVATE /MANIFEST:NO)
+target_link_options(nomanifest PRIVATE /MANIFEST:NO)
+file(WRITE ${CASES}/manifestfile/app.exe.manifest "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'><dependency><dependentAssembly>
+<assemblyIdentity type='win32' name='Microsoft.VC90.CRT' version='9.0.21022.8' processorArchitecture='amd64' publicKeyToken='1fc8b3b9a1e18e3b'/>
+</dependentAssembly></dependency></assembly>
+")

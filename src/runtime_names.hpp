@@ -36,4 +36,7 @@ bool isMinGwRuntime(std::string_view dll);
 // vc_redist.x64.exe and older names
 bool isRuntimeInstaller(std::string_view file);
 
+// The name of such an installer at the end of a text, or nothing.
+std::string_view runtimeInstallerIn(std::string_view text);
+
 }  // namespace cleanpc
