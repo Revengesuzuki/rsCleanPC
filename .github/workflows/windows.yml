@@ -22,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.6
+      - uses: Revengesuzuki/rsCleanPC@v0.1.7
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.6
+      - uses: Revengesuzuki/rsCleanPC@v0.1.7
         id: all
         continue-on-error: true
         with:
@@ -52,7 +52,8 @@ jobs:
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
-            sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0" }
+            sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0"
+            manifestfile = "starts 0"; nomanifest = "fails 1" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
