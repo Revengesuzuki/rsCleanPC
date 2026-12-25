@@ -20,11 +20,19 @@ struct UnreadFile {
   std::string path, why;
 };
 
+struct RuntimeInstaller {
+  std::string path;
+  int version = 0;       // 140 or 120 and so on, 0 when unknown
+  uint16_t machine = 0;  // what it installs for, 0 when the name does not say
+};
+
 struct Package {
   std::vector<PackagedFile> files;
   std::vector<UnreadFile> unread;
-  std::vector<std::string> runtimeInstallers;
-  std::vector<std::string> containers;  // installers and archives, whose content is not read
+  std::vector<RuntimeInstaller> runtimeInstallers;
+  std::vector<std::string> containers;   // installers and archives, whose content is not read
+  std::vector<std::string> notPrograms;  // named .exe or .dll, but nothing that 64-bit Windows could load
+  std::vector<std::string> needDotNet;   // settings files of programs that use a separate .NET runtime
 
   // Call it for every file. Only Windows programs and DLLs need their bytes, the others can be empty.
   void add(const std::string& rawPath, std::span<const uint8_t> bytes);

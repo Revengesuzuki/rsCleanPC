@@ -3,6 +3,8 @@
 
 #include "runtime_names.hpp"
 
+#include <algorithm>
+
 namespace cleanpc {
 namespace {
 
@@ -15,47 +17,108 @@ std::string join(const List& items, const char* between) {
 
 std::string count(size_t n, const std::string& one, const std::string& many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
-std::string headline(const Finding& f) {
-  const std::string dlls = join(f.dlls, ", ");
+std::string listed(const std::vector<std::string>& names) {
+  std::string s;
+  for (size_t i = 0; i < names.size(); i++) s += (i ? i + 1 == names.size() ? " and " : ", " : "") + names[i];
+  return s;
+}
+
+// What the user asked about goes first: which program does not start, and because of which file.
+std::string headline(const Finding& f, bool library) {
+  const std::string dlls = listed(f.dlls), are = f.dlls.size() > 1 ? " are" : " is";
+  std::string who = f.chain.front();
+  if (f.programs.size() > 1) who += " and " + count(f.programs.size() - 1, library ? "more DLL" : "more program", library ? "more DLLs" : "more programs");
+  const std::string does = f.programs.empty() ? "work: " : library ? "load: " : "start: ";
+  const std::string fails = who + " will not " + does, may = who + " may not " + does;
   switch (f.rule) {
     case Rule::missingRuntime:
-      if (!f.detail.empty()) return "the Visual C++ runtime is only there after " + f.detail + " has run: " + dlls;
-      return "the Visual C++ runtime is not in the package: " + dlls;
-    case Rule::missingDll: return dlls + " is not in the package and not part of Windows";
-    case Rule::debugRuntime: return "debug build: " + dlls + (f.dlls.size() > 1 ? " are" : " is") + " only installed with Visual Studio";
-    case Rule::missingFunction: return "the packaged " + dlls + " does not have " + f.detail;
-    case Rule::wrongProcessor: return f.detail + " is built for a different processor than the file that needs it";
-    case Rule::otherFolder: return dlls + " is in the package, but not where Windows looks: " + f.detail;
-    case Rule::someWindows: return dlls + " is only part of " + f.detail;
-    case Rule::olderRuntime: return "the packaged runtime is version " + f.detail + " was used to build a file that needs it: " + dlls;
+      if (!f.detail.empty()) return may + dlls + are + " only there after " + f.detail + " has run";
+      return fails + dlls + are + " missing";
+    case Rule::missingDll: return fails + dlls + are + " missing";
+    case Rule::debugRuntime:
+      if (!f.error && !f.detail.empty()) return "debug files in the package: " + dlls;
+      return fails + "debug build, and " + dlls + are + " missing";
+    case Rule::missingFunction: return (f.error ? fails : may) + dlls + " does not have " + f.detail;
+    case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
+    case Rule::otherFolder: return (f.error ? fails : may) + dlls + " is in another folder";
+    case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
+    case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
+    case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
   }
   return {};
 }
 
-std::string fix(const Finding& f) {
+std::string reason(const Finding& f, const std::string& windows) {
+  const bool many = f.dlls.size() > 1;
   switch (f.rule) {
     case Rule::missingRuntime:
-      if (!f.detail.empty()) return "Make sure users run it, or link the runtime into the program (/MT, or crt-static in Rust).";
-      return "Link it into the program (/MT, or crt-static in Rust), or ship these DLLs next to the exe.";
+      if (!f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. Nothing in the package shows that users run the installer.";
+      return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package does not have " + (many ? "them" : "it") + ", and neither does a new Windows.";
+    case Rule::missingDll: return "It is not in the package and not part of " + windows + ".";
+    case Rule::debugRuntime:
+      if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
+      return std::string("Only Visual Studio installs ") + (many ? "them" : "it") + ". Users do not have " + (many ? "them." : "it.");
+    case Rule::missingFunction: {
+      const std::string s = f.chain[f.chain.size() - 2] + " was built with another version of this DLL.";
+      return f.error ? s : s + " Windows has its own copy, and it may use that one.";
+    }
+    case Rule::wrongProcessor: return "An " + f.wants + " program can only load " + f.wants + " DLLs. The one in the package is " + f.detail + ".";
+    case Rule::otherFolder: {
+      const std::string s = "It is in the package as " + f.detail + ", but Windows does not look there.";
+      return f.error ? s : s + " It works only if the program that starts or loads " + f.chain.front() + " takes care of that.";
+    }
+    case Rule::someWindows: return "It is only part of " + f.detail + ".";
+    case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
+    case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
+  }
+  return {};
+}
+
+std::string fix(const Finding& f, bool library, bool action) {
+  const std::string it = f.dlls.size() > 1 ? "them" : "it", dll = f.dlls.front();
+  const std::string beside = f.programs.size() > 1 ? std::string(library ? "next to each of these DLLs" : "next to each of these programs") : "next to " + f.chain.front();
+  const std::string allow = action ? "add " + dll + " to allow" : "use --allow " + dll;
+  const std::string link = "link the runtime into your program (/MT in Visual C++, crt-static in Rust)";
+  switch (f.rule) {
+    case Rule::missingRuntime:
+      if (!f.detail.empty()) return "Tell users to run it first, or " + link + ".";
+      return "Either " + link + ", or put " + it + " " + beside + ".";
     case Rule::missingDll:
-      if (isMinGwRuntime(f.dlls.front())) return "Link with -static, or ship the DLL next to the exe.";
-      return "Ship it next to the exe. If users have to install it themselves, say so in the README and pass --allow " + f.dlls.front() + ".";
-    case Rule::debugRuntime: return "Ship a release build.";
-    case Rule::missingFunction: return "Ship the version of the DLL that the program was built with.";
-    case Rule::wrongProcessor: return "Ship the DLL for the same processor.";
+      if (isMinGwRuntime(dll)) return "Link with -static, or put it " + beside + ".";
+      return "Put it " + beside + ". If users have to install it themselves, say so in your README and " + allow;
+    case Rule::debugRuntime: return "Build the Release configuration and ship that.";
+    case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
+    case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
     case Rule::otherFolder:
-      if (f.error) return "Move it next to the exe. If a script sets PATH before it starts the exe, pass --allow " + f.dlls.front() + ".";
-      return "Move it next to the file that needs it, unless the program that starts or loads this file takes care of that.";
-    case Rule::someWindows: return "Ship it, or make sure the program also works without it.";
-    case Rule::olderRuntime: return "Ship the runtime that comes with the newer compiler. Microsoft does not support an older one.";
+      if (f.error) return "Put it " + beside + ". If a script sets PATH before it starts the program, " + allow;
+      return "Put a copy " + beside + ", or " + allow;
+    case Rule::someWindows: return "Ship it, or raise the oldest Windows you support" + std::string(action ? " (windows)." : " (--windows).");
+    case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
+    case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
   }
   return {};
 }
 
-std::string details(const Finding& f, const std::string& indent) {
-  std::string s = indent + join(f.chain, " -> ") + "\n";
-  if (f.neededBy.size() > 1) s += indent + count(f.neededBy.size(), "file", "files") + " in the package are affected\n";
-  return s + indent + fix(f) + "\n";
+std::string details(const Finding& f, const std::string& indent, const std::string& windows, bool library, bool action) {
+  std::string s = indent + "why: " + reason(f, windows) + "\n";
+  if (f.chain.size() > 2) s += indent + "how: " + join(f.chain, " -> ") + "\n";
+  s += indent + "fix: " + fix(f, library, action) + "\n";
+  const std::set<std::string>& all = f.programs.size() > 1 ? f.programs : f.neededBy;
+  std::vector<std::string> others;
+  for (const std::string& n : all)
+    if (n != f.chain.front() && (f.programs.size() > 1 || std::find(f.chain.begin(), f.chain.end(), n) == f.chain.end())) others.push_back(n);
+  if (!others.empty()) {
+    const size_t more = others.size() > 4 ? others.size() - 3 : 0;
+    if (more) others.resize(3), others.push_back(std::to_string(more) + " more");
+    s += indent + "same for: " + listed(others) + "\n";
+  }
+  return s;
+}
+
+std::string oldestWindows(const Options& o) {
+  for (const WindowsBuild& b : kWindowsBuilds)
+    if (b.build >= o.oldestBuild) return std::string(b.name);
+  return "Windows";
 }
 
 constexpr size_t kMaxUnread = 20;
@@ -69,20 +132,26 @@ std::string annotation(bool error, const std::string& text) {
 
 }  // namespace
 
-std::string textReport(const Report& r, const Options& o, bool warningsFail) {
+static std::string text(const Report& r, const Options& o, bool warningsFail, bool action) {
   std::string s, later;
+  size_t laterCount = 0;
+  const std::string windows = oldestWindows(o);
+  const bool library = !r.programs;
   for (const Finding& f : r.findings) {
     if (f.rule == Rule::missingDll && !f.error) {  // plugins can have dozens of these
       later += "  " + f.dlls.front() + ", needed by " + f.chain.front();
       if (f.neededBy.size() > 1) later += " and " + std::to_string(f.neededBy.size() - 1) + " more";
       later += "\n";
+      laterCount++;
       continue;
     }
-    s += (f.error ? "error: " : "warning: ") + headline(f) + "\n" + details(f, "  ") + "\n";
+    s += (f.error ? "error: " : "warning: ") + headline(f, library) + "\n" + details(f, "  ", windows, library, action) + "\n";
   }
   if (!later.empty()) {
-    s += "warning: these DLLs are not in the package and not part of Windows. The program starts without\n"
-         "them, but whatever needs them will not work:\n" + later + "\n";
+    const bool many = laterCount > 1;
+    s += "warning: " + count(laterCount, "DLL is", "DLLs are") + " missing, but no program needs " + (many ? "them" : "it") + " to start\n" + later;
+    s += "  why: Not in the package and not part of " + windows + ". Whatever needs " + (many ? "them" : "it") + " will not work.\n";
+    s += "  fix: Ship " + std::string(many ? "them" : "it") + ", or leave out the files that need " + (many ? "them" : "it") + ". What users install themselves can go into " + (action ? "allow" : "--allow") + ".\n\n";
   }
   if (!r.unread.empty()) {
     s += "could not be read, so nothing is known about:\n";
@@ -97,9 +166,6 @@ std::string textReport(const Report& r, const Options& o, bool warningsFail) {
   }
   if (!r.allowed.empty()) s += "allowed: " + join(r.allowed, ", ") + "\n";
 
-  std::string windows;
-  for (const WindowsBuild& b : kWindowsBuilds)
-    if (b.build >= o.oldestBuild && windows.empty()) windows = b.name;
   const size_t errors = r.errors(), warnings = r.findings.size() - errors;
   if (!r.checked) {
     s += "nothing was checked: no x86 or x64 program or DLL could be read\n";
@@ -111,6 +177,8 @@ std::string textReport(const Report& r, const Options& o, bool warningsFail) {
   return s;
 }
 
+std::string textReport(const Report& r, const Options& o, bool warningsFail) { return text(r, o, warningsFail, false); }
+
 std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token) {
   std::string s;
   size_t unusable = 0;  // DLLs that no program needs at start
@@ -119,14 +187,14 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
       unusable++;
       continue;
     }
-    std::string text = headline(f) + "\n" + details(f, "");
-    text.pop_back();
-    s += annotation(f.error, text);
+    std::string message = headline(f, !r.programs) + "\n" + details(f, "", oldestWindows(o), !r.programs, true);
+    message.pop_back();
+    s += annotation(f.error, message);
   }
   if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
   if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
   if (!r.checked) s += annotation(true, "nothing was checked: no x86 or x64 program or DLL could be read");
-  return s + "::stop-commands::" + token + "\n" + textReport(r, o, warningsFail) + "::" + token + "::\n";
+  return s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n";
 }
 
 }  // namespace cleanpc

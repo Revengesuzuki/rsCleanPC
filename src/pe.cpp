@@ -78,7 +78,8 @@ class Reader {
         nameBytes_ += out.size();
         return nameBytes_ <= kMaxNameBytes;
       }
-      out += char(b_[o]);
+      // no real name has control characters, and in a log they could do harm
+      out += b_[o] < 32 || b_[o] == 127 ? '?' : char(b_[o]);
     }
     return false;
   }
@@ -201,7 +202,7 @@ class Reader {
     std::vector<bool> named(functionCount);
     for (uint32_t i = 0; i < nameCount && good; i++) {
       uint32_t name;
-      uint16_t index;
+      uint16_t index = 0;
       std::string s;
       good = atRva(nameTable + i * 4ull, name) && atRva(ordinalTable + i * 2ull, index) && text(name, kMaxSymbolName, s) && add(std::move(s), index);
       if (good) named[index] = true;

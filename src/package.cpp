@@ -40,18 +40,24 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   f.name = slash == std::string::npos ? low : low.substr(slash + 1);
   f.folder = slash == std::string::npos ? "" : low.substr(0, slash);
   if (isRuntimeInstaller(f.name)) {
-    runtimeInstallers.push_back(path);
+    const auto has = [&](const char* s) { return f.name.find(s) != std::string::npos; };
+    runtimeInstallers.push_back({path, 0, uint16_t(has("arm64") ? 0xAA64 : has("x64") ? 0x8664 : has("x86") ? 0x14C : 0)});
   } else if (isContainer(f.name)) {
     containers.push_back(path);
   }
+  if (f.name.ends_with(".runtimeconfig.json")) needDotNet.push_back(path);
   PeResult r = readPe(bytes);
-  if (r.status == PeStatus::notPe) return;
+  if (r.status == PeStatus::notPe) {
+    if (f.name.ends_with(".exe") || f.name.ends_with(".dll")) notPrograms.push_back(path);
+    return;
+  }
   if (r.status == PeStatus::damaged) {
     unread.push_back({path, "the file is damaged"});
     return;
   }
   for (const std::string& p : r.file.problems) unread.push_back({path, p});
   f.pe = std::move(r.file);
+  if (!runtimeInstallers.empty() && runtimeInstallers.back().path == path && f.pe.version) runtimeInstallers.back().version = f.pe.version->major * 10;
   // Inno Setup and NSIS name themselves in the manifest
   const std::string manifest = lower(f.pe.manifest);
   if (manifest.find("jr.inno.setup") != std::string::npos || manifest.find("nullsoft.nsis") != std::string::npos) containers.push_back(path);
