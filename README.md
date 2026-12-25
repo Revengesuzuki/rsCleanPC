@@ -26,7 +26,7 @@ I wrote the rules while looking at the first 142. The other 288 were new to the 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.4
+- uses: Revengesuzuki/rsCleanPC@v0.1.5
   with:
     path: dist/*.zip
 ```
@@ -35,7 +35,7 @@ Put it after the step that makes the release:
 |---|---|
 | `path` | A folder or a zip file. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
-| `allow` | DLLs your users install themselves, separated by spaces |
+| `allow` | DLLs your users install themselves, separated by spaces. `dotnet` stands for every .NET runtime. |
 | `fail-on-warnings` | `true` makes warnings fail too |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
@@ -67,13 +67,17 @@ One error is about a crash. If your compiler is Visual Studio 2022 17.10 or late
 
 You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
 
+A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`.
+
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
 
 If the package has no exe, it is treated as a library, and every DLL in it has to load.
 
 ## Checked on a real Windows
 
-Thirteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same thirteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the seven that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
+Thirteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same thirteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the seven that did.
+
+Five small .NET programs were started there as well. Three asked for a .NET that the container does not have, and they did not run. rsCleanPC warned about these three and not about the other two. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
 ## Broken on purpose
 
@@ -84,8 +88,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 ## What it cannot tell you
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The one exception is `qwindows.dll`, which Qt programs need to open a window.
-- .NET files that call native DLLs are listed as not checked. So are arm64 files, and whatever is inside installers and nested archives.
-- If a program needs a separate .NET runtime, you get a note, not an error. It is recognised by its `.runtimeconfig.json`, so a program packed into a single file gets no note.
+- It does not look at the native DLLs that .NET files call. Files for arm64 and whatever is inside installers and nested archives are listed as not checked.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
 - Zip files with encryption or a compression other than deflate cannot be read. It says so and exits with 2.
