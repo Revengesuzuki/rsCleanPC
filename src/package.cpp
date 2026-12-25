@@ -53,7 +53,7 @@ std::string utf8(const fs::path& p) {
 }
 
 bool isContainer(std::string_view name) {
-  static constexpr std::string_view kEndings[] = {".zip", ".7z", ".rar", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle", ".cab", ".nupkg"};
+  static constexpr std::string_view kEndings[] = {".zip", ".7z", ".rar", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle", ".cab", ".nupkg", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar.zst"};
   return std::any_of(std::begin(kEndings), std::end(kEndings), [&](std::string_view e) { return name.ends_with(e); });
 }
 

@@ -33,7 +33,7 @@ foreach(which new old)
 endforeach()
 target_compile_definitions(lib_new PRIVATE WITH_SECOND)
 
-foreach(name withlib nolib oldlib subfolder delayed)
+foreach(name withlib nolib oldlib wronglib subfolder delayed)
   case(${name} MultiThreaded)
   target_compile_definitions(${name} PRIVATE USE_LIB)
   target_link_libraries(${name} lib_new)
@@ -44,6 +44,11 @@ target_link_libraries(delayed delayimp)
 add_custom_command(TARGET withlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/withlib)
 add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/oldlib)
 add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
+
+# the workflow puts an x86 version.dll next to this x64 program, and an x86 lib.dll next to wronglib
+case(wrongsystem MultiThreaded)
+target_compile_definitions(wrongsystem PRIVATE USE_VERSION)
+target_link_libraries(wrongsystem version)
 
 # A DLL without code, which needs the runtime only when it is loaded like a normal one. app.exe tries both.
 case(dataonly MultiThreaded)

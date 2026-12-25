@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#ifdef USE_DATA
+#if defined(USE_DATA) || defined(USE_VERSION)
 #include <windows.h>
 #endif
 
@@ -33,6 +33,9 @@ int main(int argc, char**) {
     SetErrorMode(SEM_FAILCRITICALERRORS);
     if (!LoadLibraryExW(L"data.dll", nullptr, LOAD_LIBRARY_AS_DATAFILE)) return 7;
     if (LoadLibraryW(L"data.dll")) return 8;
+#endif
+#ifdef USE_VERSION
+    if (!GetFileVersionInfoSizeW(L"kernel32.dll", nullptr)) return 9;
 #endif
     std::cout << "started\n";
 #ifdef USE_LIB

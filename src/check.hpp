@@ -13,6 +13,7 @@ namespace cleanpc {
 struct Options {
   int oldestBuild = kDefaultBuild;
   std::set<std::string> allowed;  // lower-case DLL names with their extension, which users install in some other way
+  std::vector<std::string> skipped;  // paths in the package of files that do not have to work, * stands for anything
 };
 
 enum class Rule {
@@ -48,12 +49,16 @@ struct Report {
   std::vector<UnreadFile> unread;
   std::vector<std::string> notChecked;
   std::set<std::string> allowed;  // the allowed names that were really needed
+  std::vector<std::pair<std::string, size_t>> skipped;  // every such path, and how many files it matched
   size_t programs = 0, checked = 0;
 
   size_t errors() const;
   // 0 nothing found, 1 problems found, 2 the check is incomplete
   int exitCode(bool warningsFail) const;
 };
+
+// Whether a path fits one where * stands for any text, also with slashes. Upper and lower case are the same.
+bool matches(std::string_view path, std::string_view pattern);
 
 Report check(const Package& package, const Options& options = {});
 
