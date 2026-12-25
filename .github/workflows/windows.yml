@@ -93,8 +93,7 @@ jobs:
           dotnet new console -o dotnet/new/app | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained false -o dotnet/cases/needsdotnet | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained true -o dotnet/cases/bringsdotnet | Out-Null
-          # a message box that nobody can close counts as not started
-          $loop = "foreach (`$n in '$($expected.Keys -join "','")') { `$p = Start-Process C:\cases\`$n\app.exe -PassThru -NoNewWindow; `$null = `$p.Handle; if (`$p.WaitForExit(30000)) { `$n + ' ' + `$p.ExitCode } else { `$p.Kill(); `$n + ' hangs' } }"
+          $loop = "foreach (`$n in '$($expected.Keys -join "','")') { & C:\cases\`$n\app.exe | Out-Null; `$n + ' ' + `$LASTEXITCODE }"
           $output = docker run --rm -v "${PWD}\dotnet\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -Command $loop
           $output
           $bad = 0
