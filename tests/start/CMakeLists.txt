@@ -45,6 +45,13 @@ add_custom_command(TARGET withlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<
 add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/oldlib)
 add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
 
+# A DLL without code, which needs the runtime only when it is loaded like a normal one. app.exe tries both.
+case(dataonly MultiThreaded)
+target_compile_definitions(dataonly PRIVATE USE_DATA)
+file(WRITE ${CMAKE_BINARY_DIR}/empty.cpp "")
+add_library(data SHARED ${CMAKE_BINARY_DIR}/empty.cpp)
+set_target_properties(data PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL RUNTIME_OUTPUT_DIRECTORY "${CASES}/dataonly$<0:>")
+
 # A program in the style of Visual C++ 2008. Windows has msvcr90.dll in WinSxS.
 file(WRITE ${CMAKE_BINARY_DIR}/msvcr90.def "LIBRARY msvcr90\nEXPORTS\n _encoded_null\n")
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/msvcr90.lib COMMAND ${CMAKE_AR} /nologo /machine:x64 /def:${CMAKE_BINARY_DIR}/msvcr90.def /out:${CMAKE_BINARY_DIR}/msvcr90.lib DEPENDS ${CMAKE_BINARY_DIR}/msvcr90.def)
