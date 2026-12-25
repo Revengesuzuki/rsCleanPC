@@ -221,6 +221,8 @@ class Reader {
     uint32_t flags;
     if (!atRva(dirs_[kDotNet].rva + 16ull, flags)) return problem("the .NET header cannot be read");
     f_.isPureDotNet = flags & 1;
+    uint32_t metadata;
+    if (!atRva(dirs_[kDotNet].rva + 8ull, metadata) || !text(metadata + 16ull, 255, f_.dotNetVersion)) problem("the .NET header cannot be read");
   }
 
   // Resources are a tree of type, name and language. Only the first version block and manifest matter.

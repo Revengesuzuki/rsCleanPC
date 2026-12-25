@@ -39,6 +39,7 @@ struct PeFile {
   bool isDll = false;
   bool isDotNet = false;
   bool isPureDotNet = false;  // no native code
+  std::string dotNetVersion;  // the runtime it was built for, such as "v4.0.30319"
   int linkerMajor = 0, linkerMinor = 0;
   std::optional<FileVersion> version;
   std::vector<ImportedDll> imports;

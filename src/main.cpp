@@ -19,7 +19,8 @@ constexpr const char* kUsage =
     "\n"
     "  --windows VERSION    oldest Windows to support, such as 1809, 22H2 (default),\n"
     "                       11, 11-24H2 or a build number\n"
-    "  --allow DLL          accept that users install this DLL themselves, repeatable\n"
+    "  --allow DLL          accept that users install this DLL themselves, repeatable.\n"
+    "                       dotnet stands for every .NET runtime\n"
     "  --fail-on-warnings   exit with 1 for warnings too\n"
     "  --github             also print annotations for GitHub Actions\n"
     "  --version\n"
@@ -90,7 +91,7 @@ int run(const std::vector<std::string>& args) {
     } else if (a == "--allow") {
       if (!more) return wrong("--allow needs a DLL name");
       const std::string dll = lower(args[++i]);
-      options.allowed.insert(dll.find('.') == std::string::npos ? dll + ".dll" : dll);
+      options.allowed.insert(dll.find('.') == std::string::npos && dll != "dotnet" ? dll + ".dll" : dll);
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + a);
     } else if (!input.empty()) {

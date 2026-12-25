@@ -4,6 +4,7 @@
 #include "pe.hpp"
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@ struct PackagedFile {
   std::string name;    // lower case, no folder
   std::string folder;  // lower case, empty for the top folder
   PeFile pe;
+  std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 
 struct UnreadFile {
@@ -32,9 +34,9 @@ struct Package {
   std::vector<RuntimeInstaller> runtimeInstallers;
   std::vector<std::string> containers;   // installers and archives, whose content is not read
   std::vector<std::string> notPrograms;  // named .exe or .dll, but nothing that 64-bit Windows could load
-  std::vector<std::string> needDotNet;   // settings files of programs that use a separate .NET runtime
+  std::map<std::string, std::pair<std::string, std::string>> dotNetSettings;  // by lower-case path: the path and the text
 
-  // Call it for every file. Only Windows programs and DLLs need their bytes, the others can be empty.
+  // Call it for every file. Only Windows programs, DLLs and .NET settings need their bytes, the others can be empty.
   void add(const std::string& rawPath, std::span<const uint8_t> bytes);
 };
 

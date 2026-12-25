@@ -27,6 +27,7 @@ enum class Rule {
   mutexCrash,
   qtPlugin,
   sideBySide,
+  dotNet,
 };
 
 struct Finding {
@@ -34,6 +35,7 @@ struct Finding {
   bool error = false;  // otherwise a warning
   std::vector<std::string> dlls;
   std::string detail;              // depends on the rule
+  // For dotNet, detail is the runtime, and has is the version that Windows comes with when it is a .NET Framework.
   std::string wants, has;          // processors, for wrongProcessor. For a missing DLL, has is set when the package has it for that one only.
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
