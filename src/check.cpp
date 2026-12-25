@@ -38,12 +38,21 @@ class Checker {
   Checker(const Package& p, const Options& o) : p_(p), o_(o) {}
 
   Report run() {
-    r_.unread = p_.unread;
+    for (const std::string& s : o_.skipped) r_.skipped.emplace_back(s, 0);
+    std::set<std::string> unreadSkipped;  // a file can have several problems
+    for (const UnreadFile& u : p_.unread) {
+      if (unreadSkipped.contains(u.path)) continue;
+      if (skip(u.path))
+        unreadSkipped.insert(u.path);
+      else
+        r_.unread.push_back(u);
+    }
     std::vector<size_t> programs, dlls, dotNetPrograms;
     size_t arm = 0, drivers = 0, dotNet = 0, others = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
+      const bool skipped = unreadSkipped.contains(p_.files[i].path) || skip(p_.files[i].path);
       if (!pe.isDll && isRuntimeInstaller(p_.files[i].name)) continue;  // Microsoft's, not a program of this package
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
@@ -51,6 +60,7 @@ class Checker {
       }
       // a .NET program without native code can run as x86 or x64
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
+      if (skipped) continue;
       if (pe.isPureDotNet) {
         dotNet++;
         if (!pe.isDll && (pe.machine == 0x8664 || pe.machine == 0x14C)) dotNetPrograms.push_back(i);
@@ -112,6 +122,13 @@ class Checker {
  private:
   const PackagedFile& file(size_t i) const { return p_.files[i]; }
 
+  bool skip(const std::string& path) {
+    bool any = false;
+    for (auto& [pattern, n] : r_.skipped)
+      if (matches(path, pattern)) any = true, n++;
+    return any;
+  }
+
   void note(size_t n, const std::string& what, const std::string& one, const std::string& many) {
     if (n) r_.notChecked.push_back(std::to_string(n) + " " + what + (n > 1 ? "s: " + many : ": " + one));
   }
@@ -145,6 +162,12 @@ class Checker {
     Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {f.path}, i);
     found.has = has;
     found.programs.insert(f.path);
+  }
+
+  // A program with another ending can only be started by one that knows it, and it may as well be data.
+  bool canBeStarted(size_t i) const {
+    const std::string& n = file(i).name;
+    return file(i).pe.isDll || n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
   }
 
   // Everything that Windows loads before the program runs its first line.
@@ -469,6 +492,7 @@ class Checker {
   }
 
   Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from, const std::string& onlyFor = "") {
+    if (root_ && !canBeStarted(*root_)) error = false;
     if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
     Finding& f = findings_[{rule, error, group}];
     if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
@@ -565,6 +589,26 @@ int Report::exitCode(bool warningsFail) const {
   if (errors() || (warningsFail && !findings.empty())) return 1;
   if (!unread.empty() || !checked) return 2;
   return 0;
+}
+
+bool matches(std::string_view path, std::string_view pattern) {
+  const std::string text = lower(path), want = lower(pattern);
+  size_t t = 0, w = 0, star = std::string::npos, from = 0;
+  while (t < text.size()) {
+    if (w < want.size() && want[w] == '*') {
+      star = w++;
+      from = t;
+    } else if (w < want.size() && want[w] == text[t]) {
+      t++, w++;
+    } else if (star != std::string::npos) {
+      w = star + 1;
+      t = ++from;
+    } else {
+      return false;
+    }
+  }
+  while (w < want.size() && want[w] == '*') w++;
+  return w == want.size();
 }
 
 Report check(const Package& package, const Options& options) { return Checker(package, options).run(); }

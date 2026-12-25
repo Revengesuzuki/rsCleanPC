@@ -203,6 +203,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
     s += "\n";
   }
   if (!r.allowed.empty()) s += "allowed: " + join(r.allowed, ", ") + "\n";
+  for (const auto& [path, n] : r.skipped) s += "skipped: " + printable(path) + " (" + (n ? count(n, "file", "files") : "no such file") + ")\n";
 
   const size_t errors = r.errors(), warnings = r.findings.size() - errors;
   if (!r.checked) {

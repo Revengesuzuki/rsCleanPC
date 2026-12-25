@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "report.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +22,8 @@ constexpr const char* kUsage =
     "                       11, 11-24H2 or a build number\n"
     "  --allow DLL          accept that users install this DLL themselves, repeatable.\n"
     "                       dotnet stands for every .NET runtime\n"
+    "  --skip PATH          leave out a program or DLL that does not have to work, as named\n"
+    "                       in the report, repeatable. * stands for any text\n"
     "  --fail-on-warnings   exit with 1 for warnings too\n"
     "  --github             also print annotations for GitHub Actions\n"
     "  --version\n"
@@ -92,6 +95,11 @@ int run(const std::vector<std::string>& args) {
       if (!more) return wrong("--allow needs a DLL name");
       const std::string dll = lower(args[++i]);
       options.allowed.insert(dll.find('.') == std::string::npos && dll != "dotnet" ? dll + ".dll" : dll);
+    } else if (a == "--skip") {
+      if (!more) return wrong("--skip needs a path");
+      std::string path = args[++i];
+      std::replace(path.begin(), path.end(), '\\', '/');
+      options.skipped.push_back(path);
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + a);
     } else if (!input.empty()) {
