@@ -302,6 +302,8 @@ To see that nothing else changed, 0.1.5 and 0.1.6 were run on the 292 releases a
 
 This matters more than its number suggests, because Godot games are the kind of release this tool is for, and there are hardly any in the lists of Scoop and winget.
 
+After the changes, five minutes of libFuzzer on the zip reader (4.4 million runs) and on the program reader (0.9 million runs) found no crash or hang. All fourteen programs in the Windows container gave the expected result, see the table under "Order of work".
+
 Found by reading the code, also with a failing test first: a package with a DLL, a driver and no exe was not treated as a library, because the driver counted as a program. Its missing DLLs were warnings and not errors.
 
 Not covered, and in none of the samples: a program whose manifest is a separate file (`app.exe.manifest`) instead of being inside the exe. One release of the third sample has such a file, and it makes no difference there.
