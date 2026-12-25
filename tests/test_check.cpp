@@ -142,7 +142,16 @@ static void notWhereWindowsLooks() {
   Pack p;
   p.with("app.exe", exe({{"own.dll", {"run"}}}));
   p.with("lib/own.dll", dll({{"run", ""}}));
-  CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).detail == "lib/own.dll");
+  CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error && only(check(p)).detail == "lib/own.dll");
+
+  // the program next to it may start app.exe with its own folder as the current one
+  p.with("tools/own.dll", dll({{"run", ""}})).with("tools/main.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  CHECK(only(check(p)).rule == Rule::otherFolder && !only(check(p)).error && only(check(p)).detail == "tools/own.dll");
+
+  // and only the program that loads a plugin knows where it looks
+  Pack plugin;
+  plugin.with("plugin.dll", dll({{"start", ""}}, {{"own.dll", {"run"}}})).with("lib/own.dll", dll({{"run", ""}}));
+  CHECK(only(check(plugin)).rule == Rule::otherFolder && !only(check(plugin)).error);
 }
 
 static void wrongProcessor() {
@@ -151,7 +160,7 @@ static void wrongProcessor() {
   p.with("own.dll", dll({{"run", ""}}, {}, false));
   CHECK(only(check(p)).rule == Rule::wrongProcessor && only(check(p)).error);
   p.with("x64/own.dll", dll({{"run", ""}}));
-  CHECK(only(check(p)).rule == Rule::otherFolder && !only(check(p)).error);
+  CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error);
 }
 
 static void onlySomeWindows() {
@@ -239,6 +248,25 @@ static void normalDelayLoads() {
   CHECK(check(r).findings.empty());
 }
 
+static void installersAreNotRead() {
+  PeBuilder setup;
+  setup.manifest = "<assembly><assemblyIdentity name='JR.Inno.Setup'/></assembly>";
+  Pack p;
+  p.with("setup.exe", setup.build()).with("app.MSI", {}).with("notes.txt", {});
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 installers or archives"));
+}
+
+static void annotations() {
+  Pack p;
+  p.with("100%/app.exe", exe({{"gone.dll", {"x"}}, {"later.dll", {"x"}, true}}));
+  const std::string s = githubReport(check(p), {}, false, "secret");
+  CHECK(s.starts_with("::error title=rsCleanPC::gone.dll is not in the package and not part of Windows%0A100%25/app.exe -> gone.dll%0AShip it"));
+  CHECK(s.find("\n::warning title=rsCleanPC::1 DLL that is needed later is not") != std::string::npos);
+  CHECK(s.find("\n::stop-commands::secret\nerror: gone.dll") != std::string::npos && s.ends_with("\n::secret::\n"));
+  CHECK(githubReport(check(Package{}), {}, false, "secret").starts_with("::error title=rsCleanPC::nothing was checked"));
+}
+
 static void names() {
   for (const char* n : {"vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll", "msvcp140_1d.dll", "msvcp140d_atomic_wait.dll", "ucrtbased.dll", "msvcr120d.dll", "mfc140ud.dll", "concrt140d.dll"}) CHECK(isDebugRuntime(n));
   for (const char* n : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "mfc140u.dll", "msvcr100.dll", "ucrtbase.dll", "atl100.dll", "mfc140enu.dll"}) CHECK(!isDebugRuntime(n));
@@ -280,6 +308,8 @@ int main() {
   unreadableIsNotClean();
   otherKindsAreNamed();
   normalDelayLoads();
+  installersAreNotRead();
+  annotations();
   names();
   realFolder();
   return failures != 0;
