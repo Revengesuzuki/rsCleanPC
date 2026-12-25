@@ -24,7 +24,7 @@ I tried it on 142 Windows zip releases, picked at random from the GitHub project
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.1
+- uses: Revengesuzuki/rsCleanPC@v0.1.2
   with:
     path: dist/*.zip
 ```
@@ -61,9 +61,9 @@ A program in the package will not start because
 - the DLL is there but lacks a function that is imported from it
 - the DLL is there but built for another processor
 
-One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.34 or older, the program starts and then crashes at the first locked `std::mutex`.
+One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
-You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a runtime older than the compiler that built the files, and a DLL that only some versions of Windows have. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
+You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the compiler that built the files, and a DLL that only some versions of Windows have. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
 
 If the package has no exe, it is treated as a library, and every DLL in it has to load.
 
@@ -71,9 +71,15 @@ If the package has no exe, it is treated as a library, and every DLL in it has t
 
 Eleven small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eleven folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the five that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
 
+## Broken on purpose
+
+To see what it misses, I took 58 programs from five packages on PyPI, each with the DLLs it needs, and broke one file at a time. A DLL was left out, moved to a subfolder, swapped for an x86 one, replaced by a text file, emptied or cut in half, lost a function, or needed the debug runtime. That made 3,887 broken packages. Version 0.1.1 missed 34 of them, all with a DLL cut in half. Version 0.1.2 finds all 3,887. It reports no errors for the 58 packages before they were broken. For 13 of them it warns that `qwindows.dll` is missing, which is true, because I had only copied the DLLs that the programs import.
+
+These are the kinds of mistakes it was written for, and four of the five packages are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
+
 ## What it cannot tell you
 
-- A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it.
+- A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The one exception is `qwindows.dll`, which Qt programs need to open a window.
 - .NET files that call native DLLs are listed as not checked. So are arm64 files, and whatever is inside installers and nested archives.
 - If a program needs a separate .NET runtime, you get a note, not an error. It is recognised by its `.runtimeconfig.json`, so a program packed into a single file gets no note.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.

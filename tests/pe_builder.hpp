@@ -23,6 +23,7 @@ struct PeBuilder {
   std::vector<Exported> exports;
   std::vector<uint16_t> version;  // four numbers
   std::string manifest;
+  size_t code = 0;  // bytes after the tables, which the reader has no use for
 
   static constexpr uint32_t kBase = 0x1000, kRaw = 0x400;
 
@@ -40,6 +41,7 @@ struct PeBuilder {
       set32(body, o + 16, 1);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
+    body.resize(body.size() + code);
 
     std::vector<uint8_t> f(kRaw);
     f[0] = 'M', f[1] = 'Z';

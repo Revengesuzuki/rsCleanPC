@@ -11,6 +11,9 @@
 namespace cleanpc {
 namespace {
 
+// Without it no Qt program can open a window. Qt looks for it by name while it starts.
+constexpr const char* kQtPlugin = "qwindows.dll";
+
 using Folders = std::vector<std::string>;
 
 struct Exports {
@@ -161,7 +164,10 @@ class Checker {
     }
     switch (f.place) {
       case Place::windows: return;
-      case Place::package: break;
+      case Place::package:
+        if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !byName_.contains(kQtPlugin) && !o_.allowed.contains(kQtPlugin))
+          report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", chain, *root_);
+        break;
       case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, chain, from); return;
       case Place::otherFolder:
         // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
@@ -284,10 +290,11 @@ class Checker {
   }
 
   // Since toolset 14.40 a std::mutex starts out as zeros, and only newer runtimes can lock that.
-  // Tried with Microsoft's DLLs: 14.16 to 14.34 crash, 14.38 and later work.
+  // Tried with Microsoft's DLLs: 14.16 to 14.34 crash, 14.38 and later work. In between, the source
+  // of 14.35 to 14.37 (microsoft/STL, stl/src/mutex.cpp) has the same virtual call that crashes.
   // A file that still prepares its mutexes with _Mtx_init_in_situ was built in the old way.
   bool crashesOnLock(size_t runtime, const PackagedFile& user) const {
-    if (file(runtime).name != "msvcp140.dll" || file(runtime).pe.version->minor > 34) return false;
+    if (file(runtime).name != "msvcp140.dll" || file(runtime).pe.version->minor > 37) return false;
     if (user.pe.linkerMajor != 14 || user.pe.linkerMinor < 40) return false;
     bool locks = false;
     for (const ImportedDll& d : user.pe.imports)

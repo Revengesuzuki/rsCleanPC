@@ -6,6 +6,26 @@ permissions:
   contents: read
 
 jobs:
+  # The example in the README, with a published version. One of the two zips is broken on purpose.
+  readme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          g++ -std=c++20 tests/make_release.cpp -o make_release
+          mkdir dist && ./make_release dist
+          cd dist && zip -qr good.zip good && zip -qr bad.zip bad
+      - uses: Revengesuzuki/rsCleanPC@v0.1.1
+        with:
+          path: dist/good.zip
+      - uses: Revengesuzuki/rsCleanPC@v0.1.1
+        id: all
+        continue-on-error: true
+        with:
+          path: dist/*.zip
+      - run: test "${{ steps.all.outcome }}" = failure
+
   start:
     runs-on: windows-2022
     timeout-minutes: 15

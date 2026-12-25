@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open. Of step 4, the runtime version rule is done and the second sample is open. The first full audit of the code is done.
+Status, 25 December: steps 1 and 2 are done. Of step 3, only the comparison with the two rival tools is open. Of step 4, the runtime version rule is done and the second sample is open. The first full audit of the code is done, and the miss rate was measured on packages that were broken on purpose.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -59,7 +59,7 @@ Errors:
 
 - a DLL needed at start that is neither in the package nor in the chosen Windows version, including the Visual C++ runtime
 - a debug runtime import, unless the package has those DLLs (then a warning, because nobody may ship them)
-- a packaged `msvcp140.dll` up to 14.34 next to a file that locks a `std::mutex` built with toolset 14.40 or later
+- a packaged `msvcp140.dll` up to 14.37 next to a file that locks a `std::mutex` built with toolset 14.40 or later
 - a packaged DLL that lacks a function another packaged file imports from it
 - a packaged DLL built for the wrong processor
 - a DLL needed at start that is only in a folder where Windows will not look for it
@@ -133,13 +133,13 @@ Results of step 3, 25 December:
 - 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
 - Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
-- The Action builds from source, because a downloaded program would have to be trusted separately. It has only been used from inside this repository. Using it from another one has to be tried when the repository is public.
+- The Action builds from source, because a downloaded program would have to be trusted separately. Later that day the example from the README ran with the published `v0.1.1`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`). That was a workflow of this repository. Using the Action from another one has to be tried when the repository is public.
 - Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
 
 Results of the runtime version rule, 25 December:
 
 - Since toolset 14.40 (Visual Studio 2022 17.10) the constructor of `std::mutex` is constexpr and leaves zeros behind. An older `msvcp140.dll` follows a null pointer when it locks one.
-- A mutex in that state was locked with Microsoft's own DLLs under Wine. Versions 14.16, 14.26, 14.28, 14.29, 14.32 and 14.34 crashed. Versions 14.38, 14.39, 14.40, 14.42, 14.44 and 14.51 worked. 14.35 to 14.37 were not tried, so they only get the general warning.
+- A mutex in that state was locked with Microsoft's own DLLs under Wine. Versions 14.16, 14.26, 14.28, 14.29, 14.32 and 14.34 crashed. Versions 14.38, 14.39, 14.40, 14.42, 14.44 and 14.51 worked. No DLL of version 14.35 to 14.37 was at hand. Microsoft's source for them (tags vs-2022-17.5 to 17.7 of microsoft/STL, `stl/src/mutex.cpp`) still locks through the virtual call that crashes, and 17.8, which is 14.38, no longer does. So the rule covers everything up to 14.37.
 - On Windows Server 2022 a program built with Visual C++ and shipped with 14.34 ended with 0xC0000005, and rscleanpc reported an error.
 - The rule needs three things in the file: toolset 14.40 or later, an import of `_Mtx_lock`, and no import of `_Mtx_init_in_situ`, which the old kind of mutex uses.
 - None of 50 Python packages for Windows gave this error. Eight got the general warning about an older runtime.
@@ -159,6 +159,29 @@ Results of the audit, 25 December. Each bug had a failing test before it was fix
 - Every finding now says which program is affected, which file is the problem, why, and what to do. A test checks this for every kind.
 
 The published 0.1.0 was downloaded and every command in the README was run with it on Linux. Under Wine, the exe checked a folder and a zip file.
+
+Results of the broken packages, 25 December:
+
+- 58 programs with 4 to 19 packaged DLLs each, from four versions of PySide6 Essentials and one of CasADi on PyPI. No GitHub release was downloaded for this. Which DLLs a program needs was taken from llvm-readobj, not from rscleanpc.
+
+| What was broken | Packages | Found by 0.1.1 | Found by 0.1.2 |
+|---|---|---|---|
+| DLL left out | 491 | 491 | 491 |
+| DLL moved to a subfolder | 491 | 491 | 491 |
+| DLL swapped for an x86 one | 491 | 491 | 491 |
+| DLL replaced by a text file | 491 | 491 | 491 |
+| DLL emptied | 491 | 491 | 491 |
+| DLL cut in half | 491 | 457 | 491 |
+| a used function removed from a DLL | 491 | 491 | 491 |
+| one file made to need the debug runtime | 450 | 450 | 450 |
+
+- The 34 misses had intact tables, and nothing compared the size of the file with what its header promises. None of 2,356 real programs and DLLs is reported by the new check.
+- The 58 unbroken packages get no error. 13 get the new warning about `qwindows.dll`, because only the imported DLLs were copied into the test packages.
+- As a second opinion, 8 of the programs and 120 of the broken packages were started under Wine. All 120 were refused by its loader and all 8 unbroken ones started, the same as rscleanpc says.
+- `tests/test_breaking.cpp` does the same with 4,000 random packages on every test run. Four faults were put into the checker to test it. It noticed three, and the fourth after the test files got data behind their tables.
+- This measures mistakes the rules were written for. It is not a rate for real releases, which is what the second sample is for.
+
+A Qt program without `qwindows.dll` is a new warning. Under Wine, Qt Linguist without that file showed only the message that no Qt platform plugin could be initialized, and it opened normally with it. Programs that use Qt Gui without opening a window do not need the file, so this is not an error.
 
 ## When to stop
 
