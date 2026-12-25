@@ -1,0 +1,183 @@
+// Makes small exe and DLL files in memory, so the tests need no Windows compiler.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct PeBuilder {
+  struct Dll {
+    std::string name;
+    std::vector<std::string> functions;  // "#12" imports by number
+    bool delayed = false;
+  };
+  struct Exported {
+    std::string name;
+    std::string forwardedTo;
+  };
+
+  bool is64 = true, isDll = false, dotNet = false;
+  int linkerMajor = 14, linkerMinor = 44;
+  std::vector<Dll> dlls;
+  std::vector<Exported> exports;
+  std::vector<uint16_t> version;  // four numbers
+  std::string manifest;
+
+  static constexpr uint32_t kBase = 0x1000, kRaw = 0x400;
+
+  std::vector<uint8_t> build() {
+    body.clear();
+    uint32_t dirs[16][2] = {};
+    imports(false, dirs[1]);
+    imports(true, dirs[13]);
+    if (!exports.empty()) exportTable(dirs[0]);
+    if (dotNet) {
+      align(8);
+      dirs[14][0] = here(), dirs[14][1] = 72;
+      size_t o = body.size();
+      body.resize(o + 72);
+      set32(body, o + 16, 1);
+    }
+    if (!version.empty() || !manifest.empty()) resources(dirs[2]);
+
+    std::vector<uint8_t> f(kRaw);
+    f[0] = 'M', f[1] = 'Z';
+    const size_t pe = 0x80, opt = pe + 24, optSize = is64 ? 240 : 224;
+    set32(f, 0x3C, pe);
+    set32(f, pe, 0x4550);
+    set16(f, pe + 4, is64 ? 0x8664 : 0x14C);
+    set16(f, pe + 6, 1);
+    set16(f, pe + 20, uint16_t(optSize));
+    set16(f, pe + 22, isDll ? 0x2002 : 0x0002);
+    set16(f, opt, is64 ? 0x20B : 0x10B);
+    f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
+    set32(f, opt + (is64 ? 24 : 28), 0x400000);
+    set32(f, opt + 60, kRaw);
+    const size_t table = opt + (is64 ? 112 : 96);
+    set32(f, table - 4, 16);
+    for (size_t i = 0; i < 16; i++) set32(f, table + i * 8, dirs[i][0]), set32(f, table + i * 8 + 4, dirs[i][1]);
+    const size_t s = opt + optSize;
+    set32(f, s + 8, uint32_t(body.size()));
+    set32(f, s + 12, kBase);
+    set32(f, s + 16, uint32_t(body.size()));
+    set32(f, s + 20, kRaw);
+    f.insert(f.end(), body.begin(), body.end());
+    return f;
+  }
+
+  static void set16(std::vector<uint8_t>& v, size_t o, uint16_t x) { v[o] = uint8_t(x), v[o + 1] = uint8_t(x >> 8); }
+  static void set32(std::vector<uint8_t>& v, size_t o, uint32_t x) { set16(v, o, uint16_t(x)), set16(v, o + 2, uint16_t(x >> 16)); }
+
+ private:
+  std::vector<uint8_t> body;
+
+  uint32_t here() const { return kBase + uint32_t(body.size()); }
+  void align(size_t n) {
+    while (body.size() % n) body.push_back(0);
+  }
+  uint32_t text(const std::string& s) {
+    uint32_t at = here();
+    body.insert(body.end(), s.begin(), s.end());
+    body.push_back(0);
+    return at;
+  }
+  void word(uint32_t v) {
+    body.resize(body.size() + 4);
+    set32(body, body.size() - 4, v);
+  }
+
+  uint32_t thunks(const Dll& d) {
+    std::vector<uint32_t> at;
+    for (auto& f : d.functions) {
+      if (f[0] == '#') {
+        at.push_back(0);
+        continue;
+      }
+      align(2);
+      at.push_back(here());
+      body.push_back(0), body.push_back(0);  // hint
+      text(f);
+    }
+    align(8);
+    uint32_t start = here();
+    for (size_t i = 0; i <= at.size(); i++) {
+      const bool number = i < at.size() && !at[i];
+      uint32_t low = i == at.size() ? 0 : number ? uint32_t(std::stoi(d.functions[i].substr(1))) : at[i];
+      const uint32_t flag = number ? 0x80000000u : 0;
+      if (is64)
+        word(low), word(flag);
+      else
+        word(low | flag);
+    }
+    return start;
+  }
+
+  void imports(bool delayed, uint32_t (&dir)[2]) {
+    std::vector<std::pair<uint32_t, uint32_t>> rows;
+    for (auto& d : dlls)
+      if (d.delayed == delayed) {
+        uint32_t n = text(d.name);
+        rows.emplace_back(n, thunks(d));
+      }
+    if (rows.empty()) return;
+    align(8);
+    dir[0] = here();
+    rows.emplace_back(0, 0);
+    for (auto [name, table] : rows) {
+      if (delayed) {
+        word(name ? 1 : 0), word(name), word(0), word(table), word(table), word(0), word(0), word(0);
+      } else {
+        word(table), word(0), word(0), word(name), word(table);
+      }
+    }
+    dir[1] = here() - dir[0];
+  }
+
+  void exportTable(uint32_t (&dir)[2]) {
+    align(4);
+    dir[0] = here();
+    const uint32_t n = uint32_t(exports.size());
+    const uint32_t functions = here() + 40, names = functions + 4 * n, ordinals = names + 4 * n;
+    word(0), word(0), word(0), word(0), word(1), word(n), word(n), word(functions), word(names), word(ordinals);
+    const size_t f = body.size();
+    body.resize(f + 10 * n);
+    for (uint32_t i = 0; i < n; i++) {
+      set32(body, f + 4 * i, exports[i].forwardedTo.empty() ? 0x10 : text(exports[i].forwardedTo));
+      set32(body, f + 4 * n + 4 * i, text(exports[i].name));
+      set16(body, f + 8 * n + 2 * i, uint16_t(i));
+    }
+    dir[1] = here() - dir[0];
+  }
+
+  void resources(uint32_t (&dir)[2]) {
+    align(8);
+    dir[0] = here();
+    const uint32_t root = here();
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> items;
+    if (!version.empty()) {
+      std::vector<uint8_t> v(92);
+      set32(v, 40, 0xFEEF04BD);
+      set16(v, 50, version[0]), set16(v, 48, version[1]), set16(v, 54, version[2]), set16(v, 52, version[3]);
+      items.emplace_back(16, v);
+    }
+    if (!manifest.empty()) items.emplace_back(24, std::vector<uint8_t>(manifest.begin(), manifest.end()));
+    const uint32_t n = uint32_t(items.size()), top = 16 + 8 * n;
+    auto node = [&](uint32_t count) { word(0), word(0), word(0), word(count << 16); };
+    node(n);
+    for (uint32_t i = 0; i < n; i++) word(items[i].first), word(0x80000000u | (top + i * 64));
+    for (uint32_t i = 0; i < n; i++) {
+      const uint32_t at = top + i * 64;
+      node(1), word(1), word(0x80000000u | (at + 24));
+      node(1), word(1033), word(at + 48);
+      word(0), word(0), word(0), word(0);  // filled in below
+    }
+    for (uint32_t i = 0; i < n; i++) {
+      const size_t entry = root - kBase + top + i * 64 + 48;
+      align(8);
+      set32(body, entry, here());
+      set32(body, entry + 4, uint32_t(items[i].second.size()));
+      body.insert(body.end(), items[i].second.begin(), items[i].second.end());
+    }
+    dir[1] = here() - dir[0];
+  }
+};
