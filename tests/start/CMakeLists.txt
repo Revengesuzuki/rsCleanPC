@@ -1,0 +1,42 @@
+# Small programs that do or do not start on a Windows without the Visual C++ runtime.
+# .github/workflows/windows.yml starts them in a container and compares that with rscleanpc.
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.20)
+project(start LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CASES ${CMAKE_BINARY_DIR}/cases)
+
+# case(name runtime [sources...]) puts app.exe into cases/name
+function(case name runtime)
+  add_executable(${name} app.cpp)
+  set_target_properties(${name} PROPERTIES OUTPUT_NAME app MSVC_RUNTIME_LIBRARY ${runtime} RUNTIME_OUTPUT_DIRECTORY "${CASES}/${name}$<0:>")
+endfunction()
+
+case(static MultiThreaded)
+case(dynamic MultiThreadedDLL)
+case(debug MultiThreadedDebugDLL)
+
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP ON)
+include(InstallRequiredSystemLibraries)
+case(shipped MultiThreadedDLL)
+add_custom_command(TARGET shipped POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} ${CASES}/shipped)
+
+# lib.dll with both functions, and an older one that lacks the second
+foreach(which new old)
+  add_library(lib_${which} SHARED lib.cpp)
+  set_target_properties(lib_${which} PROPERTIES OUTPUT_NAME lib MSVC_RUNTIME_LIBRARY MultiThreaded RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${which}$<0:>"
+                                                ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${which}$<0:>")
+endforeach()
+target_compile_definitions(lib_new PRIVATE WITH_SECOND)
+
+foreach(name withlib nolib oldlib subfolder delayed)
+  case(${name} MultiThreaded)
+  target_compile_definitions(${name} PRIVATE USE_LIB)
+  target_link_libraries(${name} lib_new)
+  add_dependencies(${name} lib_old)
+endforeach()
+target_link_options(delayed PRIVATE /DELAYLOAD:lib.dll)
+target_link_libraries(delayed delayimp)
+add_custom_command(TARGET withlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/withlib)
+add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/oldlib)
+add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
