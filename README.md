@@ -8,9 +8,10 @@ rsCleanPC reads a finished release, works out what Windows has to load before th
 
 ```console
 $ rscleanpc app-1.2.zip
-error: the Visual C++ runtime is not in the package: vcruntime140.dll
-  app.exe -> own.dll -> vcruntime140.dll
-  Link it into the program (/MT, or crt-static in Rust), or ship these DLLs next to the exe.
+error: app.exe will not start: vcruntime140.dll is missing
+  why: It belongs to the Visual C++ runtime. The package does not have it, and neither does a new Windows.
+  how: app.exe -> own.dll -> vcruntime140.dll
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.
 
 2 files checked for Windows 10 22H2 and later: 1 error, 0 warnings
 DLLs that a program loads by name while running cannot be seen here.
@@ -23,7 +24,7 @@ I tried it on 142 Windows zip releases, picked at random from the GitHub project
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.0
+- uses: Revengesuzuki/rsCleanPC@v0.1.1
   with:
     path: dist/*.zip
 ```
@@ -31,7 +32,7 @@ Put it after the step that makes the release:
 | Input | Meaning |
 |---|---|
 | `path` | A folder or a zip file. With `*` it can match several, and each one is checked. |
-| `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11-24H2` and so on, back to `1507` |
+| `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs your users install themselves, separated by spaces |
 | `fail-on-warnings` | `true` makes warnings fail too |
 
@@ -39,7 +40,9 @@ The action builds rsCleanPC from source each time, so the runner needs CMake and
 
 ## On your own computer
 
-Take the program from a release, or build it with `cmake -S . -B build` and `cmake --build build --config Release`. There is nothing else to install.
+Download a release and unpack it. The folder has one program, `rscleanpc.exe` or `rscleanpc`, and there is nothing to install. On Linux, write `./rscleanpc` when you are in that folder.
+
+To build it yourself, run `cmake -S . -B build` and `cmake --build build --config Release`. The program is then in `build`, or in `build\Release` with Visual Studio.
 
 ```sh
 rscleanpc dist/
@@ -58,18 +61,21 @@ A program in the package will not start because
 - the DLL is there but lacks a function that is imported from it
 - the DLL is there but built for another processor
 
+One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.34 or older, the program starts and then crashes at the first locked `std::mutex`.
+
 You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a runtime older than the compiler that built the files, and a DLL that only some versions of Windows have. A `vc_redist` installer in the package is a warning too, because nothing in the package shows that anyone runs it.
 
 If the package has no exe, it is treated as a library, and every DLL in it has to load.
 
 ## Checked on a real Windows
 
-Ten small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same ten folders. They included a missing runtime, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the five that did not start and for none of the five that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
+Eleven small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eleven folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder and a DLL without a needed function. rsCleanPC reported an error for each of the six that did not run and for none of the five that did. You can repeat it with [windows.yml](.github/workflows/windows.yml).
 
 ## What it cannot tell you
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it.
 - .NET files that call native DLLs are listed as not checked. So are arm64 files, and whatever is inside installers and nested archives.
+- If a program needs a separate .NET runtime, you get a note, not an error. It is recognised by its `.runtimeconfig.json`, so a program packed into a single file gets no note.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
 - Zip files with encryption or a compression other than deflate cannot be read. It says so and exits with 2.
