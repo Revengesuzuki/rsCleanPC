@@ -16,10 +16,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.1
+      - uses: Revengesuzuki/rsCleanPC@v0.1.2
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.1
+      - uses: Revengesuzuki/rsCleanPC@v0.1.2
         id: all
         continue-on-error: true
         with:
@@ -44,14 +44,15 @@ jobs:
           # name = does it start, exit code of rscleanpc
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
-            nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1" }
+            nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
+            sidebyside = "either 0" }  # a warning, because it depends on the Windows
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
           python -m zipfile -e (Get-Item old/*.whl).FullName old
           Get-ChildItem old -Recurse -Include msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll | Copy-Item -Destination start/cases/oldruntime
           $names = $expected.Keys -join " "
-          $loop = "(if exist C:\Windows\System32\vcruntime140.dll echo RUNTIME PRESENT) & for %d in ($names) do @(C:\cases\%d\app.exe --version >nul 2>&1 & echo %d !errorlevel!)"
+          $loop = "(dir /b C:\Windows\WinSxS | findstr /i vc.0.crt) & (if exist C:\Windows\System32\vcruntime140.dll echo RUNTIME PRESENT) & for %d in ($names) do @(C:\cases\%d\app.exe --version >nul 2>&1 & echo %d !errorlevel!)"
           $output = docker run --rm -v "${PWD}\start\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 cmd /v:on /c $loop
           $output
           if ($output -match "RUNTIME PRESENT") { throw "this container is not a clean Windows" }
@@ -61,7 +62,7 @@ jobs:
             $text = & build/Release/rscleanpc.exe "start/cases/$name"
             $got = $(if ($code -eq 0) { "starts" } else { "fails" }) + " $LASTEXITCODE"
             $line = "{0,-10} {1,-10} expected {2,-10} code 0x{3:X8}" -f $name, $got, $expected[$name], $code
-            if ($got -ne $expected[$name]) { $bad++; $line += "  WRONG"; $text }
+            if ($got -ne ($expected[$name] -replace "either", ($got -split " ")[0])) { $bad++; $line += "  WRONG"; $text }
             $line
           }
           exit $bad
