@@ -46,6 +46,11 @@ bool isDebugRuntime(std::string_view dll) {
   return std::find(std::begin(kEndings), std::end(kEndings), rest) != std::end(kEndings);
 }
 
+bool isSideBySideRuntime(std::string_view dll) {
+  static constexpr std::string_view kNames[] = {"msvcr80.dll", "msvcp80.dll", "msvcm80.dll", "msvcr90.dll", "msvcp90.dll", "msvcm90.dll"};
+  return std::find(std::begin(kNames), std::end(kNames), dll) != std::end(kNames);
+}
+
 bool isMinGwRuntime(std::string_view dll) {
   return dll.starts_with("libgcc_s_") || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
 }

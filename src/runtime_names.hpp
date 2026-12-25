@@ -15,6 +15,8 @@ int visualCppRuntime(std::string_view dll);
 // Debug runtimes may not be given to users and are only installed with Visual Studio.
 bool isDebugRuntime(std::string_view dll);
 
+// the C runtime of Visual C++ 2005 and 2008, which lives in WinSxS
+bool isSideBySideRuntime(std::string_view dll);
 bool isMinGwRuntime(std::string_view dll);
 
 // vc_redist.x64.exe and older names

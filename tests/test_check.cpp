@@ -83,6 +83,18 @@ static void missingRuntime() {
   }
 }
 
+// The program needs one DLL and a plugin needs another one. The error must not blame the program for both.
+static void runtimeOfAPlugin() {
+  Pack p;
+  p.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}));
+  p.with("plugins/a.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}, {"msvcp140.dll", {"x"}}}));
+  const Report r = check(p);
+  CHECK(only(r).error && (only(r).dlls == std::vector<std::string>{"vcruntime140.dll"}));
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.starts_with("error: app.exe will not start: vcruntime140.dll is missing\n"));
+  CHECK(s.find("\n  also: msvcp140.dll is missing too. It is not needed at the start, but plugins/a.dll needs it.\n") != std::string::npos);
+}
+
 static void missingDll() {
   Pack p;
   p.with("app.exe", exe({{"gone.dll", {"x"}}, {"later.dll", {"x"}, true}}));
@@ -127,7 +139,7 @@ static void debugBuild() {
   p.with("app.exe", exe({{"VCRUNTIME140D.dll", {"x"}}, {"ucrtbased.dll", {"x"}}}));
   p.with("ucrtbased.dll", dll({{"x", ""}}));
   const Report r = check(p);
-  CHECK(only(r).rule == Rule::debugRuntime && only(r).error && only(r).dlls.size() == 2);
+  CHECK(only(r).rule == Rule::debugRuntime && only(r).error && (only(r).dlls == std::vector<std::string>{"vcruntime140d.dll"}));
 
   // with all of them the program starts, but nobody may ship them
   p.with("vcruntime140d.dll", dll({{"x", ""}}));
@@ -168,6 +180,17 @@ static void notWhereWindowsLooks() {
   p.with("tools/own.dll", dll({{"run", ""}})).with("tools/main.exe", exe({{"kernel32.dll", {"Sleep"}}}));
   CHECK(only(check(p)).rule == Rule::otherFolder && !only(check(p)).error && only(check(p)).detail == "tools/own.dll");
 
+  // PyInstaller tells the programs it starts to look in _internal, but its own program does not wait for that
+  Pack frozen;
+  frozen.with("app/main.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  frozen.with("app/_internal/0/own.dll", dll({{"run", ""}})).with("app/_internal/own.dll", dll({{"run", ""}}));
+  frozen.with("app/_internal/tool/helper.exe", exe({{"own.dll", {"run"}}}));
+  CHECK(only(check(frozen)).rule == Rule::otherFolder && !only(check(frozen)).error);
+  frozen.with("app/_internal/a/own.dll", dll({{"run", ""}}));  // this copy does not matter
+  CHECK(!only(check(frozen)).error);
+  frozen.with("app/main.exe", exe({{"own.dll", {"run"}}}));
+  CHECK(check(frozen).errors() == 1);
+
   // and only the program that loads a plugin knows where it looks
   Pack plugin;
   plugin.with("plugin.dll", dll({{"start", ""}}, {{"own.dll", {"run"}}})).with("lib/own.dll", dll({{"run", ""}}));
@@ -181,6 +204,17 @@ static void wrongProcessor() {
   CHECK(only(check(p)).rule == Rule::wrongProcessor && only(check(p)).error && only(check(p)).wants == "x64" && only(check(p)).has == "x86");
   p.with("x64/own.dll", dll({{"run", ""}}));
   CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error);
+
+  // programs for both processors, each with its own DLL elsewhere: nobody is sent to the wrong one
+  PeBuilder x86;
+  x86.is64 = false;
+  x86.dlls = {{"own.dll", {"run"}}};
+  Pack both;
+  both.with("a/app.exe", x86.build()).with("b/app.exe", exe({{"own.dll", {"run"}}}));
+  both.with("lib32/own.dll", dll({{"run", ""}}, {}, false)).with("lib64/own.dll", dll({{"run", ""}}));
+  const Report r = check(both);
+  CHECK(r.findings.size() == 2);
+  for (const Finding& f : r.findings) CHECK(f.detail == (f.chain.front() == "a/app.exe" ? "lib32/own.dll" : "lib64/own.dll") && f.programs.size() == 1);
 }
 
 static void onlySomeWindows() {
@@ -246,7 +280,16 @@ static void privateAssembly() {
   b.manifest = "<assembly><dependency><dependentAssembly><assemblyIdentity type='win32' name='Microsoft.VC90.CRT' version='9.0.21022.8'/></dependentAssembly></dependency></assembly>";
   Pack p;
   p.with("app.exe", b.build());
-  CHECK(only(check(p)).rule == Rule::missingRuntime);
+  // Windows may have its own copy of this one, for programs with such a manifest
+  CHECK(only(check(p)).rule == Rule::sideBySide && !only(check(p)).error);
+  Pack without;
+  without.with("app.exe", exe({{"msvcr90.dll", {"x"}}}));
+  CHECK(only(check(without)).rule == Rule::missingRuntime && only(check(without)).error);
+  Pack mfc;  // but not of MFC
+  PeBuilder m = b;
+  m.dlls = {{"mfc90u.dll", {"x"}}};
+  mfc.with("app.exe", m.build());
+  CHECK(only(check(mfc)).rule == Rule::missingRuntime && only(check(mfc)).error);
   p.with("Microsoft.VC90.CRT/msvcr90.dll", dll({{"x", ""}}));
   CHECK(check(p).findings.empty());
 
@@ -357,7 +400,7 @@ static void everyFindingExplainsItself() {
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
   CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
-  for (int rule = 0; rule <= int(Rule::qtPlugin); rule++)
+  for (int rule = 0; rule <= int(Rule::sideBySide); rule++)
     for (bool error : {true, false})
       for (const char* detail : {"", "detail"}) {
         Report r;
@@ -407,6 +450,7 @@ static void realFolder() {
 int main() {
   cleanPackage();
   missingRuntime();
+  runtimeOfAPlugin();
   missingDll();
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
