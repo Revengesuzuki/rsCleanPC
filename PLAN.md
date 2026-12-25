@@ -309,6 +309,21 @@ Found by reading the code, also with a failing test first: a package with a DLL,
 
 Not covered, and in none of the samples: a program whose manifest is a separate file (`app.exe.manifest`) instead of being inside the exe. One release of the third sample has such a file, and it makes no difference there.
 
+## Fourth sample, only games
+
+Rule, written down on 25 December before any of these releases was opened or checked, for version 0.1.6:
+
+- The list comes from [GH Archive](https://www.gharchive.org), which records public events on GitHub: every repository that published a release with a zip file between 1 July and 24 December 2026. Only its newest release in that time counts. Out of its zip files, those with "win" in the name come first, then those that name no other system. Files for arm, servers and debugging are left out. If several are left, one with "64" in the name is taken, and then the first by name.
+- Zips under 10 MB or over 500 MB are left out. So are repositories that appear in Scoop's Main or Extras at the commits named above or in the third sample.
+- The repositories are sorted by name and shuffled by Python's `random` with seed 20261227. Going through that list, only the list of file names inside each zip is read, to see what the program was made with:
+  - Unity: `UnityPlayer.dll`
+  - Unreal: a program ending in `-Shipping.exe`, or an `Engine/Binaries` folder
+  - Godot: a `.pck` file, or an exe with a section named `pck`
+  - small engines: LÖVE (`love.dll`), GameMaker (`data.win`), Ren'Py, RPG Maker, MonoGame or FNA, pygame, raylib, SFML and Allegro, each by the name of its library
+- The first 100 Unity, 100 Godot, 50 Unreal and 100 small-engine releases are the sample, or as many as there are when the list ends. A zip that cannot be downloaded or read is counted and not replaced.
+- What counts as a wrong error or a wrong warning, the second script and the limit of 1 in 50 are the same as for the third sample. "Could not be read" for a sound file is counted as well.
+- An engine's files say that a program was made with that engine, not that it is a game. Some will be tools or mods.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
