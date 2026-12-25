@@ -21,6 +21,10 @@ include(InstallRequiredSystemLibraries)
 case(shipped MultiThreadedDLL)
 add_custom_command(TARGET shipped POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} ${CASES}/shipped)
 
+# the workflow puts an old runtime next to this one
+case(oldruntime MultiThreadedDLL)
+target_compile_definitions(oldruntime PRIVATE USE_MUTEX)
+
 # lib.dll with both functions, and an older one that lacks the second
 foreach(which new old)
   add_library(lib_${which} SHARED lib.cpp)
