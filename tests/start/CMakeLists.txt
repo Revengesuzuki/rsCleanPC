@@ -45,7 +45,7 @@ add_custom_command(TARGET withlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<
 add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/oldlib)
 add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
 
-# A program in the style of Visual C++ 2008. Windows may have msvcr90.dll in WinSxS.
+# A program in the style of Visual C++ 2008. Windows has msvcr90.dll in WinSxS.
 file(WRITE ${CMAKE_BINARY_DIR}/msvcr90.def "LIBRARY msvcr90\nEXPORTS\n _encoded_null\n")
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/msvcr90.lib COMMAND ${CMAKE_AR} /nologo /machine:x64 /def:${CMAKE_BINARY_DIR}/msvcr90.def /out:${CMAKE_BINARY_DIR}/msvcr90.lib DEPENDS ${CMAKE_BINARY_DIR}/msvcr90.def)
 add_custom_target(msvcr90_lib DEPENDS ${CMAKE_BINARY_DIR}/msvcr90.lib)
