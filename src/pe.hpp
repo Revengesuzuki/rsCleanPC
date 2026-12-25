@@ -35,6 +35,7 @@ struct FileVersion {
 
 struct PeFile {
   uint16_t machine = 0;
+  uint16_t subsystem = 0;  // 1 is a driver, 10 to 13 are boot programs
   bool isDll = false;
   bool isDotNet = false;
   bool isPureDotNet = false;  // no native code

@@ -1,0 +1,44 @@
+# Started by hand: does rscleanpc agree with a real Windows that has no Visual C++ runtime?
+name: windows
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          cmake -S . -B build
+          cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: |
+          cmake -S tests/start -B start
+          cmake --build start --config Release --parallel
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          # name = does it start, exit code of rscleanpc
+          $expected = [ordered]@{
+            static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
+            nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 0"; delayed = "starts 0"; self = "starts 0" }
+          New-Item -ItemType Directory start/cases/self | Out-Null
+          Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
+          $names = $expected.Keys -join " "
+          $loop = "(if exist C:\Windows\System32\vcruntime140.dll echo RUNTIME PRESENT) & for %d in ($names) do @(C:\cases\%d\app.exe --version >nul 2>&1 & echo %d !errorlevel!)"
+          $output = docker run --rm -v "${PWD}\start\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 cmd /v:on /c $loop
+          $output
+          if ($output -match "RUNTIME PRESENT") { throw "this container is not a clean Windows" }
+          $bad = 0
+          foreach ($name in $expected.Keys) {
+            $code = [int](($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
+            $text = & build/Release/rscleanpc.exe "start/cases/$name"
+            $got = $(if ($code -eq 0) { "starts" } else { "fails" }) + " $LASTEXITCODE"
+            $line = "{0,-10} {1,-10} expected {2,-10} code 0x{3:X8}" -f $name, $got, $expected[$name], $code
+            if ($got -ne $expected[$name]) { $bad++; $line += "  WRONG"; $text }
+            $line
+          }
+          exit $bad

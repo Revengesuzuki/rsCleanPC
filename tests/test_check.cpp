@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/check.hpp"
+#include "../src/report.hpp"
+#include "../src/runtime_names.hpp"
+#include "check.hpp"
+#include "pe_builder.hpp"
+
+#include <cstdlib>
+#include <fstream>
+
+using namespace cleanpc;
+using Dll = PeBuilder::Dll;
+
+static std::vector<uint8_t> exe(std::vector<Dll> dlls, int linkerMinor = 44) {
+  PeBuilder b;
+  b.dlls = std::move(dlls);
+  b.linkerMinor = linkerMinor;
+  return b.build();
+}
+
+static std::vector<uint8_t> dll(std::vector<PeBuilder::Exported> exports, std::vector<Dll> dlls = {}, bool is64 = true) {
+  PeBuilder b;
+  b.is64 = is64;
+  b.isDll = true;
+  b.exports = std::move(exports);
+  b.dlls = std::move(dlls);
+  return b.build();
+}
+
+struct Pack : Package {
+  Pack& with(const std::string& path, const std::vector<uint8_t>& bytes) {
+    add(path, bytes);
+    return *this;
+  }
+};
+
+static Finding only(const Report& r) {
+  if (r.findings.size() == 1) return r.findings[0];
+  fprintf(stderr, "expected one finding, got %zu\n", r.findings.size());
+  failures++;
+  return {};
+}
+
+static void cleanPackage() {
+  Pack p;
+  p.with("app.exe", exe({{"KERNEL32.dll", {"Sleep"}}, {"api-ms-win-crt-heap-l1-1-0.dll", {"malloc"}}, {"own.dll", {"run", "#2"}}}));
+  p.with("own.dll", dll({{"run", ""}, {"stop", ""}}));
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.checked == 2 && r.programs == 1);
+  CHECK(r.exitCode(false) == 0 && r.exitCode(true) == 0);
+}
+
+static void missingRuntime() {
+  Pack p;
+  p.with("bin/App.exe", exe({{"lib.dll", {"run"}}}));
+  p.with("bin/lib.dll", dll({{"run", ""}}, {{"VCRUNTIME140.dll", {"memcpy"}}, {"MSVCP140.dll", {"x"}}}));
+  const Report r = check(p);
+  const Finding f = only(r);
+  CHECK(f.rule == Rule::missingRuntime && f.error);
+  CHECK((f.dlls == std::vector<std::string>{"msvcp140.dll", "vcruntime140.dll"}));
+  CHECK((f.chain == std::vector<std::string>{"bin/App.exe", "bin/lib.dll", "vcruntime140.dll"}));
+  CHECK(r.exitCode(false) == 1);
+
+  Options allow;
+  allow.allowed = {"vcruntime140.dll", "msvcp140.dll", "never-needed.dll"};
+  const Report a = check(p, allow);
+  CHECK(a.findings.empty() && a.allowed.size() == 2 && a.exitCode(false) == 0);
+
+  // an installer in the package may or may not run
+  p.with("VC_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  const Report i = check(p);
+  CHECK(!only(i).error && only(i).detail == "VC_redist.x64.exe");
+  CHECK(i.exitCode(false) == 0 && i.exitCode(true) == 1);
+}
+
+static void missingDll() {
+  Pack p;
+  p.with("app.exe", exe({{"gone.dll", {"x"}}, {"later.dll", {"x"}, true}}));
+  const Report r = check(p);
+  CHECK(r.findings.size() == 2);
+  if (r.findings.size() == 2) {
+    CHECK(r.findings[0].rule == Rule::missingDll && r.findings[0].error && r.findings[0].dlls[0] == "gone.dll");
+    CHECK(r.findings[1].rule == Rule::missingDll && !r.findings[1].error && r.findings[1].dlls[0] == "later.dll");
+  }
+}
+
+static void pluginProblemsAreWarnings() {
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  p.with("plugins/a.dll", dll({{"run", ""}}, {{"gone.dll", {"x"}}, {"b.dll", {"run"}}}));
+  p.with("plugins/b.dll", dll({{"run", ""}}));
+  Report r = check(p);
+  CHECK(only(r).rule == Rule::missingDll && !only(r).error);
+  CHECK(r.exitCode(false) == 0);
+
+  // where a plugin gets this from depends on the program
+  p.with("lib/gone.dll", dll({{"x", ""}}));
+  r = check(p);
+  CHECK(r.findings.empty() && r.notChecked.size() == 1);
+}
+
+static void aLibraryHasNoProgram() {
+  Pack p;
+  p.with("effect.vst3", dll({{"run", ""}}, {{"MSVCP140.dll", {"x"}}}));
+  const Report r = check(p);
+  CHECK(only(r).rule == Rule::missingRuntime && only(r).error);
+}
+
+static void debugBuild() {
+  Pack p;
+  p.with("app.exe", exe({{"VCRUNTIME140D.dll", {"x"}}, {"ucrtbased.dll", {"x"}}}));
+  p.with("ucrtbased.dll", dll({{"x", ""}}));  // shipping it does not make it right
+  const Report r = check(p);
+  CHECK(only(r).rule == Rule::debugRuntime && only(r).error && only(r).dlls.size() == 2);
+}
+
+static void missingFunction() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run", "new1", "new2", "new3", "new4", "#9"}}}));
+  p.with("own.dll", dll({{"run", ""}}));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::missingFunction && f.error);
+  CHECK(f.detail == "new1, new2, new3 and 2 more");
+
+  // Windows may use its own dbghelp.dll instead
+  Pack w;
+  w.with("app.exe", exe({{"dbghelp.dll", {"NewFunction"}}}));
+  w.with("dbghelp.dll", dll({{"run", ""}}));
+  CHECK(only(check(w)).rule == Rule::missingFunction && !only(check(w)).error);
+}
+
+static void forwardedFunction() {
+  Pack p;
+  p.with("app.exe", exe({{"front.dll", {"run"}}}));
+  p.with("front.dll", dll({{"run", "BACK.run"}, {"unused", "NOTHERE.x"}}));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::missingDll && f.error && f.dlls[0] == "back.dll");
+  CHECK((f.chain == std::vector<std::string>{"app.exe", "front.dll", "back.dll"}));
+}
+
+static void notWhereWindowsLooks() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}}));
+  p.with("lib/own.dll", dll({{"run", ""}}));
+  CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).detail == "lib/own.dll");
+}
+
+static void wrongProcessor() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}}));
+  p.with("own.dll", dll({{"run", ""}}, {}, false));
+  CHECK(only(check(p)).rule == Rule::wrongProcessor && only(check(p)).error);
+  p.with("x64/own.dll", dll({{"run", ""}}));
+  CHECK(only(check(p)).rule == Rule::otherFolder && !only(check(p)).error);
+}
+
+static void onlySomeWindows() {
+  Pack p;
+  p.with("app.exe", exe({{"vulkan-1.dll", {"x"}}}));
+  CHECK(only(check(p)).rule == Rule::someWindows && !only(check(p)).error);
+  Options newer;
+  newer.oldestBuild = 26100;
+  CHECK(check(p, newer).findings.empty());
+}
+
+static void olderRuntime() {
+  PeBuilder runtime;
+  runtime.isDll = true;
+  runtime.exports = {{"memcpy", ""}};
+  runtime.version = {14, 36, 32532, 0};
+  Pack p;
+  p.with("vcruntime140.dll", runtime.build());
+  p.with("old.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 36));
+  p.with("lld.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 0));
+  CHECK(check(p).findings.empty());
+  p.with("new.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 44));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::olderRuntime && !f.error && f.detail == "14.36 but 14.44" && f.neededBy.size() == 1);
+
+  // a plugin elsewhere need not be loaded by the program next to this runtime
+  Pack q;
+  q.with("tool/tool.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 36)).with("tool/vcruntime140.dll", runtime.build());
+  q.with("plugin.dll", dll({}, {{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(check(q).findings.empty());
+}
+
+static void privateAssembly() {
+  PeBuilder b;
+  b.dlls = {{"msvcr90.dll", {"x"}}};
+  b.manifest = "<assembly><dependency><dependentAssembly><assemblyIdentity type='win32' name='Microsoft.VC90.CRT' version='9.0.21022.8'/></dependentAssembly></dependency></assembly>";
+  Pack p;
+  p.with("app.exe", b.build());
+  CHECK(only(check(p)).rule == Rule::missingRuntime);
+  p.with("Microsoft.VC90.CRT/msvcr90.dll", dll({{"x", ""}}));
+  CHECK(check(p).findings.empty());
+}
+
+// Some packages carry API set files for old Windows versions. Windows 10 does not load them.
+static void apiSetFilesAreIgnored() {
+  Pack p;
+  p.with("app.exe", exe({{"api-ms-win-core-synch-l1-1-0.dll", {"OpenProcess"}}, {"api-ms-win-made-up-l1-1-0.dll", {"x"}}}));
+  p.with("api-ms-win-core-synch-l1-1-0.dll", dll({{"Sleep", ""}}));
+  const Report r = check(p);
+  CHECK(r.findings.empty());
+  CHECK(r.notChecked.size() == 1 && r.notChecked[0].find("made-up") != std::string::npos);
+}
+
+static void unreadableIsNotClean() {
+  std::vector<uint8_t> cut = exe({{"kernel32.dll", {"Sleep"}}, {"user32.dll", {"MessageBoxA"}}});
+  cut.resize(cut.size() - 24);
+  Pack p;
+  p.with("good.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  p.with("cut.exe", cut);
+  const Report r = check(p);
+  CHECK(r.errors() == 0 && !r.unread.empty() && r.exitCode(false) == 2);
+  CHECK(textReport(r, {}, false).find("cut.exe") != std::string::npos);
+  CHECK(check(Package{}).exitCode(false) == 2);  // nothing to check
+}
+
+static void otherKindsAreNamed() {
+  PeBuilder arm, driver, net;
+  arm.machine = 0xAA64;
+  driver.subsystem = 1;
+  driver.dlls = {{"ntoskrnl.exe", {"x"}}};
+  net.dotNet = true;
+  Pack p;
+  p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.exe", net.build());
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.checked == 0 && r.notChecked.size() == 3 && r.exitCode(false) == 2);
+}
+
+static void normalDelayLoads() {
+  Pack p;
+  p.with("addon.node", dll({{"run", ""}}, {{"node.exe", {"napi_create"}, true}}));
+  CHECK(check(p).findings.empty());
+
+  Pack r;
+  r.with("app.exe", exe({{"msvcp140.dll", {"x"}}})).with("msvcp140.dll", dll({{"x", ""}}, {{"concrt140.dll", {"y"}, true}}));
+  CHECK(check(r).findings.empty());
+}
+
+static void names() {
+  for (const char* n : {"vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll", "msvcp140_1d.dll", "msvcp140d_atomic_wait.dll", "ucrtbased.dll", "msvcr120d.dll", "mfc140ud.dll", "concrt140d.dll"}) CHECK(isDebugRuntime(n));
+  for (const char* n : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "mfc140u.dll", "msvcr100.dll", "ucrtbase.dll", "atl100.dll", "mfc140enu.dll"}) CHECK(!isDebugRuntime(n));
+  CHECK(visualCppRuntime("msvcp140_1.dll") == 140 && visualCppRuntime("msvcr90.dll") == 90 && visualCppRuntime("vcomp140.dll") == 140);
+  CHECK(!visualCppRuntime("msvcrt.dll") && !visualCppRuntime("msvcp60.dll") && !visualCppRuntime("mfc42.dll") && !visualCppRuntime("atlas.dll") && !visualCppRuntime("vcruntime140_1_clr0400.dll"));
+}
+
+static void realFolder() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "rscleanpc-test";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "sub");
+  auto write = [&](const char* name, const std::vector<uint8_t>& b) { std::ofstream(dir / name, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size())); };
+  write("App.exe", exe({{"kernel32.dll", {"Sleep"}}, {"Own.dll", {"run"}}}));
+  write("OWN.DLL", dll({{"run", ""}}));
+  write("sub/readme.txt", {'M', 'a', 'd', 'e'});
+  write("empty", {});
+  const Package p = readFolder(dir);
+  CHECK(p.files.size() == 2 && p.unread.empty());
+  CHECK(check(p).findings.empty());
+  fs::remove_all(dir);
+}
+
+int main() {
+  cleanPackage();
+  missingRuntime();
+  missingDll();
+  pluginProblemsAreWarnings();
+  aLibraryHasNoProgram();
+  debugBuild();
+  missingFunction();
+  forwardedFunction();
+  notWhereWindowsLooks();
+  wrongProcessor();
+  onlySomeWindows();
+  olderRuntime();
+  privateAssembly();
+  apiSetFilesAreIgnored();
+  unreadableIsNotClean();
+  otherKindsAreNamed();
+  normalDelayLoads();
+  names();
+  realFolder();
+  return failures != 0;
+}
