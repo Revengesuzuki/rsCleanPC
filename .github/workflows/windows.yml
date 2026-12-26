@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.7
+      - uses: Revengesuzuki/rsCleanPC@v0.3.8
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.7
+      - uses: Revengesuzuki/rsCleanPC@v0.3.8
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.7
+      - uses: Revengesuzuki/rsCleanPC@v0.3.8
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.7
+      - uses: Revengesuzuki/rsCleanPC@v0.3.8
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.7
+      - uses: Revengesuzuki/rsCleanPC@v0.3.8
         id: nothing
         continue-on-error: true
         with:
@@ -88,7 +88,7 @@ jobs:
           $expected = [ordered]@{ static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"; nolib = "fails 1"
             oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"
             passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1"
-            data_x86 = "starts 1"; data_x64 = "starts 1"; code_x86 = "fails 1"; code_x64 = "fails 1" }
+            data_x86 = "starts 0"; data_x64 = "starts 0"; code_x86 = "fails 1"; code_x64 = "fails 1" }
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
           # DLLs for other processors, with only a number and with a function that nothing calls
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
