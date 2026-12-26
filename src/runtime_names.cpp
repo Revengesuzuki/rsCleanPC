@@ -47,9 +47,21 @@ bool isDebugRuntime(std::string_view dll) {
 }
 
 bool hasNoStaticVersion(std::string_view dll) {
-  // learn.microsoft.com: "OpenMP Library Reference", "Deploying apps built with C++ AMP" and "Library Support for Mixed (Native and Managed) Assemblies"
-  static constexpr std::string_view kStarts[] = {"vcomp", "vcamp", "msvcm", "mfcm"};
+  // learn.microsoft.com: "OpenMP Library Reference", "Deploying apps built with C++ AMP" and "Library Support for Mixed (Native and Managed) Assemblies". vccorlib is for C++/CX, where the compiler refuses /MT.
+  static constexpr std::string_view kStarts[] = {"vcomp", "vcamp", "msvcm", "mfcm", "vccorlib"};
   return visualCppRuntime(dll) && std::any_of(std::begin(kStarts), std::end(kStarts), [&](std::string_view start) { return dll.starts_with(start); });
+}
+
+std::string sideBySideAssembly(std::string_view dll) {
+  std::string_view rest;
+  const int version = split(dll, rest);
+  if (version != 80 && version != 90) return {};
+  // learn.microsoft.com/previous-versions/ms235624(v=vs.100), "Visual C++ Libraries as Shared Side-by-Side Assemblies"
+  const char* part = "CRT";
+  if (dll.starts_with("atl")) part = "ATL";
+  if (dll.starts_with("vcomp")) part = "OpenMP";
+  if (dll.starts_with("mfc")) part = rest.size() == 3 ? "MFCLOC" : "MFC";  // mfc90deu.dll has the German texts
+  return "Microsoft.VC" + std::to_string(version) + "." + part;
 }
 
 bool isSideBySideRuntime(std::string_view dll) {

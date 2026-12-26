@@ -48,6 +48,14 @@ int buildOf(const std::string& version) {
   return 0;
 }
 
+// Winbindex gets the data of a new Windows only some time after its release.
+bool isAfterTheList(const std::string& version) {
+  const auto isNumber = [](const std::string& s) { return std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; }); };
+  const std::string v = lower(version), half = v.starts_with("11-") ? v.substr(3) : v;
+  if (v.size() == 5 && isNumber(v)) return std::stoi(v) > kWindowsBuilds.back().build;
+  return half.size() == 4 && isNumber(half.substr(0, 2)) && half[2] == 'h' && (half[3] == '1' || half[3] == '2') && "11-" + half > lower(kWindowsBuilds.back().dataName);
+}
+
 std::vector<uint8_t> readFile(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   const std::streamoff size = in ? std::streamoff(in.tellg()) : -1;
@@ -99,6 +107,8 @@ int run(const std::vector<std::string>& args) {
       if (!more) return wrong("--windows needs a version");
       options.oldestBuild = buildOf(args[++i]);
       if (!options.oldestBuild) {
+        const std::string newest(kWindowsBuilds.back().dataName);
+        if (isAfterTheList(args[i])) return wrong("Windows " + args[i] + " is newer than the list of its DLLs, which ends with " + newest + ". Use --windows " + newest);
         std::string known;
         for (const WindowsBuild& b : kWindowsBuilds) known += " " + std::string(b.dataName);
         return wrong("unknown Windows version " + args[i] + "\nknown:" + known);

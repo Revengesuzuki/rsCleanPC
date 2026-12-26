@@ -40,7 +40,7 @@ struct Finding {
   std::vector<std::string> dlls;
   std::string detail;              // depends on the rule
   // For dotNet, detail is the runtime, and has is the version that Windows comes with when it is a .NET Framework.
-  std::string wants, has;          // processors, for wrongProcessor. For a missing DLL, has is set when the package has it for that one only, for a missing function when Windows has the DLL too.
+  std::string wants, has;          // processors, for wrongProcessor. For dotNet, wants is that of the first program. For a missing DLL, has is set when the package has it for that one only, for a missing function when Windows has the DLL too.
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it

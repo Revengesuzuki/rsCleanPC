@@ -99,9 +99,9 @@ warning: app.exe may not start: the Qt plugin x.dll is missing
   why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
   fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow x.dll
 
-warning: app.exe may not start: x.dll is not in the package
+warning: app.exe may not start: msvcr90.dll is not in the package
   why: It belongs to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.
-  fix: Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.
+  fix: Link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe.
 
 warning: app.exe may not work: x.dll is missing
   why: app.exe refers to it, and it is neither in the package nor part of .NET Framework. The program fails when it first needs it, which can be right at the start.
@@ -125,11 +125,15 @@ warning: app.exe may not work: x.dll is missing
 
 warning: app.exe needs the .NET 8.0 Runtime, which is not in the package
   why: Windows does not have it. Without it, users get a message and a download link instead of the program.
-  fix: Publish with --self-contained, or say in your README what users have to install and use --allow x.dll
+  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow x.dll
 
 warning: app.exe needs .NET Framework 4.8.1
   why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
   fix: Build it for .NET Framework 4.8, or say in your README what users have to install and use --allow x.dll
+
+warning: app.exe needs .NET Framework 3.5
+  why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
+  fix: Build it for .NET Framework 4.8, add <supportedRuntime version="v4.0"/> to app.exe.config, or say in your README what users have to install and use --allow x.dll
 
 warning: 3 DLLs are missing, but no program needs them to start
   x.dll, needed by app.exe
@@ -138,7 +142,7 @@ warning: 3 DLLs are missing, but no program needs them to start
   why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
 
-2 files checked for Windows 10 22H2 and later: 16 errors, 20 warnings
+2 files checked for Windows 10 22H2 and later: 16 errors, 21 warnings
 DLLs that a program loads by name while running cannot be seen here.
 
 === two DLLs and two programs
@@ -267,9 +271,9 @@ warning: app.exe and 1 more program may not start: the Qt plugin x.dll and a.dll
   fix: Run windeployqt, or put it into a folder named platforms next to each of these programs. If the program has no windows, use --allow x.dll --allow a.dll
   same for: tool.exe
 
-warning: app.exe and 1 more program may not start: x.dll and a.dll are not in the package
+warning: app.exe and 1 more program may not start: msvcr90.dll and a.dll are not in the package
   why: They belong to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.
-  fix: Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.
+  fix: Link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to each of these programs.
   same for: tool.exe
 
 warning: app.exe and 1 more program may not work: x.dll and a.dll are missing
@@ -299,12 +303,17 @@ warning: app.exe and 1 more program may not work: x.dll and a.dll are missing
 
 warning: app.exe and 1 more program need the .NET 8.0 Runtime, which is not in the package
   why: Windows does not have it. Without it, users get a message and a download link instead of the program.
-  fix: Publish with --self-contained, or say in your README what users have to install and use --allow x.dll --allow a.dll
+  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow x.dll --allow a.dll
   same for: tool.exe
 
 warning: app.exe and 1 more program need .NET Framework 4.8.1
   why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
   fix: Build it for .NET Framework 4.8, or say in your README what users have to install and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program need .NET Framework 3.5
+  why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
+  fix: Build it for .NET Framework 4.8, add <supportedRuntime version="v4.0"/> to the .exe.config of each program, or say in your README what users have to install and use --allow x.dll --allow a.dll
   same for: tool.exe
 
 warning: 3 DLLs are missing, but no program needs them to start
@@ -314,7 +323,7 @@ warning: 3 DLLs are missing, but no program needs them to start
   why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
 
-2 files checked for Windows 10 22H2 and later: 16 errors, 20 warnings
+2 files checked for Windows 10 22H2 and later: 16 errors, 21 warnings
 DLLs that a program loads by name while running cannot be seen here.
 
 === a longer way and four programs, for GitHub
@@ -946,7 +955,7 @@ DLLs that a program loads by name while running cannot be seen here.
 === a list of files with "one.dll": {}
 warning: App.exe needs the .NET 8.0 Runtime, which is not in the package
   why: Windows does not have it. Without it, users get a message and a download link instead of the program.
-  fix: Publish with --self-contained, or say in your README what users have to install and use --allow dotnet
+  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow dotnet
 
 not checked:
   whether one.dll is needed. App.deps.json lists it, but it is not in the package, and no .NET file there refers to it
@@ -958,7 +967,7 @@ DLLs that a program loads by name while running cannot be seen here.
 === a list of files with "one.dll": {}, "two.dll": {}
 warning: App.exe needs the .NET 8.0 Runtime, which is not in the package
   why: Windows does not have it. Without it, users get a message and a download link instead of the program.
-  fix: Publish with --self-contained, or say in your README what users have to install and use --allow dotnet
+  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow dotnet
 
 not checked:
   whether 2 DLLs are needed, for example one.dll. App.deps.json lists them, but they are not in the package, and no .NET file there refers to them

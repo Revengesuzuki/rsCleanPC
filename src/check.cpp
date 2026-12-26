@@ -188,6 +188,7 @@ class Checker {
     if (allowed("dotnet")) return;
     Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {i, {}}, i);
     found.has = has;
+    if (found.wants.empty()) found.wants = machineName(f.pe.machine);
     found.programs.insert(f.path);
   }
 

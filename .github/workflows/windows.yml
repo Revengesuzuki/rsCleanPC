@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.5
+      - uses: Revengesuzuki/rsCleanPC@v0.3.6
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.5
+      - uses: Revengesuzuki/rsCleanPC@v0.3.6
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.5
+      - uses: Revengesuzuki/rsCleanPC@v0.3.6
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.5
+      - uses: Revengesuzuki/rsCleanPC@v0.3.6
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.5
+      - uses: Revengesuzuki/rsCleanPC@v0.3.6
         id: nothing
         continue-on-error: true
         with:
@@ -131,12 +131,12 @@ jobs:
       - shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          # name = does it start, exit code of rscleanpc
+          # name = does it start, exit code of rscleanpc. beside90 fails on every PC, so its author knows without a report.
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
             sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0"
-            manifestfile = "starts 0"; nomanifest = "fails 1"
+            manifestfile = "starts 0"; nomanifest = "fails 1"; beside90 = "fails 0"; folder90 = "starts 0"
             wronglib = "fails 1"; wrongsystem = "starts 0"
             passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
           New-Item -ItemType Directory start/cases/self | Out-Null
@@ -144,6 +144,9 @@ jobs:
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
           python -m zipfile -e (Get-Item old/*.whl).FullName old
           Get-ChildItem old -Recurse -Include msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll | Copy-Item -Destination start/cases/oldruntime
+          $msvcr90 = Get-ChildItem C:/Windows/WinSxS/amd64_microsoft.vc90.crt_*/msvcr90.dll | Select-Object -Last 1
+          Copy-Item $msvcr90 start/cases/beside90
+          Copy-Item $msvcr90 start/cases/folder90/Microsoft.VC90.CRT
           # x86 DLLs next to x64 programs. For the second one Windows goes on to its own version.dll.
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wrongsystem
@@ -184,7 +187,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $expected = [ordered]@{ fx = "starts"; fx481 = "fails"; fx20 = "fails"; needsdotnet = "fails"; bringsdotnet = "starts"
-            fxlib = "starts"; fxnolib = "fails"; fxlatelib = "starts" }
+            fx20allowed = "starts"; fxlib = "starts"; fxnolib = "fails"; fxlatelib = "starts" }
           # a program with its own .NET, and copies of it that lack one file. The last one is only needed later.
           $lacks = [ordered]@{ complete = ""; noapp = "app.dll"; nohostfxr = "hostfxr.dll"; nohostpolicy = "hostpolicy.dll"; nocoreclr = "coreclr.dll"
             noclrjit = "clrjit.dll"; nocorelib = "System.Private.CoreLib.dll"; nolib = "lib.dll" }
@@ -198,6 +201,8 @@ jobs:
           $latin = [Text.Encoding]::Latin1
           $old = $latin.GetString([IO.File]::ReadAllBytes("$PWD/dotnet/cases/fx/app.exe")).Replace("v4.0.30319", "v2.0.50727")
           [IO.File]::WriteAllBytes("$PWD/dotnet/cases/fx20/app.exe", $latin.GetBytes($old))
+          Copy-Item dotnet/cases/fx20/app.exe dotnet/cases/fx20allowed
+          '<configuration><startup><supportedRuntime version="v4.0"/></startup></configuration>' | Set-Content dotnet/cases/fx20allowed/app.exe.config
           # a DLL of its own: shipped, missing, and missing but only needed later
           'public class Lib { public static void Go() { System.Console.WriteLine("lib"); } }' | Set-Content dotnet/lib.cs
           'class App { static void Main() { Lib.Go(); } }' | Set-Content dotnet/uses.cs
@@ -238,6 +243,9 @@ jobs:
             if ($LASTEXITCODE -ne 1) { $bad++ }
           }
           exit $bad
+      # Does the advice in the reports help?
+      - shell: pwsh
+        run: ./tests/start/advice.ps1
       - uses: ./
         with:
           path: ${{ github.workspace }}\start\cases\s*c
