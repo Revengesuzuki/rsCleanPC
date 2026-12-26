@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -104,7 +104,9 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
 9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
 10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
-11. From 21 January: audit and bug fixes only. Final version on 23 January.
+11. Done on 26 December: 0.1.9 against 0.1.10 on releases without .NET, and what a newcomer runs into, in 0.1.11.
+12. Open, on 10 January 2027: 1.0.0, see "What is left for 1.0".
+13. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -525,6 +527,45 @@ Up to ten referenced DLLs were taken out of each of 20 releases for newer versio
 - The example report, the numbers in the README and the sentences about options and exit codes were compared with the program and this plan. Nothing else was wrong.
 
 libFuzzer ran for 150 seconds on the program reader, starting from 150 real .NET files (1.1 million runs), and for 60 seconds on the zip reader (2.1 million runs). It found no crash or hang.
+
+## Releases without .NET, 0.1.9 against 0.1.10
+
+Rule, written down on 26 December before any of these releases was downloaded:
+
+- Nearly everything that changed in 0.1.10 is about .NET, and the measurements for it were too. This one is only about releases without .NET, where the two versions should say the same.
+- The list is made from every manifest in Scoop's Main (commit fd438606) and Extras (commit 4864fd0) whose only 64-bit download is a zip of a GitHub release, as for the second sample, and shuffled by Python's `random` with seed 20261231. A repository counts once. Some of these releases were in earlier samples, which does not matter for a comparison.
+- A release is taken if it has a Windows program or DLL and a separate script with pefile finds no .NET in it: no file with a .NET header, no `.deps.json` or `.runtimeconfig.json`, and no exe with the mark of a .NET program in a single file. The first 200 are the sample. Zips over 500 MB and downloads that fail are counted and not replaced.
+- The whole reports and the exit codes are compared, not only errors and warnings. Every difference is read and explained from the files. If it is a mistake in 0.1.10, a test shows it before it is fixed.
+- As a second check, the same script looks up every DLL that an error calls missing: a program must import it, it must not lie next to that program, and it must not be in delvewheel's list.
+
+Results, 26 December. The list has 1,653 entries. The 200th release without .NET was at place 237. Before it, 28 releases have .NET, 7 have no Windows files and 2 could not be downloaded.
+
+- All 200 reports are the same to the last character, and so are the exit codes. The releases have 3,456 Windows files.
+- 52 of the 200 have an error, 50 of them because of the Visual C++ runtime. The second script finds every DLL missing that an error calls missing. One other error is about a DLL in another folder, and it is right too.
+- In one release, three programs lack different parts of the runtime, and the error names all parts for all three. That is more than the first program needs. The advice is still right, so it stays.
+- The script also named DLLs that rscleanpc does not. They are parts of Windows 10 that delvewheel's list for older versions does not have, such as `d3d12.dll` and `shcore.dll`, files that only drivers use, and one DLL in a folder that the program's manifest names.
+
+So nothing had to be fixed here. With 0 of 200 the share of such releases that 0.1.10 reports differently could still be up to 1.5% (one-sided 95% limit).
+
+## What a newcomer runs into
+
+26 December. The README, `--help` and the description of the Action were compared with the code, and the mistakes that somebody makes on the first day were tried. Fixed in 0.1.11:
+
+- `rscleanpc app.exe` said only that this is not a complete zip file. It says now that a program can only be checked together with its folder.
+- A typing mistake in `--allow` was not mentioned anywhere, and neither was a comma between the names in the Action. The report lists names that had no effect now, as it did for `--skip`. A test failed first. The list of allowed names also left out three cases where a name did have an effect: `qwindows.dll`, `dotnet` for a program without an exe, and a DLL that only a file with icons needs.
+- `fail-on-warnings: yes` in the Action was taken for `false` without a word. Anything but `true` and `false` stops with a message now.
+- `--help` and the README did not say that a wrong command also ends with exit code 2.
+- The README had four paragraphs of measurements before the first instruction. They have a section of their own now, behind the instructions. What was never tried is still at the top.
+- The README did not say that the programs are not signed, that `--fail-on-warnings` exists outside the Action, and what to do about a wrong error.
+- It called `qwindows.dll` the only DLL that is known although it is loaded by name. Since 0.1.9 the files of .NET programs are known too.
+
+## What is left for 1.0
+
+- 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
+- The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
+- Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
+
+How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
 ## .NET programs
 
