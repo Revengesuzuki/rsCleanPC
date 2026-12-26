@@ -1,6 +1,8 @@
 // Makes small exe and DLL files in memory, so the tests need no Windows compiler.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -64,7 +66,8 @@ struct PeBuilder {
     body.resize(body.size() + code);
 
     std::vector<uint8_t> f(raw);
-    f[0] = 'M', f[1] = 'Z';
+    static constexpr uint8_t kDos[] = {'M', 'Z', 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0x40};
+    std::copy(std::begin(kDos), std::end(kDos), f.begin());
     const size_t pe = 0x80, opt = pe + 24, optSize = is64 ? 240 : 224;
     set32(f, 0x3C, pe);
     set32(f, pe, 0x4550);
@@ -76,6 +79,7 @@ struct PeBuilder {
     f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
     set32(f, opt + (is64 ? 24 : 28), 0x400000);
     set32(f, opt + 32, packed ? 0x80 : 0x1000), set32(f, opt + 36, packed ? 0x80 : 0x200);
+    set16(f, opt + 48, 6);  // the oldest Windows, a number that every real file has
     set32(f, opt + 60, raw);
     set16(f, opt + 68, subsystem);
     const size_t table = opt + (is64 ? 112 : 96);
@@ -87,6 +91,7 @@ struct PeBuilder {
       set32(f, s + 8, 8), set32(f, s + 12, kBase), set32(f, s + 16, uint32_t(gameData)), set32(f, s + 20, uint32_t(raw + body.size()));
       s += 40;
     }
+    std::copy_n(".text", 5, f.begin() + ptrdiff_t(s));
     set32(f, s + 8, uint32_t(body.size()));
     set32(f, s + 12, base);
     set32(f, s + 16, uint32_t(body.size()));

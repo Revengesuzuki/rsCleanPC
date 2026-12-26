@@ -192,6 +192,15 @@ static void theWayToAMissingDll() {
   lacks.with("second.dll", dll({{"f", ""}}));
   const Finding l = only(check(lacks));
   CHECK(l.rule == Rule::missingFunction && l.error && l.detail == "number 8, number 9, none" && (l.chain == Names{"app.exe", "first.dll", "second.dll"}));
+  Pack numbered;
+  std::vector<PeBuilder::Exported> twelve;
+  for (char c = 'a'; c < 'a' + 12; c++) twelve.push_back({std::string(1, c), ""});
+  numbered.with("app.exe", exe({{"first.dll", {"f"}}})).with("first.dll", dll({{"f", "second.#12"}})).with("second.dll", dll(twelve));
+  CHECK(check(numbered).findings.empty());
+  twelve.pop_back();
+  numbered.files.pop_back();
+  numbered.with("second.dll", dll(twelve));
+  CHECK(only(check(numbered)).detail == "number 12");
   // Windows only adds .dll to a name without a dot, so it does not find last.part.dll here. It was tried, see windows.yml.
   Pack dots;
   dots.with("app.exe", exe({{"a.dll", {"f", "g", "h"}}})).with("last.part.dll", dll({{"f", ""}})).with("some.ocx", dll({{"f", ""}}));
@@ -350,6 +359,13 @@ static void missingFunction() {
   const Finding f = only(check(p));
   CHECK(f.rule == Rule::missingFunction && f.error);
   CHECK(f.detail == "new1, new2, new3 and 2 more");
+  for (auto [missing, detail] : {std::pair{3, "new1, new2, new3"}, {4, "new1, new2, new3 and 1 more"}}) {
+    std::vector<std::string> functions{"run"};
+    for (int i = 1; i <= missing; i++) functions.push_back("new" + std::to_string(i));
+    Pack some;
+    some.with("app.exe", exe({{"own.dll", functions}})).with("own.dll", dll({{"run", ""}}));
+    CHECK(only(check(some)).detail == detail);
+  }
 
   // Windows may use its own dbghelp.dll instead
   Pack w;
@@ -395,6 +411,21 @@ static void notWhereWindowsLooks() {
   frozen.with("app/main.exe", exe({{"own.dll", {"run"}}}));
   CHECK(check(frozen).errors() == 1);
 
+  CHECK(check(frozen).notChecked.empty());
+  // without the program in front of it such a folder says nothing, and neither does one with a longer name
+  for (const char* folder : {"app/_internal", "_internal", "app/my_internal", "app/_internal2", "app/libraries"})
+    for (const char* main : {"app/main.exe", "main.exe", "app/m/main.exe"}) {
+      Pack q;
+      q.with(main, exe({{"kernel32.dll", {"Sleep"}}})).with(std::string(folder) + "/own.dll", dll({{"run", ""}})).with(std::string(folder) + "/tool/helper.exe", exe({{"own.dll", {"run"}}}));
+      const bool may = (folder == std::string("app/_internal") && main == std::string("app/main.exe")) || (folder == std::string("_internal") && main == std::string("main.exe"));
+      CHECK(only(check(q)).rule == Rule::otherFolder && only(check(q)).error != may);
+    }
+
+  // what a DLL of the program needs is looked at once
+  Pack once;
+  once.with("app.exe", exe({{"a.dll", {"run"}}})).with("a.dll", dll({{"run", ""}}, {{"b.dll", {"run"}}})).with("lib/b.dll", dll({{"run", ""}}));
+  CHECK(only(check(once)).error && check(once).notChecked.empty());
+
   // and only the program that loads a plugin knows where it looks
   Pack plugin;
   plugin.with("plugin.dll", dll({{"start", ""}}, {{"own.dll", {"run"}}})).with("lib/own.dll", dll({{"run", ""}}));
@@ -437,7 +468,13 @@ static void pluginForAnotherProgram() {
   net.is64 = false, net.dotNet = true;
   Pack q;
   q.with("app.exe", net.build()).with("vcruntime140.dll", dll({{"memcpy", ""}})).with("plugins/a.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
-  CHECK(check(q).findings.empty());
+  CHECK(check(q).findings.empty() && check(q).notChecked.size() == 1);  // only that it is a .NET file
+  // and so can a normal one that has the right processor
+  Pack same;
+  same.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("own.dll", dll({{"f", ""}})).with("plugins/a.dll", dll({{"run", ""}}, {{"own.dll", {"f"}}}));
+  CHECK(check(same).findings.empty() && check(same).notChecked.empty());
+  same.with("plugins/b.dll", dll({{"run", ""}}, {{"own.dll", {"g"}}}));
+  CHECK(only(check(same)).rule == Rule::missingFunction && !only(check(same)).error);
 }
 
 // A DLL that only carries icons or texts still imports what the compiler adds to every DLL.
@@ -490,7 +527,10 @@ static void installedBySomethingElse() {
   CHECK(s.find("Python installs it.\n  fix: Put it next to app.exe. ") != std::string::npos);  // may be shipped
   CHECK(s.find("\n  wpcap.dll, needed by app.exe (Npcap installs it)\n") != std::string::npos);
   CHECK(installedBy("d3dx9_43.dll").who == installedBy("xinput1_3.dll").who && !installedBy("d3dx9_43.dll").who.empty());
-  for (const char* n : {"own.dll", "xinput1_4.dll", "xaudio2_9.dll", "python.dll", "python3_helper.dll", "jvm2.dll"}) CHECK(installedBy(n).who.empty());
+  for (const char* n : {"xinput1_1.dll", "xinput1_2.dll", "xaudio2_0.dll", "xaudio2_7.dll", "d3dx10.dll", "d3dx10_43.dll", "d3dx11_43.dll", "x3daudio1_7.dll"}) CHECK(installedBy(n).who == installedBy("xinput1_3.dll").who);
+  CHECK(installedBy("amdhip64_6.dll").who == "an AMD graphics driver" && installedBy("jvm.dll").who == "Java" && installedBy("packet.dll").who == "Npcap");
+  CHECK(installedBy("microsoft.windowsappruntime.dll").mayShip && installedBy("python3.dll").mayShip && !installedBy("jvm.dll").mayShip);
+  for (const char* n : {"own.dll", "jvm.exe", "xinput1_4.dll", "xaudio2_8.dll", "xaudio2_10.dll", "xaudio2_9.dll", "python.dll", "python3_helper.dll", "jvm2.dll"}) CHECK(installedBy(n).who.empty());
 }
 
 // One folder that a program does not look into is one problem, however many DLLs are in it.
@@ -516,6 +556,21 @@ static void onlyForAnotherProcessor() {
   const std::string s = textReport(check(p), {}, false);
   CHECK(s.find("It belongs to the Visual C++ runtime. The package has it only for x86, and a new Windows does not have it.") != std::string::npos);
   CHECK(s.find("The package has it only for x86, and it is not part of Windows 10 22H2.") != std::string::npos);
+
+  // of two DLLs this has to be true for both
+  Pack two;
+  two.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}, {"msvcp140.dll", {"x"}}})).with("x86/msvcp140.dll", dll({{"x", ""}}, {}, false));
+  CHECK(only(check(two)).has.empty());
+  two.with("x86/vcruntime140.dll", dll({{"memcpy", ""}}, {}, false));
+  CHECK(only(check(two)).has == "x86");
+
+  // Windows does not have the same DLLs for every processor
+  for (auto [machine, name, there] : {std::tuple{0x14C, "msvbvm60.dll", true}, {0x8664, "msvbvm60.dll", false}, {0x8664, "ntvdm64.dll", true}, {0xAA64, "ntvdm64.dll", false}}) {
+    PeBuilder b;
+    b.is64 = machine != 0x14C, b.machine = uint16_t(machine);
+    b.dlls = {{name, {"x"}}};
+    CHECK(check(Pack().with("app.exe", b.build())).findings.empty() == there);
+  }
 }
 
 static void onlySomeWindows() {
@@ -541,6 +596,20 @@ static void olderRuntime() {
   const Finding f = only(check(p));
   CHECK(f.rule == Rule::olderRuntime && !f.error && f.detail == "14.36 but 14.44" && f.neededBy.size() == 1);
 
+  // the newest of several counts, and the first that is as new is the example
+  for (auto [a, b, c, example] : {std::tuple{40, 44, 42, "b.exe"}, {44, 44, 40, "a.exe"}, {38, 40, 44, "c.exe"}}) {
+    Pack several;
+    several.with("vcruntime140.dll", runtime.build()).with("msvcp140.dll", runtime.build());
+    for (auto [name, minor] : {std::pair{"a.exe", a}, {"b.exe", b}, {"c.exe", c}}) several.with(name, exe({{"vcruntime140.dll", {"memcpy"}}, {"msvcp140.dll", {"memcpy"}}}, minor));
+    const Finding n = only(check(several));
+    CHECK(n.detail == "14.36 but 14.44" && (n.chain == std::vector<std::string>{example, "vcruntime140.dll"}) && n.dlls.size() == 2 && n.neededBy.size() == 3);
+  }
+  PeBuilder unknown = runtime;  // nothing is said about a version that does not exist yet
+  unknown.version = {15, 0, 1, 0};
+  Pack future;
+  future.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, 44)).with("vcruntime140.dll", unknown.build());
+  CHECK(check(future).findings.empty());
+
   // Visual Studio does not renew the runtime every time. 17.7 brings toolset 14.37 and runtime 14.36.
   for (auto [version, toolset, old] : {std::tuple{36, 37, false}, {38, 39, false}, {40, 41, false}, {42, 43, false}, {38, 41, true}, {40, 42, true}, {42, 44, true}, {50, 51, true}}) {
     PeBuilder shipped = runtime;
@@ -549,6 +618,11 @@ static void olderRuntime() {
     s.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}, toolset)).with("vcruntime140.dll", shipped.build());
     CHECK(check(s).findings.size() == (old ? 1 : 0));
   }
+
+  // the version of any other DLL says nothing
+  Pack other;
+  other.with("app.exe", exe({{"own.dll", {"memcpy"}}}, 44)).with("own.dll", runtime.build());
+  CHECK(check(other).findings.empty());
 
   // a plugin elsewhere need not be loaded by the program next to this runtime
   Pack q;
@@ -576,7 +650,15 @@ static void mutexNeedsANewerRuntime() {
   CHECK(finding(37, 40, {"_Mtx_lock"}).rule == Rule::mutexCrash);
   CHECK(finding(38, 40, {"_Mtx_lock"}).rule == Rule::olderRuntime);
   CHECK(finding(34, 38, {"_Mtx_lock"}).rule == Rule::olderRuntime);                       // old kind of mutex
+  CHECK(finding(34, 39, {"_Mtx_lock"}).rule == Rule::olderRuntime);
+  CHECK(finding(34, 44, {}).rule == Rule::olderRuntime);                                  // no mutex
   CHECK(finding(34, 44, {"_Mtx_lock", "_Mtx_init_in_situ"}).rule == Rule::olderRuntime);  // asked for the old kind
+
+  // the first of several is the example
+  Pack several;
+  for (const char* name : {"a.exe", "b.exe"}) several.with(name, exe({{"msvcp140.dll", {"_Mtx_lock"}}}, 44));
+  several.with("msvcp140.dll", runtime(34));
+  CHECK((only(check(several)).chain == std::vector<std::string>{"a.exe", "msvcp140.dll"}) && only(check(several)).neededBy.size() == 2);
 
   // a plugin takes the runtime down too, but not at start
   Pack p;
@@ -607,6 +689,35 @@ static void privateAssembly() {
   CHECK(only(check(mfc)).rule == Rule::missingRuntime && only(check(mfc)).error);
   p.with("Microsoft.VC90.CRT/msvcr90.dll", dll({{"x", ""}}));
   CHECK(check(p).findings.empty());
+
+  // the manifest of the program counts for its DLLs, and a DLL can have one of its own
+  for (bool program : {true, false}) {
+    PeBuilder one, own;
+    one.dlls = {{"own.dll", {"run"}}};
+    own.isDll = true, own.exports = {{"run", ""}}, own.dlls = b.dlls;
+    (program ? one : own).manifest = b.manifest;
+    Pack q;
+    q.with("app.exe", one.build()).with("own.dll", own.build());
+    CHECK(only(check(q)).rule == Rule::sideBySide && !only(check(q)).error);
+  }
+
+  // the name can stand anywhere, and what is damaged before it does not matter
+  const std::string start = "<dependentAssembly><assemblyIdentity type='win32'", end = "/></dependentAssembly>";
+  for (const std::string name : {" name='My.Files'", "\tname=\"My.Files\"", "\nname='My.Files'", "\rname='My.Files'"})
+    for (const std::string& before : {std::string(), start + end, start + " name=''" + end, start + " name=My.Files" + end, start + " name='My.Files" + end, std::string("<dependentAssembly name=</dependentAssembly>")}) {
+      PeBuilder app;
+      app.dlls = {{"own.dll", {"run"}}};
+      app.manifest = "<assembly>" + before + start + name + end + "</assembly>";
+      for (const char* folder : {"", "bin/"}) {
+        Pack q;
+        q.with(folder + std::string("app.exe"), app.build()).with(folder + std::string("my.files/own.dll"), dll({{"run", ""}}));
+        CHECK(check(q).findings.empty());
+      }
+      app.manifest = "<assembly>" + before + "</assembly>";
+      Pack alone;
+      alone.with("app.exe", app.build()).with("my.files/own.dll", dll({{"run", ""}}));
+      CHECK(only(check(alone)).rule == Rule::otherFolder);
+    }
 
   Pack lines;  // the same manifest with a line for each attribute
   b.manifest = "<assembly><dependency><dependentAssembly><assemblyIdentity\n\ttype='win32'\n\tname='Microsoft.VC90.CRT'/></dependentAssembly></dependency></assembly>";
@@ -669,6 +780,11 @@ static void aProgramThatRunsTheInstaller() {
     p.with("app.exe", game).with("setup/vc_redist.x64.exe", exe({})).with("start.exe", launcher(text, true));
     CHECK(only(check(p)).rule == Rule::missingRuntime);
   }
+  Pack late;  // this one needs the runtime itself, so it never gets to run the installer
+  std::vector<uint8_t> needs = game;
+  for (char c : std::string("vc_redist.x64.exe") + '\0') needs.push_back(uint8_t(c));
+  late.with("app.exe", needs).with("vc_redist.x64.exe", exe({}));
+  CHECK(only(check(late)).rule == Rule::missingRuntime);
   Pack itself;  // Microsoft's installers know their own name
   itself.with("app.exe", game).with("vc_redist.x64.exe", launcher("vc_redist.x64.exe", true)).with("vc_redist.x86.exe", launcher("vc_redist.x64.exe", true));
   CHECK(only(check(itself)).rule == Rule::missingRuntime);
@@ -712,7 +828,7 @@ static void unreadableIsNotClean() {
   const Report r = check(p);
   CHECK(r.errors() == 0 && !r.unread.empty() && r.exitCode(false) == 2);
   CHECK(textReport(r, {}, false).find("cut.exe") != std::string::npos);
-  CHECK(check(Package{}).exitCode(false) == 2);  // nothing to check
+  CHECK(check(Package{}).exitCode(false) == 2 && !check(Package{}).onlyDotNetDlls);  // nothing to check
 }
 
 static void otherKindsAreNamed() {
@@ -722,6 +838,15 @@ static void otherKindsAreNamed() {
   driver.dlls = {{"ntoskrnl.exe", {"x"}}};
   net.dotNet = true;
   net.isDll = true;
+  for (int subsystem : {2, 3, 9, 14}) {  // 9 and 14 are for other Windows systems
+    PeBuilder normal;
+    normal.subsystem = uint16_t(subsystem);
+    CHECK(check(Pack().with("a.exe", normal.build())).checked == 1);
+  }
+  for (int subsystem : {1, 10, 11, 12, 13}) {
+    driver.subsystem = uint16_t(subsystem);
+    CHECK(check(Pack().with("a.efi", driver.build())).checked == 0);
+  }
   Pack p;
   p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.dll", net.build());
   const Report r = check(p);
@@ -764,17 +889,17 @@ static void arm64Programs() {
   CHECK(check(right).findings.empty() && check(right).exitCode(false) == 0);
 
   // Microsoft's runtime for arm64 has such a pair. The first one looks like x64, and the second is for both.
-  for (bool hybrid : {true, false}) {
+  for (int hybrid = 0; hybrid < 4; hybrid++) {
     PeBuilder one, both;
     one.isDll = both.isDll = true;
-    one.hybrid = both.hybrid = hybrid;
+    one.hybrid = hybrid & 1, both.hybrid = hybrid & 2;
     one.dlls = {{"VCRUNTIME140.dll", {"memcpy"}}};
     one.exports = {{"__CxxFrameHandler4", ""}};
     both.machine = 0xAA64;
     both.exports = {{"memcpy", ""}};
     Pack runtime;
     runtime.with("app.exe", arm({{"VCRUNTIME140.dll", {"memcpy"}}})).with("vcruntime140.dll", both.build()).with("vcruntime140_1.dll", one.build());
-    CHECK(check(runtime).findings.empty() == hybrid);
+    CHECK(check(runtime).findings.empty() == (hybrid == 3));
   }
 }
 
@@ -802,6 +927,16 @@ static void normalDelayLoads() {
   Pack r;
   r.with("app.exe", exe({{"msvcp140.dll", {"x"}}})).with("msvcp140.dll", dll({{"x", ""}}, {{"concrt140.dll", {"y"}, true}}));
   CHECK(check(r).findings.empty());
+
+  // any other DLL that is loaded later is worth a warning, also when it belongs to the runtime or is needed by it
+  Pack both;
+  both.with("app.exe", exe({{"msvcp140.dll", {"x"}}, {"own.dll", {"x"}}})).with("msvcp140.dll", dll({{"x", ""}}, {{"gone.dll", {"y"}, true}})).with("own.dll", dll({{"x", ""}}, {{"concrt140.dll", {"y"}, true}}));
+  CHECK(check(both).findings.size() == 2 && !check(both).errors());
+
+  // Windows always takes its own copy of this one
+  Pack own;
+  own.with("app.exe", exe({{"ucrtbase.dll", {"new"}}})).with("ucrtbase.dll", dll({{"old", ""}}));
+  CHECK(check(own).findings.empty());
 }
 
 // The files of an old game in the data folder of a web version, for example. Nobody starts those by a double click.
@@ -956,6 +1091,8 @@ static void dotNetFilesOfTheProgram() {
   Pack moved = without("Lib.dll", own);
   moved.with("bin/libs/Lib.dll", managed());
   CHECK(check(moved).findings.empty());
+  moved.with("bin/libs/tool.exe", exe({{"kernel32.dll", {"Sleep"}}}));  // no .NET program
+  CHECK(check(moved).findings.empty());
 
   // but the files of another .NET program do not help this one
   for (const char* name : {"coreclr.dll", "Lib.dll"}) {
@@ -1063,6 +1200,9 @@ static void separateDotNetRuntime() {
   single.with("app.runtimeconfig.json", bytes(desktop));
   CHECK(check(single).notChecked.empty());
   CHECK(only(check(single)).rule == Rule::dotNet && only(check(single)).detail == ".NET 8.0 Desktop Runtime");
+  Pack both;  // what is inside counts
+  both.with("app.exe", packed(desktop, 6)).with("app.runtimeconfig.json", bytes(R"({"framework": {"name": "Microsoft.NETCore.App", "version": "9.0.0"}})"));
+  CHECK(only(check(both)).detail == ".NET 8.0 Desktop Runtime" && check(both).notChecked.empty());
   Pack old;  // .NET Core 3 did not write down where the settings are
   old.with("app.exe", packed(desktop, 1));
   CHECK(check(old).findings.empty());
@@ -1220,6 +1360,14 @@ static void names() {
   for (const char* n : {"vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll", "msvcp140_1d.dll", "msvcp140d_atomic_wait.dll", "ucrtbased.dll", "msvcr120d.dll", "mfc140ud.dll", "concrt140d.dll", "msvcm90d.dll"}) CHECK(isDebugRuntime(n));
   for (const char* n : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "mfc140u.dll", "msvcr100.dll", "ucrtbase.dll", "atl100.dll", "mfc140enu.dll"}) CHECK(!isDebugRuntime(n));
   CHECK(visualCppRuntime("msvcp140_1.dll") == 140 && visualCppRuntime("msvcr90.dll") == 90 && visualCppRuntime("msvcm90.dll") == 90 && visualCppRuntime("vcomp140.dll") == 140);
+  for (const char* n : {"msvcr70.dll", "msvcp71.dll", "vcruntime199.dll"}) CHECK(visualCppRuntime(n));
+  for (const char* n : {"msvcr69.dll", "vcruntime200.dll", "mfc1400.dll", "mfc14000.dll", "msvcr90.exe", "msvcr90"}) CHECK(!visualCppRuntime(n));
+  for (const char* n : {"msvcp60d.dll", "msvcrtd.dll"}) CHECK(isDebugRuntime(n));
+  for (int minor = 0; minor < 60; minor++) CHECK(runtimeForToolset(minor) == (minor == 33 || minor == 35 || minor == 37 || minor == 39 || minor == 41 || minor == 43 ? minor - 1 : minor));
+  for (const char* n : {"libgcc_s_seh-1.dll", "libgcc_s_dw2-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll", "libc++.dll", "libunwind.dll", "libgomp-1.dll"}) CHECK(isMinGwRuntime(n));
+  CHECK(!isMinGwRuntime("libpng16.dll"));
+  for (const char* n : {"vc_redist.x64.exe", "vcredist_x86.exe", "vc_runtimeminimum_x64.msi"}) CHECK(isRuntimeInstaller(n));
+  for (const char* n : {"vc_redist.x64.zip", "my vc_redist.x64.exe", "setup.exe", ""}) CHECK(!isRuntimeInstaller(n));
   CHECK(!visualCppRuntime("msvcrt.dll") && !visualCppRuntime("msvcp60.dll") && !visualCppRuntime("mfc42.dll") && !visualCppRuntime("atlas.dll") && !visualCppRuntime("vcruntime140_1_clr0400.dll"));
 }
 

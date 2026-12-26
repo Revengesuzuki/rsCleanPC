@@ -1,0 +1,969 @@
+=== one DLL and one program
+error: app.exe will not start: x.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2.
+  fix: Put it next to app.exe. If users have to install it themselves, say so in your README and use --allow x.dll
+
+error: app.exe will not start: x.dll is missing
+  why: The package has it only for x86, and it is not part of Windows 10 22H2.
+  fix: Put it next to app.exe. If users have to install it themselves, say so in your README and use --allow x.dll
+
+error: app.exe will not start: libstdc++-6.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2.
+  fix: Link with -static, or put it next to app.exe.
+
+error: app.exe will not start: nvcuda.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs it.
+  fix: Say in your README that users need an NVIDIA graphics driver, and use --allow nvcuda.dll
+
+error: app.exe will not start: python3.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. Python installs it.
+  fix: Put it next to app.exe. If users have to install it themselves, say so in your README and use --allow python3.dll
+
+error: app.exe will not start: x.dll is missing
+  why: It belongs to the Visual C++ runtime. The package does not have it, and neither does a new Windows.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.
+
+error: app.exe will not start: x.dll is missing
+  why: It belongs to the Visual C++ runtime. The package has it only for x86, and a new Windows does not have it.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.
+
+warning: app.exe may not start: x.dll is only there after vc_redist.x64.exe has run
+  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
+
+error: app.exe will not start: x.dll does not have f, g
+  why: app.exe was built with another version of this DLL.
+  fix: Ship the x.dll that app.exe was built with.
+
+warning: app.exe may not start: x.dll does not have f
+  why: app.exe was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  fix: Ship the x.dll that app.exe was built with.
+
+error: app.exe will not start: x.dll is for x86, not for x64
+  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  fix: Put the x64 version of x.dll next to app.exe.
+
+error: app.exe will not start: x.dll is in another folder
+  why: It is in the package as lib/x.dll, but Windows does not look there.
+  fix: Put it next to app.exe. If a script sets PATH before it starts the program, use --allow x.dll
+
+warning: app.exe may not start: x.dll is in another folder
+  why: It is in the package as lib/x.dll, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  fix: Put a copy next to app.exe, or use --allow x.dll
+
+error: app.exe will not start: x.dll is in another folder
+  why: It is in the package as x.dll, but Windows does not look there.
+  fix: Put it next to app.exe. If a script sets PATH before it starts the program, use --allow x.dll
+
+warning: app.exe may not start: x.dll is in another folder
+  why: It is in the package as x.dll, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  fix: Put a copy next to app.exe, or use --allow x.dll
+
+warning: app.exe may not start: some versions of Windows do not have x.dll
+  why: It is only part of Windows 11 25H2.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+
+warning: app.exe may not start: some versions of Windows do not have vulkan-1.dll
+  why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
+  fix: Say in your README that users need a graphics driver, and use --allow vulkan-1.dll
+
+warning: app.exe may not start: some versions of Windows do not have python3.dll
+  why: It is only part of Windows 11 25H2. On other versions Python installs it.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+
+error: app.exe will not start: debug build, and x.dll is missing
+  why: Only Visual Studio installs it. Users do not have it.
+  fix: Build the Release configuration and ship that.
+
+warning: app.exe will not start: debug build, and x.dll is missing
+  why: Only Visual Studio installs it. Users do not have it.
+  fix: Build the Release configuration and ship that.
+
+warning: debug files in the package: x.dll
+  why: It belongs to Visual Studio, and Microsoft does not allow giving it to users.
+  fix: Build the Release configuration and ship that.
+
+warning: the Visual C++ runtime in the package is too old for app.exe
+  why: x.dll is version 14.36 but 14.44 was used to build app.exe. Microsoft supports only a runtime that is at least as new.
+  fix: Replace the runtime DLLs in the package with the ones that come with your newest compiler.
+
+error: app.exe will crash: the packaged x.dll is too old
+  why: The runtime is version 14.34. A std::mutex built with toolset 14.40 or later makes it crash at the first lock.
+  fix: Replace the runtime DLLs in the package with the ones that come with your compiler.
+
+warning: app.exe will crash: the packaged x.dll is too old
+  why: The runtime is version 14.34. A std::mutex built with toolset 14.40 or later makes it crash at the first lock.
+  fix: Replace the runtime DLLs in the package with the ones that come with your compiler.
+
+warning: app.exe may not start: the Qt plugin x.dll is missing
+  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow x.dll
+
+warning: app.exe may not start: x.dll is not in the package
+  why: It belongs to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.
+  fix: Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.
+
+warning: app.exe may not work: x.dll is missing
+  why: app.exe refers to it, and it is neither in the package nor part of .NET Framework. The program fails when it first needs it, which can be right at the start.
+  fix: Ship every DLL that the build puts next to the program. If users have to install it themselves, say so in your README and use --allow x.dll
+
+error: app.exe will not start: x.dll is missing
+  why: app.exe only starts .NET. The program itself is in this DLL.
+  fix: Ship every file that dotnet publish writes.
+
+error: app.exe will not start: x.dll is missing
+  why: It says which .NET the program needs, and app.exe does not start without it.
+  fix: Ship every file that dotnet publish writes.
+
+error: app.exe will not start: x.dll is missing
+  why: It is part of .NET, and the package brings its own .NET for this program.
+  fix: Ship every file that dotnet publish writes.
+
+warning: app.exe may not work: x.dll is missing
+  why: app.deps.json lists it, and files in the package refer to it. The program can start without it, and fails if it comes to need it.
+  fix: Ship every file that dotnet publish writes, or use --allow x.dll
+
+warning: app.exe needs the .NET 8.0 Runtime, which is not in the package
+  why: Windows does not have it. Without it, users get a message and a download link instead of the program.
+  fix: Publish with --self-contained, or say in your README what users have to install and use --allow x.dll
+
+warning: app.exe needs .NET Framework 4.8.1
+  why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
+  fix: Build it for .NET Framework 4.8, or say in your README what users have to install and use --allow x.dll
+
+warning: 3 DLLs are missing, but no program needs them to start
+  x.dll, needed by app.exe
+  x.dll, needed by app.exe
+  jvm.dll, needed by app.exe (Java installs it)
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
+
+2 files checked for Windows 10 22H2 and later: 16 errors, 20 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== two DLLs and two programs
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: The package has them only for x86, and they are not part of Windows 10 22H2.
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: libstdc++-6.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Link with -static, or put them next to each of these programs.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: nvcuda.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs them.
+  fix: Say in your README that users need an NVIDIA graphics driver, and use --allow nvcuda.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: python3.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. Python installs them.
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and use --allow python3.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package has them only for x86, and a new Windows does not have them.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run
+  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll does not have f, g
+  why: app.exe was built with another version of this DLL.
+  fix: Ship the x.dll that app.exe was built with.
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: x.dll and a.dll does not have f
+  why: app.exe was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  fix: Ship the x.dll that app.exe was built with.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll is for x86, not for x64
+  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  fix: Put the x64 version of x.dll next to each of these programs.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there.
+  fix: Put them next to each of these programs. If a script sets PATH before it starts the program, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  fix: Put copies next to each of these programs, or use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there.
+  fix: Put them next to each of these programs. If a script sets PATH before it starts the program, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  fix: Put copies next to each of these programs, or use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: some versions of Windows do not have x.dll and a.dll
+  why: It is only part of Windows 11 25H2.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: some versions of Windows do not have vulkan-1.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
+  fix: Say in your README that users need a graphics driver, and use --allow vulkan-1.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: some versions of Windows do not have python3.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions Python installs it.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: debug build, and x.dll and a.dll are missing
+  why: Only Visual Studio installs them. Users do not have them.
+  fix: Build the Release configuration and ship that.
+  same for: tool.exe
+
+warning: app.exe and 1 more program will not start: debug build, and x.dll and a.dll are missing
+  why: Only Visual Studio installs them. Users do not have them.
+  fix: Build the Release configuration and ship that.
+  same for: tool.exe
+
+warning: debug files in the package: x.dll and a.dll
+  why: They belong to Visual Studio, and Microsoft does not allow giving them to users.
+  fix: Build the Release configuration and ship that.
+  same for: tool.exe
+
+warning: the Visual C++ runtime in the package is too old for app.exe
+  why: x.dll and a.dll are version 14.36 but 14.44 was used to build app.exe. Microsoft supports only a runtime that is at least as new.
+  fix: Replace the runtime DLLs in the package with the ones that come with your newest compiler.
+  same for: tool.exe
+
+error: app.exe will crash: the packaged x.dll and a.dll is too old
+  why: The runtime is version 14.34. A std::mutex built with toolset 14.40 or later makes it crash at the first lock.
+  fix: Replace the runtime DLLs in the package with the ones that come with your compiler.
+  same for: tool.exe
+
+warning: app.exe will crash: the packaged x.dll and a.dll is too old
+  why: The runtime is version 14.34. A std::mutex built with toolset 14.40 or later makes it crash at the first lock.
+  fix: Replace the runtime DLLs in the package with the ones that come with your compiler.
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: the Qt plugin x.dll and a.dll is missing
+  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  fix: Run windeployqt, or put it into a folder named platforms next to each of these programs. If the program has no windows, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not start: x.dll and a.dll are not in the package
+  why: They belong to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.
+  fix: Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not work: x.dll and a.dll are missing
+  why: app.exe refers to them, and they are neither in the package nor part of .NET Framework. The program fails when it first needs one of them, which can be right at the start.
+  fix: Ship every DLL that the build puts next to the program. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: app.exe only starts .NET. The program itself is in this DLL.
+  fix: Ship every file that dotnet publish writes.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: It says which .NET the program needs, and app.exe does not start without it.
+  fix: Ship every file that dotnet publish writes.
+  same for: tool.exe
+
+error: app.exe and 1 more program will not start: x.dll and a.dll are missing
+  why: They are part of .NET, and the package brings its own .NET for this program.
+  fix: Ship every file that dotnet publish writes.
+  same for: tool.exe
+
+warning: app.exe and 1 more program may not work: x.dll and a.dll are missing
+  why: app.deps.json lists them, and files in the package refer to them. The program can start without them, and fails if it comes to need one of them.
+  fix: Ship every file that dotnet publish writes, or use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program need the .NET 8.0 Runtime, which is not in the package
+  why: Windows does not have it. Without it, users get a message and a download link instead of the program.
+  fix: Publish with --self-contained, or say in your README what users have to install and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: app.exe and 1 more program need .NET Framework 4.8.1
+  why: Windows 10 22H2 comes with .NET Framework 4.8. For another version, users get a message that asks them to install it first.
+  fix: Build it for .NET Framework 4.8, or say in your README what users have to install and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: 3 DLLs are missing, but no program needs them to start
+  x.dll, needed by app.exe
+  x.dll, needed by app.exe
+  jvm.dll, needed by app.exe (Java installs it)
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
+
+2 files checked for Windows 10 22H2 and later: 16 errors, 20 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== a longer way and four programs, for GitHub
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: The package has them only for x86, and they are not part of Windows 10 22H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: libstdc++-6.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2.%0Ahow: app.exe -> lib/between.dll -> libstdc++-6.dll%0Afix: Link with -static, or put them next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: nvcuda.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs them.%0Ahow: app.exe -> lib/between.dll -> nvcuda.dll%0Afix: Say in your README that users need an NVIDIA graphics driver, and add nvcuda.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: python3.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2. Python installs them.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add python3.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package has them only for x86, and a new Windows does not have them.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll does not have f, g%0Awhy: lib/between.dll was built with another version of this DLL.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll does not have f%0Awhy: lib/between.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll is for x86, not for x64%0Awhy: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put the x64 version of x.dll next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in the folder lib, but Windows does not look there.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll%0Awhy: It is only part of Windows 11 25H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.%0Ahow: app.exe -> lib/between.dll -> vulkan-1.dll%0Afix: Say in your README that users need a graphics driver, and add vulkan-1.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions Python installs it.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Ship it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::3 DLLs that are needed later are not in the package and not part of Windows. The log has the names.
+::stop-commands::token
+error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
+  why: The package has them only for x86, and they are not part of Windows 10 22H2.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: libstdc++-6.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  how: app.exe -> lib/between.dll -> libstdc++-6.dll
+  fix: Link with -static, or put them next to each of these programs.
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: nvcuda.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs them.
+  how: app.exe -> lib/between.dll -> nvcuda.dll
+  fix: Say in your README that users need an NVIDIA graphics driver, and add nvcuda.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: python3.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. Python installs them.
+  how: app.exe -> lib/between.dll -> python3.dll
+  fix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add python3.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package has them only for x86, and a new Windows does not have them.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run
+  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll does not have f, g
+  why: lib/between.dll was built with another version of this DLL.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Ship the x.dll that lib/between.dll was built with.
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: x.dll and a.dll does not have f
+  why: lib/between.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Ship the x.dll that lib/between.dll was built with.
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll is for x86, not for x64
+  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put the x64 version of x.dll next to each of these programs.
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put copies next to each of these programs, or add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+error: app.exe and 3 more programs will not start: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Put copies next to each of these programs, or add x.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll
+  why: It is only part of Windows 11 25H2.
+  how: app.exe -> lib/between.dll -> x.dll
+  fix: Ship it, or raise the oldest Windows you support (windows).
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
+  how: app.exe -> lib/between.dll -> vulkan-1.dll
+  fix: Say in your README that users need a graphics driver, and add vulkan-1.dll a.dll to allow
+  same for: b.exe, c.exe and tool.exe
+
+warning: app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions Python installs it.
+  how: app.exe -> lib/between.dll -> python3.dll
+  fix: Ship it, or raise the oldest Windows you support (windows).
+  same for: b.exe, c.exe and tool.exe
+
+warning: 3 DLLs are missing, but no program needs them to start
+  x.dll, needed by app.exe
+  x.dll, needed by app.exe
+  jvm.dll, needed by app.exe (Java installs it)
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  fix: Ship them, or leave out the files that need them. What users install themselves can go into allow.
+
+2 files checked for Windows 10 22H2 and later: 11 errors, 10 warnings
+DLLs that a program loads by name while running cannot be seen here.
+::token::
+
+=== a library
+error: own.dll will not load: x.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2.
+  fix: Put it next to own.dll. If users have to install it themselves, say so in your README and use --allow x.dll
+
+error: own.dll will not load: x.dll is missing
+  why: The package has it only for x86, and it is not part of Windows 10 22H2.
+  fix: Put it next to own.dll. If users have to install it themselves, say so in your README and use --allow x.dll
+
+warning: own.dll may not load: x.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. The program that loads this DLL would have to bring it.
+  fix: Put it next to own.dll, unless that program brings it. Then use --allow x.dll
+
+warning: own.dll may not load: x.dll is missing
+  why: The package has it only for x86, and it is not part of Windows 10 22H2. The program that loads this DLL would have to bring it.
+  fix: Put it next to own.dll, unless that program brings it. Then use --allow x.dll
+
+error: own.dll will not load: libstdc++-6.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2.
+  fix: Link with -static, or put it next to own.dll.
+
+error: own.dll will not load: nvcuda.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs it.
+  fix: Say in your README that users need an NVIDIA graphics driver, and use --allow nvcuda.dll
+
+error: own.dll will not load: python3.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. Python installs it.
+  fix: Put it next to own.dll. If users have to install it themselves, say so in your README and use --allow python3.dll
+
+warning: own.dll may not load: jvm.dll is missing
+  why: It is not in the package and not part of Windows 10 22H2. Java installs it.
+  fix: Say in your README that users need Java, and use --allow jvm.dll
+
+error: own.dll will not load: x.dll is missing
+  why: It belongs to the Visual C++ runtime. The package does not have it, and neither does a new Windows.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to own.dll. If the program that loads this DLL brings it, use --allow x.dll
+
+error: own.dll will not load: x.dll is missing
+  why: It belongs to the Visual C++ runtime. The package has it only for x86, and a new Windows does not have it.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to own.dll. If the program that loads this DLL brings it, use --allow x.dll
+
+warning: own.dll may not load: x.dll is only there after vc_redist.x64.exe has run
+  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
+
+error: own.dll will not load: x.dll does not have f, g
+  why: own.dll was built with another version of this DLL.
+  fix: Ship the x.dll that own.dll was built with.
+
+warning: own.dll may not load: x.dll does not have f
+  why: own.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  fix: Ship the x.dll that own.dll was built with.
+
+error: own.dll will not load: x.dll is for x86, not for x64
+  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  fix: Put the x64 version of x.dll next to own.dll.
+
+error: own.dll will not load: x.dll is in another folder
+  why: It is in the package as lib/x.dll, but Windows does not look there.
+  fix: Put it next to own.dll. If a script sets PATH before it starts the program, use --allow x.dll
+
+warning: own.dll may not load: x.dll is in another folder
+  why: It is in the package as lib/x.dll, but Windows does not look there. It works only if the program that starts or loads own.dll takes care of that.
+  fix: Put a copy next to own.dll, or use --allow x.dll
+
+error: own.dll will not load: x.dll is in another folder
+  why: It is in the package as x.dll, but Windows does not look there.
+  fix: Put it next to own.dll. If a script sets PATH before it starts the program, use --allow x.dll
+
+warning: own.dll may not load: x.dll is in another folder
+  why: It is in the package as x.dll, but Windows does not look there. It works only if the program that starts or loads own.dll takes care of that.
+  fix: Put a copy next to own.dll, or use --allow x.dll
+
+warning: own.dll may not load: some versions of Windows do not have x.dll
+  why: It is only part of Windows 11 25H2.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+
+warning: own.dll may not load: some versions of Windows do not have vulkan-1.dll
+  why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
+  fix: Say in your README that users need a graphics driver, and use --allow vulkan-1.dll
+
+warning: own.dll may not load: some versions of Windows do not have python3.dll
+  why: It is only part of Windows 11 25H2. On other versions Python installs it.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+
+2 files checked for Windows 10 22H2 and later: 11 errors, 10 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== two libraries
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Put them next to each of these DLLs. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
+  why: The package has them only for x86, and they are not part of Windows 10 22H2.
+  fix: Put them next to each of these DLLs. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. The program that loads these DLLs would have to bring them.
+  fix: Put them next to each of these DLLs, unless that program brings them. Then use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll are missing
+  why: The package has them only for x86, and they are not part of Windows 10 22H2. The program that loads these DLLs would have to bring them.
+  fix: Put them next to each of these DLLs, unless that program brings them. Then use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: libstdc++-6.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Link with -static, or put them next to each of these DLLs.
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: nvcuda.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. An NVIDIA graphics driver installs them.
+  fix: Say in your README that users need an NVIDIA graphics driver, and use --allow nvcuda.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: python3.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. Python installs them.
+  fix: Put them next to each of these DLLs. If users have to install them themselves, say so in your README and use --allow python3.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: jvm.dll and a.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2. Java installs them.
+  fix: Say in your README that users need Java, and use --allow jvm.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these DLLs. If the program that loads these DLLs brings them, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
+  why: They belong to the Visual C++ runtime. The package has them only for x86, and a new Windows does not have them.
+  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these DLLs. If the program that loads these DLLs brings them, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll are only there after vc_redist.x64.exe has run
+  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll does not have f, g
+  why: own.dll was built with another version of this DLL.
+  fix: Ship the x.dll that own.dll was built with.
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll does not have f
+  why: own.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  fix: Ship the x.dll that own.dll was built with.
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll is for x86, not for x64
+  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  fix: Put the x64 version of x.dll next to each of these DLLs.
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there.
+  fix: Put them next to each of these DLLs. If a script sets PATH before it starts the program, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll are in another folder
+  why: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads own.dll takes care of that.
+  fix: Put copies next to each of these DLLs, or use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+error: own.dll and 1 more DLL will not load: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there.
+  fix: Put them next to each of these DLLs. If a script sets PATH before it starts the program, use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: x.dll and a.dll are in another folder
+  why: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads own.dll takes care of that.
+  fix: Put copies next to each of these DLLs, or use --allow x.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: some versions of Windows do not have x.dll and a.dll
+  why: It is only part of Windows 11 25H2.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: some versions of Windows do not have vulkan-1.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
+  fix: Say in your README that users need a graphics driver, and use --allow vulkan-1.dll --allow a.dll
+  same for: tool.exe
+
+warning: own.dll and 1 more DLL may not load: some versions of Windows do not have python3.dll and a.dll
+  why: It is only part of Windows 11 25H2. On other versions Python installs it.
+  fix: Ship it, or raise the oldest Windows you support (--windows).
+  same for: tool.exe
+
+2 files checked for Windows 10 22H2 and later: 11 errors, 10 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== long lists
+error: app.exe will not start: x.dll, a.dll and b.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Put them next to app.exe. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll --allow b.dll
+  also: later.dll is missing too. It is not needed at the start, but a/plugin.dll needs it.
+  also: more.dll is missing too. It is not needed at the start, but b/plugin.dll needs it.
+  same for: 0.dll and 1.dll
+
+warning: app.exe may not work: x.dll, a.dll and b.dll are missing
+  why: app.deps.json lists them, and files in the package refer to them. The program can start without them, and fails if it comes to need one of them.
+  fix: Ship every file that dotnet publish writes, or use --allow x.dll --allow a.dll --allow b.dll
+  also: later.dll is missing too. It is not needed at the start, but a/plugin.dll needs it.
+  also: more.dll is missing too. It is not needed at the start, but b/plugin.dll needs it.
+  same for: 0.dll and 1.dll
+
+warning: app.exe may not work: x.dll, a.dll and b.dll are missing
+  why: app.exe refers to them, and they are neither in the package nor part of .NET Framework. The program fails when it first needs one of them, which can be right at the start.
+  fix: Ship every DLL that the build puts next to the program. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll --allow b.dll
+  also: later.dll is missing too. It is not needed at the start, but a/plugin.dll needs it.
+  also: more.dll is missing too. It is not needed at the start, but b/plugin.dll needs it.
+  same for: 0.dll and 1.dll
+
+error: app.exe will not start: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll, j.dll and k.dll are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Put them next to app.exe. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll --allow b.dll --allow c.dll --allow d.dll --allow e.dll --allow f.dll --allow g.dll --allow h.dll --allow i.dll --allow j.dll --allow k.dll
+  same for: 0.dll, 1.dll, 2.dll and 3.dll
+
+warning: app.exe may not work: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll, j.dll and k.dll are missing
+  why: app.deps.json lists them, and files in the package refer to them. The program can start without them, and fails if it comes to need one of them.
+  fix: Ship every file that dotnet publish writes, or use --allow x.dll --allow a.dll --allow b.dll --allow c.dll --allow d.dll --allow e.dll --allow f.dll --allow g.dll --allow h.dll --allow i.dll --allow j.dll --allow k.dll
+  same for: 0.dll, 1.dll, 2.dll and 3.dll
+
+warning: app.exe may not work: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll, j.dll and k.dll are missing
+  why: app.exe refers to them, and they are neither in the package nor part of .NET Framework. The program fails when it first needs one of them, which can be right at the start.
+  fix: Ship every DLL that the build puts next to the program. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll --allow b.dll --allow c.dll --allow d.dll --allow e.dll --allow f.dll --allow g.dll --allow h.dll --allow i.dll --allow j.dll --allow k.dll
+  same for: 0.dll, 1.dll, 2.dll and 3.dll
+
+error: app.exe will not start: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll and 3 more are missing
+  why: They are not in the package and not part of Windows 10 22H2.
+  fix: Put them next to app.exe. If users have to install them themselves, say so in your README and use --allow x.dll --allow a.dll --allow b.dll --allow c.dll --allow d.dll --allow e.dll --allow f.dll --allow g.dll --allow h.dll --allow i.dll --allow j.dll --allow k.dll --allow l.dll
+  same for: 0.dll, 1.dll, 2.dll and 2 more
+
+warning: app.exe may not work: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll and 3 more are missing
+  why: app.deps.json lists them, and files in the package refer to them. The program can start without them, and fails if it comes to need one of them.
+  fix: Ship every file that dotnet publish writes.
+  same for: 0.dll, 1.dll, 2.dll and 2 more
+
+warning: app.exe may not work: x.dll, a.dll, b.dll, c.dll, d.dll, e.dll, f.dll, g.dll, h.dll, i.dll and 3 more are missing
+  why: app.exe refers to them, and they are neither in the package nor part of .NET Framework. The program fails when it first needs one of them, which can be right at the start.
+  fix: Ship every DLL that the build puts next to the program. If users have to install them themselves, say so in your README and allow them.
+  same for: 0.dll, 1.dll, 2.dll and 2 more
+
+1 file checked for Windows 10 22H2 and later: 3 errors, 6 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== one that is needed later
+warning: 1 DLL is missing, but no program needs it to start
+  own.dll, needed by a.dll
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs it will not work.
+  fix: Ship it, or leave out the files that need it. What users install themselves can go into --allow.
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
+DLLs that a program loads by name while running cannot be seen here.
+::warning title=rsCleanPC::1 DLL that is needed later is not in the package and not part of Windows. The log has the names.
+::stop-commands::token
+warning: 1 DLL is missing, but no program needs it to start
+  own.dll, needed by a.dll
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs it will not work.
+  fix: Ship it, or leave out the files that need it. What users install themselves can go into allow.
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
+DLLs that a program loads by name while running cannot be seen here.
+::token::
+
+=== two that are needed later
+warning: 2 DLLs are missing, but no program needs them to start
+  own.dll, needed by a.dll
+  jvm.dll, needed by a.dll and 2 more (Java installs it)
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 2 warnings
+DLLs that a program loads by name while running cannot be seen here.
+::warning title=rsCleanPC::2 DLLs that are needed later are not in the package and not part of Windows. The log has the names.
+::stop-commands::token
+warning: 2 DLLs are missing, but no program needs them to start
+  own.dll, needed by a.dll
+  jvm.dll, needed by a.dll and 2 more (Java installs it)
+  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  fix: Ship them, or leave out the files that need them. What users install themselves can go into allow.
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 2 warnings
+DLLs that a program loads by name while running cannot be seen here.
+::token::
+
+=== nothing found
+allowed: a.dll, b.dll
+allowed: c.dll (had no effect)
+allowed: d?.dll (had no effect)
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows 11 21H2 and later: 0 errors, 0 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== 1 that could not be read
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+
+allowed: a.dll, b.dll
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows 10 22H2 and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+::error title=rsCleanPC::1 file could not be read, so nothing is known about it: 0.exe: it is encrypted
+::stop-commands::token
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+
+allowed: a.dll, b.dll
+allowed: c.dll (had no effect)
+allowed: d?.dll (had no effect)
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+::token::
+
+=== 2 that could not be read
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+  1.exe: it is encrypted
+
+allowed: a.dll, b.dll
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows 10 22H2 and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+::error title=rsCleanPC::2 files could not be read, so nothing is known about them: 0.exe: it is encrypted
+::stop-commands::token
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+  1.exe: it is encrypted
+
+allowed: a.dll, b.dll
+allowed: c.dll (had no effect)
+allowed: d?.dll (had no effect)
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+::token::
+
+=== 20 that could not be read
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+  1.exe: it is encrypted
+  2.exe: it is encrypted
+  3.exe: it is encrypted
+  4.exe: it is encrypted
+  5.exe: it is encrypted
+  6.exe: it is encrypted
+  7.exe: it is encrypted
+  8.exe: it is encrypted
+  9.exe: it is encrypted
+  10.exe: it is encrypted
+  11.exe: it is encrypted
+  12.exe: it is encrypted
+  13.exe: it is encrypted
+  14.exe: it is encrypted
+  15.exe: it is encrypted
+  16.exe: it is encrypted
+  17.exe: it is encrypted
+  18.exe: it is encrypted
+  19.exe: it is encrypted
+
+allowed: a.dll, b.dll
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows 10 22H2 and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+
+=== 21 that could not be read
+could not be read, so nothing is known about:
+  0.exe: it is encrypted
+  1.exe: it is encrypted
+  2.exe: it is encrypted
+  3.exe: it is encrypted
+  4.exe: it is encrypted
+  5.exe: it is encrypted
+  6.exe: it is encrypted
+  7.exe: it is encrypted
+  8.exe: it is encrypted
+  9.exe: it is encrypted
+  10.exe: it is encrypted
+  11.exe: it is encrypted
+  12.exe: it is encrypted
+  13.exe: it is encrypted
+  14.exe: it is encrypted
+  15.exe: it is encrypted
+  16.exe: it is encrypted
+  17.exe: it is encrypted
+  18.exe: it is encrypted
+  19.exe: it is encrypted
+  and 1 more
+
+allowed: a.dll, b.dll
+skipped: one (1 file)
+skipped: two? (2 files)
+skipped: none (no such file)
+1 file checked for Windows 10 22H2 and later: 0 errors, 0 warnings, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+
+=== nothing to check
+nothing was checked: no x86, x64 or arm64 program or DLL could be read
+::error title=rsCleanPC::nothing was checked: no x86, x64 or arm64 program or DLL could be read
+::stop-commands::token
+nothing was checked: no x86, x64 or arm64 program or DLL could be read
+::token::
+
+=== only .NET DLLs
+nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
+::error title=rsCleanPC::nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
+::stop-commands::token
+nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
+::token::
+
+=== a warning in an incomplete check
+warning: app.exe may not load: the Qt plugin qwindows.dll is missing
+  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow qwindows.dll
+
+could not be read, so nothing is known about:
+  b.exe: it is encrypted
+
+2 files checked for Windows 10 22H2 and later: 0 errors, 1 warning, incomplete
+DLLs that a program loads by name while running cannot be seen here.
+
+=== the same when warnings fail
+warning: app.exe may not load: the Qt plugin qwindows.dll is missing
+  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow qwindows.dll
+
+could not be read, so nothing is known about:
+  b.exe: it is encrypted
+
+2 files checked for Windows 10 22H2 and later: 0 errors, 1 warning
+DLLs that a program loads by name while running cannot be seen here.
+
+=== one of each note
+not checked:
+  whether optional.dll is needed. Lib.dll refers to it. It is neither in the package nor part of .NET Framework
+  a DLL that only holds data such as icons or texts: icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
+  2 .NET files: rscleanpc does not look at the native DLLs they call
+  1 driver or boot program: it does not start like a normal program
+  1 installer or archive: what is inside it is not read: a.zip
+  1 file for another processor: only x86, x64 and arm64 are supported
+  1 DLL: it uses DLLs from other folders of the package, which only works if the program loads those first
+  1 file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: text.exe
+  tool.runtimeconfig.json asks for the .NET 8.0 Runtime, which is not in the package and not part of Windows
+  whether the plugins fit host.exe, which loads them and is not in the package
+  API set names this version does not know: api-ms-win-made-up-l1-1-0.dll
+
+5 files checked for Windows 10 22H2 and later: 0 errors, 0 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== two of each note
+not checked:
+  whether 2 DLLs are needed, for example another.dll. lib/Lib.dll refers to it. They are neither in the package nor part of .NET Framework
+  2 DLLs that only hold data such as icons or texts, for example icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
+  3 .NET files: rscleanpc does not look at the native DLLs they call
+  2 drivers or boot programs: they do not start like normal programs
+  2 installers or archives: what is inside them is not read, for example a.zip
+  2 files for another processor: only x86, x64 and arm64 are supported
+  2 DLLs: they use DLLs from other folders of the package, which only works if the program loads those first
+  2 files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example text.exe
+  second.runtimeconfig.json asks for the .NET 8.0 Runtime, which is not in the package and not part of Windows
+  whether the plugins fit host.exe, which loads them and is not in the package
+  whether the plugins fit second.exe, which loads them and is not in the package
+  API set names this version does not know: api-ms-win-made-up-l1-1-0.dll ext-ms-made-up-l1-1-0.dll
+
+8 files checked for Windows 10 22H2 and later: 0 errors, 0 warnings
+DLLs that a program loads by name while running cannot be seen here.
+
+=== a list of files with "one.dll": {}
+warning: App.exe needs the .NET 8.0 Runtime, which is not in the package
+  why: Windows does not have it. Without it, users get a message and a download link instead of the program.
+  fix: Publish with --self-contained, or say in your README what users have to install and use --allow dotnet
+
+not checked:
+  whether one.dll is needed. App.deps.json lists it, but it is not in the package, and no .NET file there refers to it
+  1 .NET file: rscleanpc does not look at the native DLLs it calls
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
+DLLs that a program loads by name while running cannot be seen here.
+
+=== a list of files with "one.dll": {}, "two.dll": {}
+warning: App.exe needs the .NET 8.0 Runtime, which is not in the package
+  why: Windows does not have it. Without it, users get a message and a download link instead of the program.
+  fix: Publish with --self-contained, or say in your README what users have to install and use --allow dotnet
+
+not checked:
+  whether 2 DLLs are needed, for example one.dll. App.deps.json lists them, but they are not in the package, and no .NET file there refers to them
+  1 .NET file: rscleanpc does not look at the native DLLs it calls
+
+1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
+DLLs that a program loads by name while running cannot be seen here.
+

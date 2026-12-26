@@ -114,15 +114,16 @@ class Checker {
     if (const size_t n = onlyData_.size())
       r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
                               ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
-    note(dotNet, ".NET file", "rscleanpc does not look at the native DLLs it calls", "rscleanpc does not look at the native DLLs they call");
-    note(drivers, "driver or boot program", "it does not start like a normal program", "they do not start like normal programs");
-    if (const size_t n = p_.containers.size())
-      r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " installers or archives: what is inside them is not read, for example " : " installer or archive: what is inside it is not read: ") + p_.containers[0]);
-    note(others, "file for another processor", "only x86, x64 and arm64 are supported", "only x86, x64 and arm64 are supported");
-    note(fromOtherFolders_.size(), "DLL", "it uses DLLs from other folders of the package, which only works if the program loads those first",
-         "they use DLLs from other folders of the package, which only works if the program loads those first");
-    if (const size_t n = p_.notPrograms.size())
-      r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " : " file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: ") + p_.notPrograms[0]);
+    note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
+    note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
+    if (const auto& all = p_.containers; !all.empty())
+      note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
+    note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
+    note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
+         "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
+    if (const auto& all = p_.notPrograms; !all.empty())
+      note(all.size(), "file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: " + all[0],
+           "files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " + all[0]);
     for (const auto& [low, settings] : p_.dotNetSettings) {
       const std::string runtime = low.ends_with(".runtimeconfig.json") && !bringsDotNet() && !usedSettings_.contains(low) ? separateRuntime(settings.second) : "";
       if (runtime.empty() || allowed("dotnet")) continue;
@@ -158,8 +159,8 @@ class Checker {
     return true;
   }
 
-  void note(size_t n, const std::string& what, const std::string& one, const std::string& many) {
-    if (n) r_.notChecked.push_back(std::to_string(n) + " " + what + (n > 1 ? "s: " + many : ": " + one));
+  void note(size_t n, const std::string& one, const std::string& many) {
+    if (n) r_.notChecked.push_back(std::to_string(n) + " " + (n > 1 ? many : one));
   }
 
   // a package that brings its own .NET runtime has this DLL

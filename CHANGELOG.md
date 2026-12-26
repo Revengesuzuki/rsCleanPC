@@ -2,6 +2,11 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.2, 26 December 2026
+
+- A 32-bit program from Visual C++ 6 that loads a DLL later ended with exit code 2. The names of the functions that it takes from that DLL could not be read.
+- The line about several files for another processor said "2 file for another processors".
+
 ## 0.3.1, 26 December 2026
 
 - A DLL can pass a function on to a second DLL, and that one to a third. The third was not looked at. It is an error now if it is missing or lacks the function.

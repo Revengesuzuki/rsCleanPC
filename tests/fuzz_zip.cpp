@@ -25,7 +25,7 @@ int main() {
   PeBuilder b;
   b.dlls = {{"kernel32.dll", {"Sleep"}}};
   ZipBuilder z;
-  z.entries = {{"text.exe", plainText(), kDeflatedText, 8}, {"a.exe", b.build(), ZipBuilder::copyBlock(b.build()), 8, 0, true}, {"b.txt", {'h', 'i'}, {}}};
+  z.entries = {{"text.exe", plainText(), kDeflatedText, 8}, {"a.exe", b.build(), ZipBuilder::copyBlock(b.build()), 8, 0, 7}, {"b.txt", {'h', 'i'}, {}}};
   std::mt19937 random(20261225);
   for (bool wide : {false, true}) {
     z.wideEnd = wide;
