@@ -47,8 +47,8 @@ bool isDebugRuntime(std::string_view dll) {
 }
 
 bool hasNoStaticVersion(std::string_view dll) {
-  // learn.microsoft.com: "OpenMP Library Reference", "Deploying apps built with C++ AMP" and "Library Support for Mixed (Native and Managed) Assemblies"
-  static constexpr std::string_view kStarts[] = {"vcomp", "vcamp", "msvcm", "mfcm"};
+  // learn.microsoft.com: "OpenMP Library Reference", "Deploying apps built with C++ AMP" and "Library Support for Mixed (Native and Managed) Assemblies". vccorlib is for C++/CX, where the compiler refuses /MT.
+  static constexpr std::string_view kStarts[] = {"vcomp", "vcamp", "msvcm", "mfcm", "vccorlib"};
   return visualCppRuntime(dll) && std::any_of(std::begin(kStarts), std::end(kStarts), [&](std::string_view start) { return dll.starts_with(start); });
 }
 

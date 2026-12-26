@@ -127,7 +127,7 @@ std::string fix(const Finding& f, bool library, bool action) {
   // these are installed for the whole PC, so a copy in the package is the wrong advice
   const Installer installer = installedBy(dll);
   const std::string tell = installer.who.empty() || installer.mayShip ? "" : "Say in your README that users need " + std::string(installer.who) + ", and " + allow;
-  // Windows does not take these from the folder of the program, only from a folder with the name of the assembly
+  // next to the program these work only together with their manifest, and the folder that comes with the compiler has both
   std::set<std::string> assemblies;
   for (const std::string& n : f.dlls)
     if (const std::string a = sideBySideAssembly(n); !a.empty()) assemblies.insert(a);
@@ -144,8 +144,8 @@ std::string fix(const Finding& f, bool library, bool action) {
     }
     case Rule::missingDll:
       if (isLlvmOpenMp(dll)) return "Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.";
-      // Windows looks into PATH, and Java does not put this folder there: www.oracle.com/java/technologies/jni-j2sdk-faq.html
-      if (dll == "jvm.dll" && f.error) return "Say in your README that users need Java and have to add the folder of jvm.dll to PATH, and " + allow;
+      // Windows looks into PATH, and Java does not put its folders there. jvm.dll is in bin\server and needs a DLL from bin: www.oracle.com/java/technologies/jni-j2sdk-faq.html
+      if (dll == "jvm.dll" && f.error) return "Say in your README that users need Java and have to add its folders bin and bin\\server to PATH, and " + allow;
       if (!installer.package.empty() && !installer.who.empty()) return "Put " + copy + " " + beside + ". Or say in your README that users need " + std::string(installer.who) + ", and " + allow;
       if (!tell.empty()) return tell;
       if (isMinGwRuntime(dll)) return "Link with -static, or put " + it + " " + beside + ".";

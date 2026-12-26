@@ -15,7 +15,7 @@ int visualCppRuntime(std::string_view dll);
 // Debug runtimes may not be given to users and are only installed with Visual Studio.
 bool isDebugRuntime(std::string_view dll);
 
-// OpenMP, C++ AMP and the runtime for C++/CLI. The others can also be linked into the program with /MT.
+// OpenMP, C++ AMP, C++/CX and the runtime for C++/CLI. The others can also be linked into the program with /MT.
 bool hasNoStaticVersion(std::string_view dll);
 
 // Visual C++ 2005 and 2008 have their runtime in folders with a manifest: Microsoft.VC90.CRT for msvcr90.dll. Empty for all others.

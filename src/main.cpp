@@ -50,7 +50,7 @@ int buildOf(const std::string& version) {
 
 // Winbindex gets the data of a new Windows only some time after its release.
 bool isAfterTheList(const std::string& version) {
-  const auto isNumber = [](const std::string& s) { return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; }); };
+  const auto isNumber = [](const std::string& s) { return std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; }); };
   const std::string v = lower(version), half = v.starts_with("11-") ? v.substr(3) : v;
   if (v.size() == 5 && isNumber(v)) return std::stoi(v) > kWindowsBuilds.back().build;
   return half.size() == 4 && isNumber(half.substr(0, 2)) && half[2] == 'h' && (half[3] == '1' || half[3] == '2') && "11-" + half > lower(kWindowsBuilds.back().dataName);
