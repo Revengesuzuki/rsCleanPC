@@ -103,7 +103,7 @@ class Checker {
     }
     root_.reset();
     // the first one is the example in the report, so those that a program of the package can load come first
-    std::stable_partition(dlls.begin(), dlls.end(), [&](size_t i) { return laterFolders(i).size() > 1; });
+    std::stable_partition(dlls.begin(), dlls.end(), [&](size_t i) { return canBeLoaded(i); });
     for (size_t i : dlls)
       if (!started_.contains(i)) later(i);
     for (size_t i : programs) delayed(i);
@@ -328,6 +328,11 @@ class Checker {
     return chain;
   }
 
+  // Whether the package has a program for the same processor.
+  bool canBeLoaded(size_t dll) const {
+    return std::any_of(exeFolders_.begin(), exeFolders_.end(), [&](const auto& f) { return f.second.contains(0) || f.second.contains(file(dll).pe.machine); });
+  }
+
   // The folders in which a DLL finds others when a program loads it later: its own and that of the program.
   Folders laterFolders(size_t i) const {
     Folders where{file(i).folder};
@@ -544,8 +549,10 @@ class Checker {
 
   // An x64 DLL with a hybrid part belongs to arm64, and there it can use DLLs that are made for both.
   // https://learn.microsoft.com/windows/arm/arm64x-pe
+  // An x64 program can also load a DLL for x86 that has only data, like older versions of icudt.dll. It was tried, see advice.ps1.
   bool fits(size_t from, size_t dll) const {
     const PeFile &a = file(from).pe, &b = file(dll).pe;
+    if (a.machine == 0x8664 && b.machine == 0x14C && b.isDll && !b.hasStartCode && b.imports.empty()) return true;
     return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
   }
 
@@ -660,7 +667,7 @@ class Checker {
     Finding& f = findings_[{rule, error, group}];
     if (f.chain.empty() || f.chain.size() > lengthOf(way)) {
       f.chain = chainOf(way);
-      f.twoFolders = !root_ && !exeFolders_.empty() && !exeFolders_.contains(file(from).folder);
+      f.twoFolders = !root_ && !exeFolders_.contains(file(from).folder) && canBeLoaded(from);
     }
     f.rule = rule;
     f.error = error;
