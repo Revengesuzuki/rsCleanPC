@@ -116,13 +116,7 @@ class Reader {
     if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 32, alignment_) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
-    if (is64_) {
-      if (!at(opt + 24, imageBase_)) return false;
-    } else {
-      uint32_t base;
-      if (!at(opt + 28, base)) return false;
-      imageBase_ = base;
-    }
+    if (!is64_ && !at(opt + 28, imageBase_)) return false;
     const uint64_t table = opt + (is64_ ? 112 : 96);
     uint32_t count;
     if (!at(table - 4, count)) return false;
@@ -150,7 +144,7 @@ class Reader {
     return true;
   }
 
-  bool functions(uint64_t rva, ImportedDll& dll) {
+  bool functions(uint64_t rva, ImportedDll& dll, uint64_t base) {
     const uint64_t step = is64_ ? 8 : 4, byNumber = 1ull << (is64_ ? 63 : 31);
     for (;; rva += step) {
       uint64_t v = 0;
@@ -166,20 +160,21 @@ class Reader {
       ImportedFunction fn;
       if (v & byNumber) {
         fn.ordinal = uint16_t(v);
-      } else if (!text(v + 2, kMaxSymbolName, fn.name) || fn.name.empty()) {
+      } else if (!text(v - base + 2, kMaxSymbolName, fn.name) || fn.name.empty()) {
         return false;
       }
       dll.functions.push_back(std::move(fn));
     }
   }
 
-  void addDll(uint64_t name, uint64_t table, bool delayed) {
+  // base is what all addresses of this DLL already include
+  void addDll(uint64_t name, uint64_t table, bool delayed, uint64_t base) {
     ImportedDll dll;
     dll.delayed = delayed;
-    if (!text(name, kMaxDllName, dll.name) || dll.name.empty()) return problem("an imported DLL has no readable name");
+    if (!text(name - base, kMaxDllName, dll.name) || dll.name.empty()) return problem("an imported DLL has no readable name");
     for (char& c : dll.name)
       if (c >= 'A' && c <= 'Z') c = char(c + 32);
-    if (!functions(table, dll)) problem("the functions imported from " + printable(dll.name) + " cannot all be read");
+    if (!functions(table - base, dll, base)) problem("the functions imported from " + printable(dll.name) + " cannot all be read");
     f_.imports.push_back(std::move(dll));
   }
 
@@ -189,7 +184,7 @@ class Reader {
       uint32_t lookup, name, addresses;
       if (i > kMaxDlls || !atRva(d, lookup) || !atRva(d + 12, name) || !atRva(d + 16, addresses)) return problem("the import table cannot be read to its end");
       if (!name || !addresses) return;  // Windows stops here too
-      addDll(name, lookup ? lookup : addresses, false);
+      addDll(name, lookup ? lookup : addresses, false, 0);
     }
   }
 
@@ -199,12 +194,12 @@ class Reader {
       uint32_t attributes, name, table;
       if (i > kMaxDlls || !atRva(d, attributes) || !atRva(d + 4, name) || !atRva(d + 16, table)) return problem("the delay-load table cannot be read to its end");
       if (!name) return;
-      const uint64_t base = attributes & 1 ? 0 : imageBase_;  // Visual C++ 6 stored full addresses
+      const uint32_t base = attributes & 1 ? 0 : imageBase_;  // Visual C++ 6 stored full addresses, also in the list of functions
       if (name < base || table < base) {
         problem("the delay-load table has a wrong address");
         continue;
       }
-      addDll(name - base, table - base, true);
+      addDll(name, table, true, base);
     }
   }
 
@@ -327,7 +322,7 @@ class Reader {
   std::span<const uint8_t> b_;
   PeFile f_;
   bool is64_ = false;
-  uint64_t imageBase_ = 0;
+  uint32_t imageBase_ = 0;  // only read for 32-bit files
   uint32_t headerSize_ = 0, alignment_ = 0;
   std::vector<Section> sections_;
   bool inOrder_ = true;  // and no section reaches into the next one
