@@ -565,7 +565,7 @@ The five had four causes. `tests/test_hostile.cpp` ran into its time limit befor
 
 One more was found on the way: a program over 2 GB in a folder was read into memory as a whole, while the same file in a zip was named as too large. Both do the latter now.
 
-What is left: 4,000 programs that all load the same 400 DLLs take 8 seconds, because each program is followed on its own.
+4,000 programs that all load the same 400 DLLs were said to take 8 seconds, because each program is followed on its own. Measured again on 26 December, the time depends on how the DLLs are connected. When every program loads all 400 itself, it is 2 seconds. When each DLL loads the next one, it was 39. The way from the program to a DLL was written out for every DLL that was loaded, and is only needed for the few that are reported. Now it is written out only for those, and both cases take less than 2 seconds. 200 programs with a chain of 4,000 DLLs are in `tests/test_hostile.cpp`. That did not finish in a minute before and takes less than a second now. The reports of both versions are the same to the last character for 96,446 random packages from `tests/fuzz_package.cpp`.
 
 ## What a newcomer runs into
 
@@ -578,6 +578,22 @@ What is left: 4,000 programs that all load the same 400 DLLs take 8 seconds, bec
 - The README had four paragraphs of measurements before the first instruction. They have a section of their own now, behind the instructions. What was never tried is still at the top.
 - The README did not say that the programs are not signed, that `--fail-on-warnings` exists outside the Action, and what to do about a wrong error.
 - It called `qwindows.dll` the only DLL that is known although it is loaded by name. Since 0.1.9 the files of .NET programs are known too.
+
+## Plugins without their program
+
+A package without an exe is a library, and an error for each DLL that it lacks was the rule since the first version. A plugin with 15 DLLs of its program got 15 errors, 62 lines in all. They are one error of three lines now when everything that the report says about them is the same: the programs, the files that need them, the way to them and the advice. The names after the tenth are only in the advice, for `--allow`. A test failed first. In 96,441 random packages both versions name the same DLLs for the same files.
+
+The bigger question is whether these are errors at all. When the program that loads the plugin brings the DLL, the plugin works. No earlier sample was made of plugins, and one that I looked at counted such an error as right.
+
+Rule, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The list comes from GH Archive, all 720 hours of June 2026, which no earlier sample used. Only the newest release of each repository in that month counts. From it one zip of 5 KB to 300 MB is taken whose name mentions no other system, no source and no symbols, the first with "win", "x64", "x86" or "amd64" in the name if there is one.
+- The name of the repository or of the zip has a word such as plugin, vst, obs, addon, mod, loader, hook, lib, sdk, dll or driver. Of several zips with the same name except for numbers only the first counts. The list is sorted by repository and shuffled by Python's `random` with seed 20270105.
+- That gives 721 addresses. The archive has no releases at all in 188 of the 720 hours, nearly all from 18 to 25 June. The list stays out of the repository, because it names other people's projects. The SHA-256 of the list, one address in each line, is `1c156a19b2456a6666e7612ec82127ec99923df85eed79cebf4bb661444e9195`.
+- The first 100 releases with a DLL that is not only .NET and without any program are the sample. pefile decides that, not rscleanpc. If the list ends before, it is what there is.
+- Each DLL that an error calls missing is put into one of three groups. *Host*: the program that loads the plugin brings it. *Own*: the author of the release has to ship it or name it. *Runtime*: the Visual C++ runtime, which the program may or may not bring. What the program is comes from the README of the release or from the name of the DLL. If neither settles it, the DLL counts as *own*.
+- An error about a DLL of the host is counted as a wrong error here, because the plugin loads.
+- If more releases have an error only because of the host than have one of their own, a missing DLL other than the runtime becomes a warning in a package without a program. Otherwise the errors stay, and the README says what to do about DLLs of the host.
 
 ## What is left for 1.0
 

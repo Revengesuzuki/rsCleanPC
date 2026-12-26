@@ -2,6 +2,11 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## Not released yet
+
+- DLLs that are missing for the same reason are one error. A plugin without its program got one for each DLL.
+- A package in which thousands of DLLs load each other is checked in seconds instead of minutes.
+
 ## 0.2.0, 26 December 2026
 
 New:
