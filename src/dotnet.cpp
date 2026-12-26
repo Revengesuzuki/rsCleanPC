@@ -262,7 +262,9 @@ std::string separateRuntime(std::string_view config) {
     // {"name": "Microsoft.NETCore.App", "version": "8.0.0"}
     const std::string_view entry = config.substr(at, config.find('}', at) - at);
     const std::array<int, 3> v = version(quoted(entry, "\"version\"", ':'));
-    return std::string(kind.before) + (v[0] ? std::to_string(v[0]) + "." + std::to_string(v[1]) : "") + std::string(v[0] ? kind.after : kind.after.substr(1));
+    // learn.microsoft.com/dotnet/core/versions/selection
+    const std::string rolls = lower(quoted(config, "\"rollForward\"", ':'));
+    return std::string(kind.before) + (v[0] ? std::to_string(v[0]) + "." + std::to_string(v[1]) : "") + std::string(v[0] ? kind.after : kind.after.substr(1)) + (rolls == "major" || rolls == "latestmajor" ? " or a newer one" : "");
   }
   return {};
 }

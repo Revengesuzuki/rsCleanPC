@@ -28,19 +28,19 @@ error: app.exe will not start: x.dll is missing
   fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.
 
 warning: app.exe may not start: x.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
 
 error: app.exe will not start: x.dll does not have f, g
-  why: app.exe was built with another version of this DLL.
+  why: app.exe was built with another copy of this DLL.
   fix: Ship the x.dll that app.exe was built with.
 
 warning: app.exe may not start: x.dll does not have f
-  why: app.exe was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  why: app.exe was built with another copy of this DLL. Windows has its own copy, and it may use that one.
   fix: Ship the x.dll that app.exe was built with.
 
 error: app.exe will not start: x.dll is for x86, not for x64
-  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  why: The one in the package is lib/x.dll, and an x64 program cannot load it.
   fix: Put the x64 version of x.dll next to app.exe.
 
 error: app.exe will not start: x.dll is in another folder
@@ -64,7 +64,7 @@ error: app.exe will not start: vcruntime140.dll is missing
   fix: Put it next to app.exe. Or link the runtime into lib/own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust).
 
 warning: app.exe may not start: vcruntime140.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to app.exe.
 
 error: app.exe will not start: msvcr120.dll is missing
@@ -72,7 +72,7 @@ error: app.exe will not start: msvcr120.dll is missing
   fix: Put it next to app.exe. Or link the runtime into lib/own.dll, if you build it yourself (/MT).
 
 warning: app.exe may not start: msvcr120.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to app.exe.
 
 error: app.exe will not start: libgcc_s_seh-1.dll is missing
@@ -84,7 +84,7 @@ error: app.exe will not work: vcruntime140.dll is missing
   fix: Put it next to the program and next to app.exe. How the program loads that file decides in which of the two Windows looks. Or link the runtime into lib/own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust).
 
 warning: app.exe may not work: vcruntime140.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to the program and next to app.exe.
 
 error: app.exe will not work: msvcr120.dll is missing
@@ -92,7 +92,7 @@ error: app.exe will not work: msvcr120.dll is missing
   fix: Put it next to the program and next to app.exe. How the program loads that file decides in which of the two Windows looks. Or link the runtime into lib/own.dll, if you build it yourself (/MT).
 
 warning: app.exe may not work: msvcr120.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to the program and next to app.exe.
 
 error: app.exe will not work: libgcc_s_seh-1.dll is missing
@@ -112,15 +112,15 @@ warning: app.exe may not start: some versions of Windows do not have python3.dll
   fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 error: app.exe will not start: debug build, and x.dll is missing
-  why: Only Visual Studio installs it. Users do not have it.
+  why: It comes with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
 
 warning: app.exe will not start: debug build, and x.dll is missing
-  why: Only Visual Studio installs it. Users do not have it.
+  why: It comes with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
 
 warning: debug files in the package: x.dll
-  why: It belongs to Visual Studio, and Microsoft does not allow giving it to users.
+  why: It is for developers, and Microsoft does not allow giving it to users.
   fix: Build the Release configuration and ship that.
 
 warning: the Visual C++ runtime in the package is too old for app.exe
@@ -136,7 +136,7 @@ warning: app.exe will crash: the packaged x.dll is too old
   fix: Replace the runtime DLLs in the package with version 14.44 or later. It is in the folder VC\Redist of Visual Studio and in the newest Visual C++ Redistributable.
 
 warning: app.exe may not start: the Qt plugin x.dll is missing
-  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  why: A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.
   fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow x.dll
 
 warning: app.exe may not start: msvcr90.dll is not in the package
@@ -152,7 +152,7 @@ warning: app.exe may not start: msvcr90.dll is not in the package
   fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. Or link the runtime into lib/own.dll, if you build it yourself (/MT).
 
 warning: app.exe will not start: debug build, and vcruntime140d.dll is missing
-  why: Only Visual Studio installs it. Users do not have it.
+  why: It comes with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
 
 error: app.exe will not start: x.dll is missing
@@ -185,9 +185,9 @@ warning: app.exe needs .NET Framework 3.5
 
 warning: 3 DLLs are missing, but no program needs them to start
   x.dll, needed by app.exe
-  x.dll, needed by app.exe
+  x.dll, needed by app.exe (only there for x86)
   jvm.dll, needed by app.exe (Java installs it)
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  why: Not in the package, or only for another processor, and not part of Windows 10 22H2. What needs them does not load, or fails when it first uses them.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
 
 2 files checked for Windows 10 22H2 and later: 22 errors, 27 warnings
@@ -230,22 +230,22 @@ error: app.exe and 1 more program will not start: x.dll and a.dll are missing
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
   same for: tool.exe
 
 error: app.exe and 1 more program will not start: x.dll and a.dll does not have f, g
-  why: app.exe was built with another version of this DLL.
+  why: app.exe was built with another copy of this DLL.
   fix: Ship the x.dll that app.exe was built with.
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: x.dll and a.dll does not have f
-  why: app.exe was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  why: app.exe was built with another copy of this DLL. Windows has its own copy, and it may use that one.
   fix: Ship the x.dll that app.exe was built with.
   same for: tool.exe
 
 error: app.exe and 1 more program will not start: x.dll and a.dll is for x86, not for x64
-  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  why: The one in the package is lib/x.dll, and an x64 program cannot load it.
   fix: Put the x64 version of x.dll next to each of these programs.
   same for: tool.exe
 
@@ -275,7 +275,7 @@ error: app.exe and 1 more program will not start: vcruntime140.dll and a.dll are
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which vcruntime140.dll needs.
   same for: tool.exe
 
@@ -285,7 +285,7 @@ error: app.exe and 1 more program will not start: msvcr120.dll and a.dll are mis
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which msvcr120.dll needs.
   same for: tool.exe
 
@@ -300,7 +300,7 @@ error: app.exe will not work: vcruntime140.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: app.exe may not work: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
 
@@ -310,7 +310,7 @@ error: app.exe will not work: msvcr120.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: app.exe may not work: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
 
@@ -335,17 +335,17 @@ warning: app.exe and 1 more program may not start: some versions of Windows do n
   same for: tool.exe
 
 error: app.exe and 1 more program will not start: debug build, and x.dll and a.dll are missing
-  why: Only Visual Studio installs them. Users do not have them.
+  why: They come with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
   same for: tool.exe
 
 warning: app.exe and 1 more program will not start: debug build, and x.dll and a.dll are missing
-  why: Only Visual Studio installs them. Users do not have them.
+  why: They come with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
   same for: tool.exe
 
 warning: debug files in the package: x.dll and a.dll
-  why: They belong to Visual Studio, and Microsoft does not allow giving them to users.
+  why: They are for developers, and Microsoft does not allow giving them to users.
   fix: Build the Release configuration and ship that.
   same for: tool.exe
 
@@ -365,7 +365,7 @@ warning: app.exe will crash: the packaged x.dll and a.dll is too old
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: the Qt plugin x.dll and a.dll is missing
-  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  why: A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.
   fix: Run windeployqt, or put it into a folder named platforms next to each of these programs. If the program has no windows, use --allow x.dll --allow a.dll
   same for: tool.exe
 
@@ -385,7 +385,7 @@ warning: app.exe and 1 more program may not start: msvcr90.dll and a.dll are not
   same for: tool.exe
 
 warning: app.exe and 1 more program will not start: debug build, and vcruntime140d.dll and a.dll are missing
-  why: Only Visual Studio installs them. Users do not have them.
+  why: They come with Visual Studio or the Windows SDK. Users have neither.
   fix: Build the Release configuration and ship that.
   same for: tool.exe
 
@@ -426,9 +426,9 @@ warning: app.exe and 1 more program need .NET Framework 3.5
 
 warning: 3 DLLs are missing, but no program needs them to start
   x.dll, needed by app.exe
-  x.dll, needed by app.exe
+  x.dll, needed by app.exe (only there for x86)
   jvm.dll, needed by app.exe (Java installs it)
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  why: Not in the package, or only for another processor, and not part of Windows 10 22H2. What needs them does not load, or fails when it first uses them.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
 
 2 files checked for Windows 10 22H2 and later: 22 errors, 27 warnings
@@ -442,28 +442,28 @@ DLLs that a program loads by name while running cannot be seen here.
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: python3.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2. Python installs them.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Put them next to each of these programs. If users have to install them themselves, say so in your README and add python3.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package has them only for x86, and a new Windows does not have them.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put them next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).%0Asame for: b.exe, c.exe and tool.exe
-::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll does not have f, g%0Awhy: lib/between.dll was built with another version of this DLL.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll does not have f%0Awhy: lib/between.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
-::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll is for x86, not for x64%0Awhy: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put the x64 version of x.dll next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll does not have f, g%0Awhy: lib/between.dll was built with another copy of this DLL.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll does not have f%0Awhy: lib/between.dll was built with another copy of this DLL. Windows has its own copy, and it may use that one.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship the x.dll that lib/between.dll was built with.%0Asame for: b.exe, c.exe and tool.exe
+::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll is for x86, not for x64%0Awhy: The one in the package is lib/x.dll, and an x64 program cannot load it.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put the x64 version of x.dll next to each of these programs.%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in the folder lib, but Windows does not look there.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: vcruntime140.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Put them next to each of these programs, together with n1.dll and n2.dll, which vcruntime140.dll needs. Or link the runtime into every file that needs it, if you build them all yourself (/MT in Visual C++, crt-static in Rust).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which vcruntime140.dll needs.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which vcruntime140.dll needs.%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: msvcr120.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Put them next to each of these programs, together with n1.dll and n2.dll, which msvcr120.dll needs. Or link the runtime into every file that needs it, if you build them all yourself (/MT).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which msvcr120.dll needs.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which msvcr120.dll needs.%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: libgcc_s_seh-1.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2.%0Ahow: app.exe -> lib/between.dll -> libgcc_s_seh-1.dll%0Afix: Put them next to each of these programs, together with n1.dll and n2.dll, which libgcc_s_seh-1.dll needs. Or link with -static, if you build every file that needs them yourself.%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe will not work: vcruntime140.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need. How the program loads that file decides in which of the two Windows looks. Or link the runtime into every file that needs it, if you build them all yourself (/MT in Visual C++, crt-static in Rust).%0Asame for: lib/own.dll
-::warning title=rsCleanPC::app.exe may not work: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.%0Asame for: lib/own.dll
+::warning title=rsCleanPC::app.exe may not work: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.%0Ahow: app.exe -> lib/between.dll -> vcruntime140.dll%0Afix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.%0Asame for: lib/own.dll
 ::error title=rsCleanPC::app.exe will not work: msvcr120.dll and a.dll are missing%0Awhy: They belong to the Visual C++ runtime. The package does not have them, and neither does a new Windows.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need. How the program loads that file decides in which of the two Windows looks. Or link the runtime into every file that needs it, if you build them all yourself (/MT).%0Asame for: lib/own.dll
-::warning title=rsCleanPC::app.exe may not work: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.%0Asame for: lib/own.dll
+::warning title=rsCleanPC::app.exe may not work: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run%0Awhy: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.%0Ahow: app.exe -> lib/between.dll -> msvcr120.dll%0Afix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.%0Asame for: lib/own.dll
 ::error title=rsCleanPC::app.exe will not work: libgcc_s_seh-1.dll and a.dll are missing%0Awhy: They are not in the package and not part of Windows 10 22H2.%0Ahow: app.exe -> lib/between.dll -> libgcc_s_seh-1.dll%0Afix: Put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need. Or link with -static, if you build every file that needs them yourself.%0Asame for: lib/own.dll
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll%0Awhy: It is only part of Windows 11 25H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.%0Ahow: app.exe -> lib/between.dll -> vulkan-1.dll%0Afix: Say in your README that users need a graphics driver, and add vulkan-1.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions Python installs it.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::3 DLLs that are needed later are not in the package and not part of Windows. The log has the names.
+::warning title=rsCleanPC::3 DLLs that are needed later are missing. The log has the names.
 ::stop-commands::token
 error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
   why: They are not in the package and not part of Windows 10 22H2.
@@ -508,25 +508,25 @@ error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs may not start: x.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   how: app.exe -> lib/between.dll -> x.dll
   fix: Tell users to run it first, or link the runtime into your program (/MT in Visual C++, crt-static in Rust).
   same for: b.exe, c.exe and tool.exe
 
 error: app.exe and 3 more programs will not start: x.dll and a.dll does not have f, g
-  why: lib/between.dll was built with another version of this DLL.
+  why: lib/between.dll was built with another copy of this DLL.
   how: app.exe -> lib/between.dll -> x.dll
   fix: Ship the x.dll that lib/between.dll was built with.
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs may not start: x.dll and a.dll does not have f
-  why: lib/between.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  why: lib/between.dll was built with another copy of this DLL. Windows has its own copy, and it may use that one.
   how: app.exe -> lib/between.dll -> x.dll
   fix: Ship the x.dll that lib/between.dll was built with.
   same for: b.exe, c.exe and tool.exe
 
 error: app.exe and 3 more programs will not start: x.dll and a.dll is for x86, not for x64
-  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  why: The one in the package is lib/x.dll, and an x64 program cannot load it.
   how: app.exe -> lib/between.dll -> x.dll
   fix: Put the x64 version of x.dll next to each of these programs.
   same for: b.exe, c.exe and tool.exe
@@ -562,7 +562,7 @@ error: app.exe and 3 more programs will not start: vcruntime140.dll and a.dll ar
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs may not start: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   how: app.exe -> lib/between.dll -> vcruntime140.dll
   fix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which vcruntime140.dll needs.
   same for: b.exe, c.exe and tool.exe
@@ -574,7 +574,7 @@ error: app.exe and 3 more programs will not start: msvcr120.dll and a.dll are mi
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs may not start: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   how: app.exe -> lib/between.dll -> msvcr120.dll
   fix: Tell users to run it first, or put them next to each of these programs, together with n1.dll and n2.dll, which msvcr120.dll needs.
   same for: b.exe, c.exe and tool.exe
@@ -592,7 +592,7 @@ error: app.exe will not work: vcruntime140.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: app.exe may not work: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   how: app.exe -> lib/between.dll -> vcruntime140.dll
   fix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
@@ -604,7 +604,7 @@ error: app.exe will not work: msvcr120.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: app.exe may not work: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   how: app.exe -> lib/between.dll -> msvcr120.dll
   fix: Tell users to run it first, or put them next to the program and next to app.exe, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
@@ -635,9 +635,9 @@ warning: app.exe and 3 more programs may not start: some versions of Windows do 
 
 warning: 3 DLLs are missing, but no program needs them to start
   x.dll, needed by app.exe
-  x.dll, needed by app.exe
+  x.dll, needed by app.exe (only there for x86)
   jvm.dll, needed by app.exe (Java installs it)
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  why: Not in the package, or only for another processor, and not part of Windows 10 22H2. What needs them does not load, or fails when it first uses them.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into allow.
 
 2 files checked for Windows 10 22H2 and later: 17 errors, 14 warnings
@@ -654,11 +654,11 @@ error: own.dll will not load: x.dll is missing
   fix: Put it next to own.dll. If users have to install it themselves, say so in your README and use --allow x.dll
 
 warning: own.dll may not load: x.dll is missing
-  why: It is not in the package and not part of Windows 10 22H2. The program that loads this DLL would have to bring it.
+  why: It is not in the package and not part of Windows 10 22H2. The program that loads this DLL may bring it.
   fix: Put it next to own.dll, unless that program brings it. Then use --allow x.dll
 
 warning: own.dll may not load: x.dll is missing
-  why: The package has it only for x86, and it is not part of Windows 10 22H2. The program that loads this DLL would have to bring it.
+  why: The package has it only for x86, and it is not part of Windows 10 22H2. The program that loads this DLL may bring it.
   fix: Put it next to own.dll, unless that program brings it. Then use --allow x.dll
 
 error: own.dll will not load: libstdc++-6.dll is missing
@@ -686,19 +686,19 @@ error: own.dll will not load: x.dll is missing
   fix: Put it next to own.dll. Or link the runtime into own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust). If the program that loads this DLL brings it, use --allow x.dll
 
 warning: own.dll may not load: x.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to own.dll.
 
 error: own.dll will not load: x.dll does not have f, g
-  why: own.dll was built with another version of this DLL.
+  why: own.dll was built with another copy of this DLL.
   fix: Ship the x.dll that own.dll was built with.
 
 warning: own.dll may not load: x.dll does not have f
-  why: own.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  why: own.dll was built with another copy of this DLL. Windows has its own copy, and it may use that one.
   fix: Ship the x.dll that own.dll was built with.
 
 error: own.dll will not load: x.dll is for x86, not for x64
-  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  why: The one in the package is lib/x.dll, and an x64 program cannot load it.
   fix: Put the x64 version of x.dll next to own.dll.
 
 error: own.dll will not load: x.dll is in another folder
@@ -722,7 +722,7 @@ error: own.dll will not load: vcruntime140.dll is missing
   fix: Put it next to own.dll. Or link the runtime into lib/own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust). If the program that loads this DLL brings it, use --allow vcruntime140.dll
 
 warning: own.dll may not load: vcruntime140.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to own.dll.
 
 error: own.dll will not load: msvcr120.dll is missing
@@ -730,7 +730,7 @@ error: own.dll will not load: msvcr120.dll is missing
   fix: Put it next to own.dll. Or link the runtime into lib/own.dll, if you build it yourself (/MT). If the program that loads this DLL brings it, use --allow msvcr120.dll
 
 warning: own.dll may not load: msvcr120.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to own.dll.
 
 error: own.dll will not load: libgcc_s_seh-1.dll is missing
@@ -742,7 +742,7 @@ error: own.dll will not work: vcruntime140.dll is missing
   fix: Put it next to the program and next to own.dll. How the program loads that file decides in which of the two Windows looks. Or link the runtime into lib/own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust). If the program that loads this DLL brings it, use --allow vcruntime140.dll
 
 warning: own.dll may not work: vcruntime140.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to the program and next to own.dll.
 
 error: own.dll will not work: msvcr120.dll is missing
@@ -750,7 +750,7 @@ error: own.dll will not work: msvcr120.dll is missing
   fix: Put it next to the program and next to own.dll. How the program loads that file decides in which of the two Windows looks. Or link the runtime into lib/own.dll, if you build it yourself (/MT). If the program that loads this DLL brings it, use --allow msvcr120.dll
 
 warning: own.dll may not work: msvcr120.dll is only there after vc_redist.x64.exe has run
-  why: It belongs to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: It belongs to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put it next to the program and next to own.dll.
 
 error: own.dll will not work: libgcc_s_seh-1.dll is missing
@@ -784,12 +784,12 @@ error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: x.dll and a.dll are missing
-  why: They are not in the package and not part of Windows 10 22H2. The program that loads these DLLs would have to bring them.
+  why: They are not in the package and not part of Windows 10 22H2. The program that loads these DLLs may bring them.
   fix: Put them next to each of these DLLs, unless that program brings them. Then use --allow x.dll --allow a.dll
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: x.dll and a.dll are missing
-  why: The package has them only for x86, and they are not part of Windows 10 22H2. The program that loads these DLLs would have to bring them.
+  why: The package has them only for x86, and they are not part of Windows 10 22H2. The program that loads these DLLs may bring them.
   fix: Put them next to each of these DLLs, unless that program brings them. Then use --allow x.dll --allow a.dll
   same for: tool.exe
 
@@ -824,22 +824,22 @@ error: own.dll and 1 more DLL will not load: x.dll and a.dll are missing
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: x.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to each of these DLLs.
   same for: tool.exe
 
 error: own.dll and 1 more DLL will not load: x.dll and a.dll does not have f, g
-  why: own.dll was built with another version of this DLL.
+  why: own.dll was built with another copy of this DLL.
   fix: Ship the x.dll that own.dll was built with.
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: x.dll and a.dll does not have f
-  why: own.dll was built with another version of this DLL. Windows has its own copy, and it may use that one.
+  why: own.dll was built with another copy of this DLL. Windows has its own copy, and it may use that one.
   fix: Ship the x.dll that own.dll was built with.
   same for: tool.exe
 
 error: own.dll and 1 more DLL will not load: x.dll and a.dll is for x86, not for x64
-  why: An x64 program can only load x64 DLLs. The one in the package is lib/x.dll.
+  why: The one in the package is lib/x.dll, and an x64 program cannot load it.
   fix: Put the x64 version of x.dll next to each of these DLLs.
   same for: tool.exe
 
@@ -869,7 +869,7 @@ error: own.dll and 1 more DLL will not load: vcruntime140.dll and a.dll are miss
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to each of these DLLs, together with n1.dll and n2.dll, which vcruntime140.dll needs.
   same for: tool.exe
 
@@ -879,7 +879,7 @@ error: own.dll and 1 more DLL will not load: msvcr120.dll and a.dll are missing
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to each of these DLLs, together with n1.dll and n2.dll, which msvcr120.dll needs.
   same for: tool.exe
 
@@ -894,7 +894,7 @@ error: own.dll will not work: vcruntime140.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: own.dll may not work: vcruntime140.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to the program and next to own.dll, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
 
@@ -904,7 +904,7 @@ error: own.dll will not work: msvcr120.dll and a.dll are missing
   same for: lib/own.dll
 
 warning: own.dll may not work: msvcr120.dll and a.dll are only there after vc_redist.x64.exe has run
-  why: They belong to the Visual C++ runtime. Nothing in the package shows that users run the installer.
+  why: They belong to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.
   fix: Tell users to run it first, or put them next to the program and next to own.dll, together with n1.dll and n2.dll, which these need.
   same for: lib/own.dll
 
@@ -989,16 +989,16 @@ DLLs that a program loads by name while running cannot be seen here.
 === one that is needed later
 warning: 1 DLL is missing, but no program needs it to start
   own.dll, needed by a.dll
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs it will not work.
+  why: Not in the package and not part of Windows 10 22H2. What needs it does not load, or fails when it first uses it.
   fix: Ship it, or leave out the files that need it. What users install themselves can go into --allow.
 
 1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
 DLLs that a program loads by name while running cannot be seen here.
-::warning title=rsCleanPC::1 DLL that is needed later is not in the package and not part of Windows. The log has the names.
+::warning title=rsCleanPC::1 DLL that is needed later is missing. The log has the names.
 ::stop-commands::token
 warning: 1 DLL is missing, but no program needs it to start
   own.dll, needed by a.dll
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs it will not work.
+  why: Not in the package and not part of Windows 10 22H2. What needs it does not load, or fails when it first uses it.
   fix: Ship it, or leave out the files that need it. What users install themselves can go into allow.
 
 1 file checked for Windows 10 22H2 and later: 0 errors, 1 warning
@@ -1009,17 +1009,17 @@ DLLs that a program loads by name while running cannot be seen here.
 warning: 2 DLLs are missing, but no program needs them to start
   own.dll, needed by a.dll
   jvm.dll, needed by a.dll and 2 more (Java installs it)
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  why: Not in the package and not part of Windows 10 22H2. What needs them does not load, or fails when it first uses them.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into --allow.
 
 1 file checked for Windows 10 22H2 and later: 0 errors, 2 warnings
 DLLs that a program loads by name while running cannot be seen here.
-::warning title=rsCleanPC::2 DLLs that are needed later are not in the package and not part of Windows. The log has the names.
+::warning title=rsCleanPC::2 DLLs that are needed later are missing. The log has the names.
 ::stop-commands::token
 warning: 2 DLLs are missing, but no program needs them to start
   own.dll, needed by a.dll
   jvm.dll, needed by a.dll and 2 more (Java installs it)
-  why: Not in the package and not part of Windows 10 22H2. Whatever needs them will not work.
+  why: Not in the package and not part of Windows 10 22H2. What needs them does not load, or fails when it first uses them.
   fix: Ship them, or leave out the files that need them. What users install themselves can go into allow.
 
 1 file checked for Windows 10 22H2 and later: 0 errors, 2 warnings
@@ -1165,7 +1165,7 @@ nothing was checked: what a .NET DLL needs depends on the program that loads it,
 
 === a warning in an incomplete check
 warning: app.exe may not load: the Qt plugin qwindows.dll is missing
-  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  why: A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.
   fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow qwindows.dll
 
 could not be read, so nothing is known about:
@@ -1176,7 +1176,7 @@ DLLs that a program loads by name while running cannot be seen here.
 
 === the same when warnings fail
 warning: app.exe may not load: the Qt plugin qwindows.dll is missing
-  why: A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.
+  why: A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.
   fix: Run windeployqt, or put it into a folder named platforms next to app.exe. If the program has no windows, use --allow qwindows.dll
 
 could not be read, so nothing is known about:

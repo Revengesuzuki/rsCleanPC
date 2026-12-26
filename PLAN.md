@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -571,6 +571,8 @@ One more was found on the way: a program over 2 GB in a folder was read into mem
 
 4,000 programs that all load the same 400 DLLs were said to take 8 seconds, because each program is followed on its own. Measured again on 26 December, the time depends on how the DLLs are connected. When every program loads all 400 itself, it is 2 seconds. When each DLL loads the next one, it was 39. The way from the program to a DLL was written out for every DLL that was loaded, and is only needed for the few that are reported. Now it is written out only for those, and both cases take less than 2 seconds. 200 programs with a chain of 4,000 DLLs are in `tests/test_hostile.cpp`. That did not finish in a minute before and takes less than a second now. The reports of both versions are the same to the last character for 96,446 random packages from `tests/fuzz_package.cpp`.
 
+libFuzzer ran again on 26 December with the code of 0.3.7, five minutes for each reader: 4.9 million runs on the program reader and 2.1 million on the zip reader. Nothing crashed, hung or read outside a file. With the code of 0.3.8 it was 4.6 and 1.8 million runs, with the same result.
+
 Tried again on 26 December with the code of 0.3.1:
 
 - 150,000 random packages from `tests/fuzz_package.cpp` and 60,000 more with the sanitizers, 0.7 million runs of libFuzzer on the zip reader with the check and the reports behind it, and 2.0 million on the program reader. Nothing crashed. One package had a name in its `.deps.json` with a character that no terminal should get. JSON can write any character as `\u001b`, and only the names in programs and zip files were cleaned. A name could also start a line of its own in the report. Both are fixed, and a test failed first.
@@ -852,6 +854,79 @@ Results, 26 December. 128 releases, 88 of them with a game engine: 33 Unity, 21 
 - Two of the 65 errors and warnings have wrong advice, both in one release. A Python program for x64 brings DLLs for x86 that nothing there can load, and what they lack was to go next to the program too. A runtime for x86 has the same name as the one for x64, so that could even break the program. The folder of the program is only named now when it has a program for the same processor. On all 333 releases of both rounds this and the rule about ICU change the reports of two, those that they were made for.
 - "Put it next to ..." was followed for the 30 cases that have it, and nothing was left missing. Three of them name `vcruntime140_1.dll` or `libwinpthread-1.dll`, which the program does not ask for itself.
 
+## Is the reason right? 0.3.7 on new releases
+
+The last two rounds looked at the errors and at the "fix:" lines. Nobody had checked the sentences after "why:" one by one, and a report with a wrong reason sends its reader to the wrong file.
+
+Rule, written down on 26 December and put into this repository before any of these releases was opened:
+
+- The list comes from GH Archive, all 2,208 hours from October to December 2025, which no earlier sample used. Only the newest release of each repository in that time counts. One zip of 5 KB to 300 MB is taken from it whose name mentions no other system, no server, no source and no symbols. Names with "win" come first, then those with "64", then the first by name. Of several zips with the same name except for numbers only the first counts.
+- A repository is left out if Scoop's Main or Extras or winget has a download from it on 26 December. The earlier samples from GH Archive had only releases from 2026, so none of those can come back, but an older release of the same project can. That does no harm here, because no earlier sample looked at the reasons. (The first version of this rule left out projects with a later release. The page of GitHub that shows this cannot be read from here, so this was taken back after the names of the files in 2,003 zips had been read, and before the first download.)
+- The list is sorted by repository and shuffled by Python's `random` with seed 20270110. It has 41,206 addresses, and its SHA-256 is `52be90d148aa94f4dbe7597a4f25665114bcd4d9da847c24c850bf6e7764eb9a`.
+- The names of the files in each zip decide its group, as in the last sample. The first 40 Unity, 40 Unreal, 40 Godot and 100 small-engine releases are taken, and the first 60 others with a Windows program or DLL. The sample ends at place 8,000 if a group is not full by then. A zip that cannot be downloaded or read is counted and not replaced.
+- Every zip is checked with 0.3.7 and without any option. Each "why:" line is split into its statements, and each statement is compared with the files by a script with pefile and dnfile, which knows nothing of rscleanpc, and where that does not settle it by reading the files. What it says about Microsoft, Qt or others is compared with their pages.
+- A statement is *wrong* if the files, a page of the maker or a program that was started for this repository contradict it. It is *not shown* if it names a cause and the files show neither that one nor another.
+- If a reason of the report has fewer than five cases in the sample, more are looked for in the other releases of the list up to the same place: the next 300 of the group "others" are checked, and only the lines with such a reason are read.
+- Every cause of a wrong statement is corrected, with a failing test first. If more than 1 in 50 lines are wrong, a second round follows with releases that nobody has opened.
+
+These doubts came up while the sentences were read for this, before the first download. They stay in 0.3.7 for the measurement:
+
+- "Nothing in the package shows that users run the installer": only the programs are searched for its name, not a README or a script.
+- "No file in the package mentions it", about `qwindows.dll`: that was never looked up in the package.
+- "Only Visual Studio installs them", about debug DLLs: `ucrtbased.dll` [is part of the Windows SDK](https://devblogs.microsoft.com/cppblog/introducing-the-universal-crt/), which can be installed alone.
+- "An x64 program can only load x64 DLLs": 0.3.7 itself knows an exception.
+- "Whatever needs them will not work", about DLLs that no program needs at its start: some are only loaded when a certain function is called, so the rest of the file may work.
+- "It was built with another version of this DLL": that is a guess from a missing function.
+- "The program that loads this DLL would have to bring it": the author may as well have forgotten it.
+
+Results, 26 December. 84 of the hours in the archive have no release with a zip. The list was read up to place 8,000. 1,832 of these addresses no longer exist, and 2,908 zips have no Windows files. There were only 35 Godot and 2 Unreal releases, so the sample has 237 releases, 177 of them made with a game engine. All could be downloaded. 151 "why:" lines are in 83 of the reports.
+
+| What the line says | Lines | Wrong | What was wrong |
+|---|---|---|---|
+| the Visual C++ runtime is missing | 61 | 0 | |
+| .NET is not in the package, and users get a message without it | 28 | 6 | the settings say `"rollForward": "Major"`, so a newer .NET will do as well |
+| a DLL is missing | 17 | 0 | |
+| nobody needs these DLLs at the start | 14 | 1 | "Not in the package": it was there for another processor |
+| the runtime is older than the compiler | 12 | 0 | |
+| a DLL is in another folder | 6 | 0 | |
+| Windows Server has the runtime of 2005 or 2008 | 5 | 0 | |
+| only Visual Studio installs the debug runtime | 4 | 4 | the Windows SDK has `ucrtbased.dll` too |
+| a DLL lacks a function | 2 | 0 | |
+| .NET Framework 3.5, a DLL that some versions of Windows have | 2 | 0 | |
+
+- So 11 of 151 lines are wrong, or 7%. For one more, a patch for a game that lacks `libcrypto-1_1.dll`, the files do not show whether the program brings it.
+- `rollForward` is in the project templates of MonoGame, and all 6 are such games. The author who followed the report would have told users to install .NET 6, which is no longer supported, although .NET 8 or 10 is enough. [Microsoft describes the setting](https://learn.microsoft.com/dotnet/core/versions/selection).
+- Windows Server has the runtime of 2005 and 2008 for x86 as well, which most of these programs need. The log of the job `start` shows the folders.
+
+Sixteen reasons had fewer than five cases. 300 more releases had 14 lines with one of them. That was still not enough for most, so another 1,200 were checked, which the rule did not ask for. One of them could not be downloaded, so in all that is 1,736 releases.
+
+- 26 lines in one release said that plugins of Qt "will not work", because `Qt5Core.dll` lacks functions. The package has two programs, each with its own `Qt5Core.dll` from another compiler. The plugins belong to the second one and were compared with the first. So these were wrong warnings, and not only wrong reasons.
+- `MonoMod.RuntimeDetour.HookGen.dll`, which mods for Unity games bring along, "needs .NET Framework 3.5". It is built like a program but used as a library, and what loads it has its .NET already. Two releases have it.
+- Three lists name DLLs that are only loaded when they are used, such as those of one kind of camera in `OVRPlugin.dll`. "Whatever needs them will not work" is not true there.
+- In the two releases that have an installer of the runtime, no text or script names it. The other reasons that were found are right.
+- In none of the 1,736 is `qwindows.dll` missing, and none has the runtime that crashes in `std::mutex`. So those two sentences were only compared with the documentation.
+- That Windows 11 has `opencl.dll` and since 24H2 `vulkan-1.dll` is only known from the list of rscleanpc. No page of Microsoft was found that says so.
+
+All of this is corrected in 0.3.8, with a failing test first:
+
+- A plugin is compared with the DLLs of the nearest program above it.
+- "or a newer one" follows the .NET version when the settings allow that.
+- A DLL that is there for another processor is listed with "only there for x64".
+- A .NET file that ends in `.dll` gets no warning about its .NET Framework.
+- The sentences from the list of doubts say only what was looked at. For example "The installer is in the package, but no program there seems to run it."
+
+On the 237 releases and on the 503 others that have such a line, no error and no exit code changed, and the headlines of the warnings differ only where they are meant to.
+
+Rule for a second round with this code, written down on 26 December and put into this repository with it before any of these releases was opened: the same list from place 8,001 to 14,000, the first 30 Unity, 30 Unreal, 30 Godot and 70 small-engine releases and the first 40 others. Everything else is as above. No further releases are taken for rare reasons.
+
+Results, 27 December. 1,337 of the 6,000 addresses no longer exist. There were only 23 Godot and 4 Unreal releases, so the sample has 167 releases, 127 of them made with a game engine. 71 of the reports have 107 "why:" lines.
+
+- None of the 107 is wrong. With 0 of 107 the true rate could still be up to 2.8% (one-sided 95% limit).
+- But four errors in two releases are wrong. Both are games made with Unreal Engine 4.26 and 4.27. They need `xinput1_3.dll`, `d3dcompiler_43.dll` and two more of the old DirectX, and the report said that they will not start. The package has `UE4PrereqSetup_x64.exe`, which was taken for an installer of Visual C++ only. It was unpacked with 7-Zip and msitools: a step named `InstallDirectX` brings nine DLLs of the old DirectX, and Visual C++ is in it for x86 as well as x64. The small exe at the top looks for `XINPUT1_3.DLL`, calls it "DirectX Runtime" and asks whether to install it.
+- Two of 167 is less than 1 in 50, but these games are what the tool is for. Since 0.3.8 the DLLs in that installer get the same note as the runtime when a program names the installer.
+- `UEPrereqSetup_x64.exe` of Unreal Engine 5 was in none of these packages, so nobody has looked into it. A game that needs one of those DLLs and has that installer still gets an error.
+- `DXSETUP.exe`, which some games bring along, is not known either. Of the five releases in all rounds that lack a DLL of the old DirectX, the other three have no installer at all.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -912,7 +987,7 @@ Before the next measurement the lines that are different since 0.3.3 were read a
 
 Of 7 changes in the one line of `action.yml` that is new, 3 were not noticed. A path with two pairs of `[ ]` is in the test now, and the third change makes no difference. All of these tests passed on the code as it was, so there was no mistake to correct.
 
-The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference.
+The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference. Of the conditions that are new in 0.3.8, 29 were changed by hand. Two changes showed a missing test, which is there now, and two showed code that was not needed.
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
@@ -1001,9 +1076,12 @@ Results, 26 December. The 60th was at place 145.
 | the same, and the third lacks one of the functions | 0xC0000139 | error |
 | the same, and the third is called `last.part.dll` | 0xC0000135 | error |
 
+| own DLL is for x86 or x64 and has only data, since 0.3.8 | starts | no errors |
+| the same, and the DLL has a function that nothing calls | 0xC000007B | error |
+
 The first try showed why a developer's PC is no test: the program without its runtime started, because some other program had the DLL in a folder of `PATH`.
 
-The job was run again for 0.3.3 on 26 December. All 14 programs gave the results in the table.
+The job was run again for 0.3.3 on 26 December, and once more after 0.3.7 with the last four programs. All 14 older ones gave the results in the table. Of the new ones, those whose DLL has only data started, and 0.3.7 had an error for them. Since 0.3.8 it has none.
 
 After these changes the 120 arm64 releases have the same 14 with errors, and warnings in 9.
 

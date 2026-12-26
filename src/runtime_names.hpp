@@ -48,6 +48,10 @@ std::vector<std::string> runtimeNeeds(std::string_view dll, uint16_t machine);
 // What a program built with /openmp:llvm needs. It lies in a folder of Visual Studio named debug_nonredist.
 bool isLlvmOpenMp(std::string_view dll);
 
+// The installer of Unreal Engine 4. It has Visual C++ for x64 and x86, and the parts of the old DirectX for which the second one says yes.
+bool isUnreal4Installer(std::string_view file);
+bool isInUnreal4Installer(std::string_view dll);
+
 // vc_redist.x64.exe and older names
 bool isRuntimeInstaller(std::string_view file);
 

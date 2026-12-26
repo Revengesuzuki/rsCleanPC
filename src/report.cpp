@@ -68,22 +68,22 @@ std::string reason(const Finding& f, const std::string& windows) {
   const std::string them = many ? "them" : "it", source(installedBy(f.dlls.front()).who);
   switch (f.rule) {
     case Rule::missingRuntime:
-      if (!f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. Nothing in the package shows that users run the installer.";
+      if (!f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The installer is in the package, but no program there seems to run it.";
       if (!f.has.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package has " + them + " only for " + f.has + ", and a new Windows does not have " + them + ".";
       return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package does not have " + them + ", and neither does a new Windows.";
     case Rule::missingDll: {
       const std::string they = many ? "they are" : "it is";
       const std::string s = f.has.empty() ? capital(they) + " not in the package and not part of " : "The package has " + them + " only for " + f.has + ", and " + they + " not part of ";
-      return s + windows + "." + (!source.empty() ? " " + capital(source) + " installs " + them + (isLlvmOpenMp(f.dlls.front()) ? ", and Microsoft does not allow giving " + them + " to users." : ".") : f.error ? "" : " The program that loads " + theDll(f) + " would have to bring " + them + ".");
+      return s + windows + "." + (!source.empty() ? " " + capital(source) + " installs " + them + (isLlvmOpenMp(f.dlls.front()) ? ", and Microsoft does not allow giving " + them + " to users." : ".") : f.error ? "" : " The program that loads " + theDll(f) + " may bring " + them + ".");
     }
     case Rule::debugRuntime:
-      if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
-      return std::string("Only Visual Studio installs ") + (many ? "them" : "it") + ". Users do not have " + (many ? "them." : "it.");
+      if (!f.error && !f.detail.empty()) return std::string(many ? "They are" : "It is") + " for developers, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
+      return std::string(many ? "They come" : "It comes") + " with Visual Studio or the Windows SDK. Users have neither.";
     case Rule::missingFunction: {
-      const std::string s = f.chain[f.chain.size() - 2] + " was built with another version of this DLL.";
+      const std::string s = f.chain[f.chain.size() - 2] + " was built with another copy of this DLL.";
       return f.has.empty() ? s : s + " Windows has its own copy, and it may use that one.";
     }
-    case Rule::wrongProcessor: return "An " + f.wants + " program can only load " + f.wants + " DLLs. The one in the package is " + f.detail + ".";
+    case Rule::wrongProcessor: return "The one in the package is " + f.detail + ", and an " + f.wants + " program cannot load it.";
     case Rule::otherFolder: {
       const std::string folder = folderOf(f.detail);
       const std::string where = many ? "They are in the package " + (folder.empty() ? "in its top folder" : "in the folder " + folder) : "It is in the package as " + f.detail;
@@ -92,7 +92,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     }
     case Rule::someWindows: return "It is only part of " + f.detail + "." + (source.empty() ? "" : " On other versions " + source + " installs it.");
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
-    case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
+    case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
     case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.";
     case Rule::dotNetReference:
@@ -247,12 +247,14 @@ std::string annotation(bool error, const std::string& text) {
 static std::string text(const Report& r, const Options& o, bool warningsFail, bool action) {
   std::string s, later;
   size_t laterCount = 0;
+  bool elsewhere = false;  // one of them is there for another processor
   const std::string windows = oldestWindows(o);
   const bool library = !r.programs;
   for (const Finding& f : r.findings) {
     if (f.isOnlyListed(library)) {
       later += "  " + f.dlls.front() + ", needed by " + f.chain.front();
       if (f.neededBy.size() > 1) later += " and " + std::to_string(f.neededBy.size() - 1) + " more";
+      if (!f.has.empty()) later += " (only there for " + f.has + ")", elsewhere = true;
       if (const Installer i = installedBy(f.dlls.front()); !i.who.empty()) later += " (" + std::string(i.who) + " installs it)";
       later += "\n";
       laterCount++;
@@ -263,7 +265,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   if (!later.empty()) {
     const bool many = laterCount > 1;
     s += "warning: " + count(laterCount, "DLL is", "DLLs are") + " missing, but no program needs " + (many ? "them" : "it") + " to start\n" + later;
-    s += "  why: Not in the package and not part of " + windows + ". Whatever needs " + (many ? "them" : "it") + " will not work.\n";
+    s += "  why: Not in the package" + std::string(elsewhere ? ", or only for another processor," : "") + " and not part of " + windows + ". What needs " + (many ? "them" : "it") + " does not load, or fails when it first uses " + (many ? "them" : "it") + ".\n";
     s += "  fix: Ship " + std::string(many ? "them" : "it") + ", or leave out the files that need " + (many ? "them" : "it") + ". What users install themselves can go into " + (action ? "allow" : "--allow") + ".\n\n";
   }
   if (!r.unread.empty()) {
@@ -307,7 +309,7 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
     message.pop_back();
     s += annotation(f.error, message);
   }
-  if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
+  if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " missing. The log has the names.");
   if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
   if (!r.checked) s += annotation(true, nothingChecked(r));
   return utf8Only(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");

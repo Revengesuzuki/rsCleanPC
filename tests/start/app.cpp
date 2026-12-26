@@ -17,6 +17,10 @@ __declspec(dllimport) int second();
 extern "C" __declspec(dllimport) void* _encoded_null();
 #endif
 
+#ifdef USE_VALUE
+extern "C" __declspec(dllimport) const int value;
+#endif
+
 int main(int argc, char**) {
   try {
     std::string s(size_t(argc) + 40, 'x');
@@ -33,6 +37,9 @@ int main(int argc, char**) {
     SetErrorMode(SEM_FAILCRITICALERRORS);
     if (!LoadLibraryExW(L"data.dll", nullptr, LOAD_LIBRARY_AS_DATAFILE)) return 7;
     if (LoadLibraryW(L"data.dll")) return 8;
+#endif
+#ifdef USE_VALUE
+    if (value != 7) return 10;
 #endif
 #ifdef USE_VERSION
     if (!GetFileVersionInfoSizeW(L"kernel32.dll", nullptr)) return 9;

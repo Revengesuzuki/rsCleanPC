@@ -34,6 +34,7 @@ struct RuntimeInstaller {
   std::string path;
   int version = 0;       // 140 or 120 and so on, 0 when unknown
   uint16_t machine = 0;  // what it installs for, 0 when the name does not say
+  bool directX = false;  // it brings parts of the old DirectX as well
 };
 
 struct Package {
