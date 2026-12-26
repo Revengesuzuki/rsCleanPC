@@ -42,4 +42,39 @@ int main() {
   args.version = JNI_VERSION_1_8;
   return JNI_GetDefaultJavaVMInitArgs(&args) == JNI_OK ? 0 : 5;
 }
+
+#elif defined(USE_CPP)
+// /d2FH4- keeps vcruntime140_1.dll out of the program, but not out of msvcp140.dll
+#include <iostream>
+int main() {
+  std::cout << "started" << std::endl;
+  return 0;
+}
+
+#elif defined(USE_PLUGIN)
+#include <windows.h>
+#include <string>
+int main() {
+  wchar_t path[MAX_PATH];
+  GetModuleFileNameW(nullptr, path, MAX_PATH);
+  std::wstring plugin = path;
+  plugin = plugin.substr(0, plugin.rfind(L'\\')) + L"\\plugins\\plugin.dll";
+#ifdef ALTERED
+  const DWORD flags = LOAD_WITH_ALTERED_SEARCH_PATH;
+#else
+  const DWORD flags = 0;
+#endif
+  return LoadLibraryExW(plugin.c_str(), nullptr, flags) ? 0 : int(GetLastError());
+}
+
+#elif defined(USE_DATA)
+extern "C" __declspec(dllimport) const int value;
+int main() { return value == 7 ? 0 : 5; }
+
+#elif defined(DATA)
+extern "C" __declspec(dllexport) const int value = 7;
+
+#elif defined(PLUGIN)
+#include <vcruntime_string.h>
+extern "C" __declspec(dllexport) int run(const char* a, const char* b) { return memcmp(a, b, 100); }
 #endif
