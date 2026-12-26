@@ -82,13 +82,26 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: |
           cmake -S tests/start -B start -A ARM64
-          cmake --build start --config Release --parallel --target static dynamic debug shipped withlib nolib oldlib wronglib subfolder delayed passed passedgone passedold passeddots
+          cmake --build start --config Release --parallel --target static dynamic debug shipped withlib nolib oldlib wronglib subfolder delayed passed passedgone passedold passeddots data_x86 data_x64 code_x86 code_x64
       - shell: pwsh
         run: |
           $expected = [ordered]@{ static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"; nolib = "fails 1"
             oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"
-            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
+            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1"
+            data_x86 = "starts 1"; data_x64 = "starts 1"; code_x86 = "fails 1"; code_x64 = "fails 1" }
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
+          # DLLs for other processors, with only a number and with a function that nothing calls
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          foreach ($processor in "x86", "x64") {
+            $tools = (Get-Item "$vs/VC/Tools/MSVC/*/bin/Host*/$processor/cl.exe" | Select-Object -Last 1).DirectoryName
+            foreach ($kind in "data", "code") {
+              $folder = "start/cases/${kind}_$processor"
+              & "$tools/cl.exe" /nologo /c /DDATA $(if ($kind -eq "code") { "/DCODE" } else { "/DPLAIN" }) tests/start/advice.cpp "/Fo$folder/data.obj"
+              & "$tools/link.exe" /nologo /DLL /NOENTRY /NODEFAULTLIB "/MACHINE:$processor" "/OUT:$folder/data.dll" "$folder/data.obj"
+              if ($LASTEXITCODE) { exit 1 }
+              Remove-Item "$folder/*" -Exclude app.exe, data.dll
+            }
+          }
           Get-ChildItem C:/Windows/System32 -File | Where-Object Name -match '^(vcruntime140|msvcp140|ucrtbased)' | ForEach-Object {
             takeown /f $_.FullName | Out-Null
             icacls $_.FullName /grant "*S-1-5-32-544:F" | Out-Null
