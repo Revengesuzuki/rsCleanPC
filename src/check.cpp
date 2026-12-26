@@ -5,6 +5,7 @@
 #include "runtime_names.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -84,8 +85,13 @@ class Checker {
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
     if (library) findHostDlls(dlls);
-    for (size_t i : library ? dlls : programs)
-      if (!hasNoCode(i)) start(i);
+    for (size_t i : library ? dlls : programs) {
+      if (hasNoCode(i)) continue;
+      start(i);
+      if (steps_ <= o_.maxSteps) continue;
+      r_.unread.push_back({file(i).path, "the files of this package load each other too often to follow all of them"});
+      break;
+    }
     root_.reset();
     for (size_t i : dlls)
       if (!started_.contains(i)) later(i);
@@ -289,18 +295,17 @@ class Checker {
 
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
-    forwards_.clear();
     root_ = root;
     parents_ = {{root, {root, 1}}};
     const Folders folders = searchFolders({file(root).folder}, root);
     std::vector<size_t> queue{root};
+    // the file that loads the next one is not always the one that is looked at, because functions can be passed on
+    const auto follow = [&](size_t from, size_t next) {
+      if (parents_.try_emplace(next, from, parents_.at(from).second + 1).second) queue.push_back(next);
+    };
     for (size_t at = 0; at < queue.size(); at++) {
       const size_t i = queue[at];
       started_.insert(i);
-      const size_t length = parents_.at(i).second + 1;
-      auto follow = [&](size_t next) {
-        if (parents_.try_emplace(next, i, length).second) queue.push_back(next);
-      };
       for (const ImportedDll& d : file(i).pe.imports)
         if (!d.delayed) resolve(i, d, folders, true, {i, {withExtension(d.name)}}, follow);
     }
@@ -350,7 +355,7 @@ class Checker {
       return;
     }
     for (const ImportedDll& d : file(i).pe.imports)
-      if (!d.delayed) resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t) {});
+      if (!d.delayed) resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t, size_t) {});
   }
 
   void delayed(size_t i) {
@@ -360,13 +365,14 @@ class Checker {
       if (!d.delayed || d.name.ends_with(".exe")) continue;
       // older msvcp140.dll files name concrt140.dll for a few rarely used functions
       if (visualCppRuntime(file(i).name) && visualCppRuntime(withExtension(d.name))) continue;
-      resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t) {});
+      resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t, size_t) {});
     }
   }
 
   template <class Follow>
   void resolve(size_t from, const ImportedDll& d, const Folders& folders, bool atStart, const Way& way, Follow follow) {
     const std::string dll = withExtension(d.name);
+    steps_ += 10 + d.functions.size();
     if (isApiSet(dll)) {
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
       return;
@@ -423,12 +429,12 @@ class Checker {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
         }
-        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll) || !maybeFromHost_.contains(dll)), dll, dll, "", way, from, f.detail);
+        report(Rule::missingDll, atStart && (isMinGwRuntime(dll) || !maybeFromHost_.contains(dll)), dll, dll, "", way, from, f.detail);
         return;
     }
     // a runtime next to some other program says nothing about this file
     if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
-    follow(f.file);
+    follow(from, f.file);
     functions(from, d, f.file, folders, atStart, way, follow);
   }
 
@@ -438,6 +444,7 @@ class Checker {
     const PackagedFile& target = file(to);
     if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
     const Exports& known = exportsOf(to);
+    std::map<std::string, ImportedDll> passedOn;
     std::string missing;
     size_t count = 0;
     for (const ImportedFunction& fn : d.functions) {
@@ -455,15 +462,27 @@ class Checker {
       }
       const size_t dot = e->forwardedTo.rfind('.');
       if (dot == std::string::npos) continue;
-      // the function lives in yet another DLL
-      ImportedDll next;
-      next.name = lower(e->forwardedTo.substr(0, dot));
-      if (!forwards_.emplace(to, next.name, atStart).second) continue;
-      Way longer = way;
-      longer.names.back() = target.path;
-      longer.names.push_back(withExtension(next.name));
-      resolve(to, next, folders, atStart, longer, follow);
+      // the function lives in yet another DLL, which can pass it on as well
+      ImportedDll& next = passedOn[lower(e->forwardedTo.substr(0, dot))];
+      const std::string function = e->forwardedTo.substr(dot + 1);
+      if (function.starts_with('#'))
+        next.functions.push_back({"", uint16_t(strtoul(function.c_str() + 1, nullptr, 10))});
+      else
+        next.functions.push_back({function});
     }
+    constexpr size_t kMaxPassedOn = 30;  // only two DLLs that pass it to each other get this far
+    if (way.names.size() < kMaxPassedOn)
+      for (auto& [name, next] : passedOn) {
+        next.name = name;
+        // several functions can end up at the same one
+        const auto key = [](const ImportedFunction& fn) { return std::tie(fn.name, fn.ordinal); };
+        std::sort(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
+        next.functions.erase(std::unique(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) == key(b); }), next.functions.end());
+        Way longer = way;
+        longer.names.back() = target.path;
+        longer.names.push_back(withExtension(name));
+        resolve(to, next, folders, atStart, longer, follow);
+      }
     if (!count) return;
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
@@ -703,6 +722,7 @@ class Checker {
   const Package& p_;
   const Options& o_;
   Report r_;
+  size_t steps_ = 0;  // roughly, one for each function and ten for each DLL
   std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
   std::set<std::string> maybeFromHost_;  // in a package without a program, the DLLs that its plugins need themselves
@@ -716,7 +736,6 @@ class Checker {
   std::set<std::string> dotNetFolders_;  // where the published .NET programs are
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
-  std::set<std::tuple<size_t, std::string, bool>> forwards_;
   std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_, usedSettings_;
   std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
   std::map<std::pair<std::string, std::string>, std::string> firstUser_;  // group and DLL of a warning, and the first file that needs it

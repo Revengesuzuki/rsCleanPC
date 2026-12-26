@@ -13,6 +13,7 @@ namespace cleanpc {
 struct Options {
   int oldestBuild = kDefaultBuild;
   std::set<std::string> allowed;  // lower-case DLL names with their extension, which users install in some other way
+  size_t maxSteps = 200'000'000;  // about half a minute. No real package comes near it, only one that is made for it.
   std::vector<std::string> skipped;  // paths in the package of files that do not have to work, * stands for anything
 };
 
