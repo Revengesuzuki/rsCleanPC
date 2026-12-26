@@ -44,7 +44,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return "debug files in the package: " + dlls;
       return fails + "debug build, and " + dlls + are + " missing";
-    case Rule::missingFunction: return (f.error ? fails : may) + dlls + " does not have " + f.detail;
+    case Rule::missingFunction: return (f.has.empty() ? fails : may) + dlls + " does not have " + f.detail;
     case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
     case Rule::otherFolder: return (f.error ? fails : may) + dlls + are + " in another folder";
     case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
@@ -76,7 +76,7 @@ std::string reason(const Finding& f, const std::string& windows) {
       return std::string("Only Visual Studio installs ") + (many ? "them" : "it") + ". Users do not have " + (many ? "them." : "it.");
     case Rule::missingFunction: {
       const std::string s = f.chain[f.chain.size() - 2] + " was built with another version of this DLL.";
-      return f.error ? s : s + " Windows has its own copy, and it may use that one.";
+      return f.has.empty() ? s : s + " Windows has its own copy, and it may use that one.";
     }
     case Rule::wrongProcessor: return "An " + f.wants + " program can only load " + f.wants + " DLLs. The one in the package is " + f.detail + ".";
     case Rule::otherFolder: {
@@ -163,6 +163,11 @@ std::string oldestWindows(const Options& o) {
   return "Windows";
 }
 
+std::string nothingChecked(const Report& r) {
+  return r.onlyDotNetDlls ? "nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here"
+                          : "nothing was checked: no x86, x64 or arm64 program or DLL could be read";
+}
+
 constexpr size_t kMaxUnread = 20;
 
 // The same escapes as in GitHub's own toolkit.
@@ -214,7 +219,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
 
   const size_t errors = r.errors(), warnings = r.findings.size() - errors;
   if (!r.checked) {
-    s += "nothing was checked: no x86 or x64 program or DLL could be read\n";
+    s += nothingChecked(r) + "\n";
     return s;
   }
   s += count(r.checked, "file", "files") + " checked for " + windows + " and later: " + count(errors, "error", "errors") + ", " + count(warnings, "warning", "warnings");
@@ -239,7 +244,7 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
   }
   if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
   if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
-  if (!r.checked) s += annotation(true, "nothing was checked: no x86 or x64 program or DLL could be read");
+  if (!r.checked) s += annotation(true, nothingChecked(r));
   return utf8Only(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");
 }
 

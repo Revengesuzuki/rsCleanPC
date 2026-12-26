@@ -14,6 +14,7 @@ struct ZipBuilder {
     std::vector<uint8_t> packed;  // empty: stored as it is
     int method = 0, flags = 0;
     bool wide = false;  // sizes in the zip64 field
+    bool again = false;  // uses the data of the entry before instead of its own
   };
   std::vector<Entry> entries;
   std::string before, comment;
@@ -24,13 +25,16 @@ struct ZipBuilder {
     auto put = [](std::vector<uint8_t>& to, uint64_t v, int size) {
       for (int i = 0; i < size; i++) to.push_back(uint8_t(v >> (8 * i)));
     };
+    size_t offset = 0;
     for (const Entry& e : entries) {
       const std::vector<uint8_t>& data = e.packed.empty() ? e.content : e.packed;
-      const size_t offset = f.size() - before.size();
-      put(f, 0x04034B50, 4), put(f, 20, 2), put(f, uint64_t(e.flags), 2), put(f, uint64_t(e.method), 2), put(f, 0, 4), put(f, crc(e.content), 4);
-      put(f, data.size(), 4), put(f, e.content.size(), 4), put(f, e.name.size(), 2), put(f, 0, 2);
-      f.insert(f.end(), e.name.begin(), e.name.end());
-      f.insert(f.end(), data.begin(), data.end());
+      if (!e.again) {
+        offset = f.size() - before.size();
+        put(f, 0x04034B50, 4), put(f, 20, 2), put(f, uint64_t(e.flags), 2), put(f, uint64_t(e.method), 2), put(f, 0, 4), put(f, crc(e.content), 4);
+        put(f, data.size(), 4), put(f, e.content.size(), 4), put(f, e.name.size(), 2), put(f, 0, 2);
+        f.insert(f.end(), e.name.begin(), e.name.end());
+        f.insert(f.end(), data.begin(), data.end());
+      }
 
       put(list, 0x02014B50, 4), put(list, 20, 2), put(list, 20, 2), put(list, uint64_t(e.flags), 2), put(list, uint64_t(e.method), 2), put(list, 0, 4), put(list, crc(e.content), 4);
       put(list, e.wide ? 0xFFFFFFFF : data.size(), 4), put(list, e.wide ? 0xFFFFFFFF : e.content.size(), 4), put(list, e.name.size(), 2);

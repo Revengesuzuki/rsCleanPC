@@ -23,6 +23,9 @@ struct PackagedFile {
   std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 
+constexpr uint64_t kMaxFile = uint64_t(1) << 31;  // Windows cannot load a larger exe or DLL
+constexpr const char* kTooLarge = "it is larger than 2 GB";
+
 struct UnreadFile {
   std::string path, why;
 };

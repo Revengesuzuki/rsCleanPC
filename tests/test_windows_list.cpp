@@ -47,6 +47,10 @@ static void onlySomeBuilds() {
   const DllPresence v = inWindows("vulkan-1.dll", Arch::x64);
   CHECK(v.state == Presence::partly);
   CHECK(v.where == "Windows 11 24H2, Windows 11 25H2");
+  // these two only exist for x64
+  CHECK(state("d3d8thk.dll") == Presence::always && state("d3d8thk.dll", Arch::arm64) == Presence::never);
+  CHECK(state("ntvdm64.dll") == Presence::always && state("ntvdm64.dll", Arch::arm64) == Presence::never);
+  CHECK(state("kernel32.dll", Arch::arm64) == Presence::always && state("mscoree.dll", Arch::arm64) == Presence::always && state("vcruntime140.dll", Arch::arm64) == Presence::never);
   CHECK(state("vulkan-1.dll", Arch::x64, 26100) == Presence::always);
   CHECK(state("msvbvm60.dll", Arch::x86) == Presence::always);
   CHECK(state("msvbvm60.dll", Arch::x64) == Presence::never);

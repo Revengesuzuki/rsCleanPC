@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.11
+- uses: Revengesuzuki/rsCleanPC@v0.2.0
   with:
     path: dist/*.zip
 ```
@@ -93,6 +93,8 @@ The causes are fixed. The 19 were Unreal packages, where the small exe at the to
 
 A last round was 100 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now. With 100 releases, up to 3 in 100 could still have a wrong error.
 
+Then I ran 0.1.11 on 220 releases with .NET or for arm64 or x86, without any option, as somebody does the first time. No error was wrong, and two warnings were. But 57 of the 60 arm64 releases ended with exit code 2, because arm64 was not supported. Since 0.2.0 it is. On 60 more arm64 releases that version had no wrong error and one wrong warning. All of this is fixed.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
@@ -102,6 +104,8 @@ If you get an error for a program that does start on a new Windows, please open 
 Eighteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eighteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor and a DLL without a needed function. rsCleanPC reported an error for each of the eight that did not run and for none of the ten that did.
 
 Sixteen small .NET programs were started there as well. Three asked for a .NET that the container does not have, six lacked a file that .NET needs to start, and one for .NET Framework lacked its own DLL. Those ten did not run. rsCleanPC had an error for the six and a warning for the other four. The remaining six ran. Two of them lacked a DLL that they only need later, and that was a warning. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
+
+Ten small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Six did not run, and rsCleanPC reported an error for each of them and for none of the four that did.
 
 ## Broken on purpose
 
@@ -114,9 +118,9 @@ These are the kinds of mistakes it was written for, and four of the five package
 ## What it cannot tell you
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The exceptions are `qwindows.dll`, which Qt programs need to open a window, and the files of .NET programs described above.
-- It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Files for arm64 are listed as not checked. So are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
+- It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Listed as not checked are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
-- The list does not cover Windows Server or the N editions of Windows.
+- The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
@@ -125,5 +129,7 @@ If you already link the runtime into your program, you will rarely see an error 
 ## Where the list of DLLs comes from
 
 It has 3,931 names, taken from [Winbindex](https://github.com/m417z/winbindex), which indexes Microsoft's own install images from Windows 10 1507 to Windows 11 25H2. The names of the 344 .NET DLLs in Windows come from Microsoft's container image of Windows 10 20H2 and its reference assemblies. [PLAN.md](PLAN.md) describes how the list and the rules were tested.
+
+[CHANGELOG.md](CHANGELOG.md) says what changed in each version.
 
 GPL-3.0-or-later. [NOTICE](NOTICE) names the sources and the additional terms.

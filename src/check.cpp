@@ -48,7 +48,7 @@ class Checker {
         r_.unread.push_back(u);
     }
     std::vector<size_t> programs, dlls, dotNetPrograms;
-    size_t arm = 0, drivers = 0, dotNet = 0, others = 0;
+    size_t drivers = 0, dotNet = 0, others = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
@@ -58,15 +58,13 @@ class Checker {
         drivers++;
         continue;
       }
-      // a .NET program without native code can run as x86 or x64
+      // a .NET program without native code can run as any of them
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
       if (skipped) continue;
       if (pe.isPureDotNet) {
         dotNet++;
-        if (!pe.isDll && (pe.machine == 0x8664 || pe.machine == 0x14C)) dotNetPrograms.push_back(i);
-      } else if (pe.machine == 0xAA64) {
-        arm++;
-      } else if (pe.machine != 0x8664 && pe.machine != 0x14C) {
+        if (!pe.isDll && isSupported(pe.machine)) dotNetPrograms.push_back(i);
+      } else if (!isSupported(pe.machine)) {
         others++;
       } else {
         (pe.isDll ? dlls : programs).push_back(i);
@@ -74,6 +72,7 @@ class Checker {
     }
     r_.programs = programs.size() + dotNetPrograms.size();
     r_.checked = r_.programs + dlls.size();
+    r_.onlyDotNetDlls = !r_.checked && dotNet && !drivers && !others;
 
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
@@ -103,11 +102,10 @@ class Checker {
       r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
                               ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
     note(dotNet, ".NET file", "rscleanpc does not look at the native DLLs it calls", "rscleanpc does not look at the native DLLs they call");
-    note(arm, "arm64 file", "arm64 is not supported yet", "arm64 is not supported yet");
     note(drivers, "driver or boot program", "it does not start like a normal program", "they do not start like normal programs");
     if (const size_t n = p_.containers.size())
       r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " installers or archives: what is inside them is not read, for example " : " installer or archive: what is inside it is not read: ") + p_.containers[0]);
-    note(others, "file for another processor", "only x86 and x64 are supported", "only x86 and x64 are supported");
+    note(others, "file for another processor", "only x86, x64 and arm64 are supported", "only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL", "it uses DLLs from other folders of the package, which only works if the program loads those first",
          "they use DLLs from other folders of the package, which only works if the program loads those first");
     if (const size_t n = p_.notPrograms.size())
@@ -207,7 +205,7 @@ class Checker {
     static constexpr const char* kRuntime[] = {"clrjit.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "system.private.corelib.dll"};
     const auto config = p_.dotNetSettings.find(stem + ".runtimeconfig.json"), deps = p_.dotNetSettings.find(stem + ".deps.json");
     std::set<std::string> files;
-    if (deps != p_.dotNetSettings.end()) files = filesInDeps(deps->second.second, f.pe.machine == 0x8664 ? "win-x64" : "win-x86");
+    if (deps != p_.dotNetSettings.end()) files = filesInDeps(deps->second.second, "win-" + machineName(f.pe.machine));
     const bool own = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](std::string_view dll) { return dll != "hostfxr.dll" && (has(std::string(dll)) || files.contains(std::string(dll))); }) ||
                      (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second));
     // a program with its own runtime starts without this file
@@ -320,7 +318,7 @@ class Checker {
     if (hasNoCode(i)) {
       for (const ImportedDll& d : file(i).pe.imports) {
         const std::string dll = withExtension(d.name);
-        if (!isApiSet(dll) && find(dll, where, file(i).pe.machine).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
+        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
       }
       return;
     }
@@ -347,7 +345,7 @@ class Checker {
       return;
     }
     if (allowed(dll)) return;
-    const Found f = find(dll, folders, file(from).pe.machine);
+    const Found f = find(dll, folders, from);
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
       report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", chain, from);
@@ -443,7 +441,7 @@ class Checker {
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
     const bool alsoWindows = inWindows(target.name, arch(target.pe.machine), o_.oldestBuild).state == Presence::always;
-    report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, chain, from);
+    report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, chain, from, alsoWindows ? "Windows" : "");
   }
 
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
@@ -487,7 +485,15 @@ class Checker {
     return names(from) || (root_ && names(*root_));
   }
 
-  Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
+  // An x64 DLL with a hybrid part belongs to arm64, and there it can use DLLs that are made for both.
+  // https://learn.microsoft.com/windows/arm/arm64x-pe
+  bool fits(size_t from, size_t dll) const {
+    const PeFile &a = file(from).pe, &b = file(dll).pe;
+    return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
+  }
+
+  Found find(const std::string& dll, const Folders& folders, size_t from) {
+    const uint16_t machine = file(from).pe.machine;
     // Windows 10 always uses its own copy of this one
     const DllPresence w = inWindows(dll, arch(machine), o_.oldestBuild);
     if (dll == "ucrtbase.dll" && w.state == Presence::always) return {Place::windows, 0, ""};
@@ -496,11 +502,11 @@ class Checker {
       for (const std::string& folder : folders)
         for (size_t i : it->second) {
           if (file(i).folder != folder) continue;
-          if (file(i).pe.machine == machine) return {Place::package, i, ""};
+          if (fits(from, i)) return {Place::package, i, ""};
           if (!wrong) wrong = i;
         }
       for (size_t i : it->second)
-        if (file(i).pe.machine == machine && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
+        if (fits(from, i) && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
     }
     if (w.state == Presence::always) return {Place::windows, 0, ""};
     if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
@@ -516,14 +522,14 @@ class Checker {
     for (char& c : manifest)
       if (c == '\t' || c == '\r' || c == '\n') c = ' ';
     const size_t own = folders.size();
-    for (size_t at = 0; (at = manifest.find("<dependentassembly", at)) != std::string::npos; at++) {
-      const size_t end = manifest.find("</dependentassembly", at);
-      size_t name = manifest.find(" name=", at);
-      if (end == std::string::npos || name == std::string::npos || name + 7 > end) continue;
-      const char quote = manifest[name + 6];
-      const size_t stop = manifest.find(quote, name + 7);
-      if ((quote != '"' && quote != '\'') || stop == std::string::npos || stop > end) continue;
-      const std::string assembly = manifest.substr(name + 7, stop - name - 7);
+    for (size_t at = 0, end; (at = manifest.find("<dependentassembly", at)) != std::string::npos && (end = manifest.find("</dependentassembly", at)) != std::string::npos; at = end) {
+      const std::string_view element = std::string_view(manifest).substr(at, end - at);
+      const size_t name = element.find(" name=");
+      if (name == std::string_view::npos || name + 7 > element.size()) continue;
+      const char quote = element[name + 6];
+      const size_t stop = element.find(quote, name + 7);
+      if ((quote != '"' && quote != '\'') || stop == std::string_view::npos) continue;
+      const std::string assembly(element.substr(name + 7, stop - name - 7));
       for (size_t i = 0; i < own; i++) folders.push_back(folders[i].empty() ? assembly : folders[i] + "/" + assembly);
     }
     return folders;
@@ -654,7 +660,9 @@ class Checker {
     return it->second;
   }
 
-  static Arch arch(uint16_t machine) { return machine == 0x8664 ? Arch::x64 : Arch::x86; }
+  static bool isSupported(uint16_t machine) { return machine == 0x8664 || machine == 0x14C || machine == 0xAA64; }
+
+  static Arch arch(uint16_t machine) { return machine == 0x14C ? Arch::x86 : machine == 0xAA64 ? Arch::arm64 : Arch::x64; }
 
   static std::string withExtension(const std::string& name) { return name.find('.') == std::string::npos ? name + ".dll" : name; }
 
