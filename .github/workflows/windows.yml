@@ -131,12 +131,12 @@ jobs:
       - shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          # name = does it start, exit code of rscleanpc
+          # name = does it start, exit code of rscleanpc. beside90 fails on every PC, so its author knows without a report.
           $expected = [ordered]@{
             static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
             sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0"
-            manifestfile = "starts 0"; nomanifest = "fails 1"; beside90 = "fails 1"; folder90 = "starts 0"
+            manifestfile = "starts 0"; nomanifest = "fails 1"; beside90 = "fails 0"; folder90 = "starts 0"
             wronglib = "fails 1"; wrongsystem = "starts 0"
             passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
           New-Item -ItemType Directory start/cases/self | Out-Null
