@@ -75,7 +75,14 @@ jobs:
           [Win.Kernel]::SetErrorMode(0x8003) | Out-Null
           $bad = 0
           foreach ($name in $expected.Keys) {
-            $code = (Start-Process "start/cases/$name/app.exe" -ArgumentList --version -PassThru -Wait -WindowStyle Hidden).ExitCode
+            # other programs on this PC have their own runtime in a folder of PATH, and Windows looks there too
+            $start = [Diagnostics.ProcessStartInfo]::new("$PWD/start/cases/$name/app.exe", "--version")
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.WorkingDirectory = "C:/Windows"
+            $start.Environment["PATH"] = "C:/Windows/System32;C:/Windows"
+            $program = [Diagnostics.Process]::Start($start)
+            if ($program.WaitForExit(20000)) { $code = $program.ExitCode } else { $program.Kill(); $code = -1 }
             $text = & build/Release/rscleanpc.exe "start/cases/$name"
             $got = $(if ($code -eq 0) { "starts" } else { "fails" }) + " $LASTEXITCODE"
             $line = "{0,-10} {1,-10} expected {2,-10} code 0x{3:X8}" -f $name, $got, $expected[$name], $code
