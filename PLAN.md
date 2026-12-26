@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -674,6 +674,33 @@ Rule, written down on 26 December and put into this repository before any of the
 - The first 300 releases with a Windows program or DLL are the sample. pefile decides that. Zips that cannot be downloaded or read are counted and not replaced.
 - Every zip is checked without any option. What counts as wrong, and the second script with pefile and delvewheel's list, are as in the samples before. More than 1 in 50 releases with a wrong error is too many.
 - A path is too long if it has 260 characters or more. Two folders are looked at: `D:\a\NAME\NAME\dist\`, where a workflow on GitHub would have the release of the repository NAME, and `C:\Users\somebody\Downloads\`, with a folder that has the name of the zip.
+
+Results, 26 December. The 300th was at place 748. 154 of the 748 downloads no longer exist or failed, one is not a zip, and 293 have no Windows files. The 300 have 8,264 Windows files.
+
+| 300 releases | |
+|---|---|
+| no error and no warning | 172 |
+| with an error | 72 |
+| the Visual C++ runtime is missing, and there is no installer for it | 69 |
+| another DLL is missing | 4 |
+| a DLL is for another processor | 1 |
+| with a warning | 47 |
+| a DLL or plugin that no program needs will not work or load | 17 |
+| the runtime is older than the compiler | 15 |
+| a DLL is missing that is only needed later or by such a DLL | 11 |
+| .NET is not in the package | 9 |
+| Visual C++ 2005 or 2008 | 2 |
+| `opencl.dll`, which only Windows 11 has | 1 |
+| debug files that nobody may ship | 1 |
+| exit code 2, because there are only .NET DLLs | 18 |
+| exit code 2, because the only such file is a Linux kernel for arm64 | 1 |
+
+- No error is wrong. With 0 of 300 the true rate could still be up to 1.0% (one-sided 95% limit). pefile finds every DLL named in them as imported and missing. The names that only the second script calls missing are parts of Windows 10 that delvewheel's list does not have, such as `d3d12.dll` and `gdiplus.dll`.
+- No warning says something that is not true of the files. The imports, the versions of the runtimes and compilers and the .NET settings were read again with pefile and Python. No sound file was called unreadable. The slowest zip took 4.7 seconds.
+- One warning gave bad advice. It told the author to ship `opencl.dll`, which [comes with a graphics driver](https://github.com/KhronosGroup/OpenCL-Docs/blob/main/OpenCL_ICD_Installation.txt). The same report named `nvencodeapi64.dll` without saying that [NVIDIA's driver installs it](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html). A test failed first. After the fix the reports of all 593 zips that could be opened are the same, except for these two places.
+- 7 of the 300 are made for macOS, though their names do not say so. 6 of them have an error or a warning about files for Windows that some package brought along. That is true of the files and of no use to anybody.
+- Rules that found nothing here: a missing `qwindows.dll`, the crash in `std::mutex`, a DLL that lacks a function, a DLL in the wrong folder and a missing part of .NET.
+- No path is too long, in either folder. The longest one in a package has 205 characters, and half of the packages have none over 31. With 0 of 300, up to 1.0% of such releases could still have one. So the mistake that 0.3.3 fixed was rare.
 
 ## What the tests do not notice
 

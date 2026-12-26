@@ -97,6 +97,8 @@ Then I ran 0.1.11 on 220 releases with .NET or for arm64 or x86, without any opt
 
 Those rounds had few plugins, so I ran it on 163 releases with DLLs and no program, such as plugins for OBS Studio and mods for games. In the first 43, five had errors only because of DLLs that the program brings which loads the plugin. Since 0.3.0 those are warnings. In the other 120 no error was about such a DLL. 56 of them have an error, 55 because of the Visual C++ runtime. Some of those plugins probably work, because the program that loads them needs the same runtime, but the package does not show that.
 
+For version 0.3.4 I took 300 releases from April 2026, none of which had been in a round before. 72 have an error, 69 of them because of the Visual C++ runtime, and 47 have a warning. None of these was wrong. One warning gave bad advice, and that is fixed.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.

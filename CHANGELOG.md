@@ -5,6 +5,7 @@ Versions before 0.2.0 are also described in their releases. How each number was 
 ## 0.3.4, 26 December 2026
 
 - The action found nothing when `path` had both a `*` and a `[`, as in `dist/app [x64] *.zip`. Only `*` is special there now, as the README says.
+- For `opencl.dll` the advice was to ship it, and for `nvencodeapi64.dll` there was none. The report says now that a graphics driver installs them.
 
 ## 0.3.3, 26 December 2026
 
