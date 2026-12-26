@@ -1021,6 +1021,32 @@ static void aProgramThatRunsTheInstaller() {
     CHECK(!r.notChecked.empty() && r.notChecked[0].find("Game/Game.exe") != std::string::npos && r.notChecked[0].find(name) != std::string::npos);
   }
 
+  // Unreal Engine 4 has an installer that brings parts of the old DirectX as well, and Visual C++ for x86
+  {
+    const std::string setupName = "UE4PrereqSetup_x64.exe", at = "Game/Engine/Extras/Redist/en-us/";
+    const char* const dlls[] = {"D3DCOMPILER_43.dll", "XINPUT1_3.dll", "X3DAudio1_7.dll", "XAPOFX1_5.dll", "XAudio2_7.dll", "d3dx9_43.dll", "d3dx10_43.dll", "d3dx11_43.dll", "d3dcsx_43.dll"};
+    for (const char* dll : dlls) {
+      Pack p;
+      p.with("Game/Game/Binaries/Win64/Game.exe", exe({{dll, {"x"}}})).with(at + setupName, setup.build());
+      CHECK(only(check(p)).rule == Rule::missingDll && only(check(p)).error);  // nothing starts it
+      p.with("Game/Game.exe", launcher(path + setupName, true));
+      const Report r = check(p);
+      CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0] == "whether users get the old DirectX. The package only has its installer, " + at + setupName + ", and Game/Game.exe names that file and probably runs it");
+      Pack other;
+      other.with("Game/Game/Binaries/Win64/Game.exe", exe({{dll, {"x"}}})).with(at + "vc_redist.x64.exe", exe({})).with("Game/Game.exe", launcher(path + "vc_redist.x64.exe", true));
+      CHECK(only(check(other)).rule == Rule::missingDll);
+      Pack five;  // nobody has looked into the installer of Unreal Engine 5
+      five.with("Game/Game/Binaries/Win64/Game.exe", exe({{dll, {"x"}}})).with(at + "UEPrereqSetup_x64.exe", setup.build()).with("Game/Game.exe", launcher(path + "UEPrereqSetup_x64.exe", true));
+      CHECK(only(check(five)).rule == Rule::missingDll);
+    }
+    Pack p;
+    PeBuilder x86;
+    x86.is64 = false, x86.dlls = {{"vcruntime140.dll", {"memcpy"}}, {"xinput1_3.dll", {"x"}}, {"xinput1_2.dll", {"x"}}};
+    p.with("Game/Game/Binaries/Win32/Game.exe", x86.build()).with(at + setupName, setup.build()).with("Game/Game.exe", launcher(path + setupName, true));
+    const Report r = check(p);
+    CHECK(only(r).dlls == std::vector<std::string>{"xinput1_2.dll"} && r.notChecked.size() == 1 && r.notChecked[0].starts_with("whether users get the Visual C++ runtime and the old DirectX. The package only has their installer, "));
+  }
+
   // the name alone, as in a .NET launcher that puts the path together, or in a script language
   for (bool wide : {true, false}) {
     Pack p;
@@ -1668,7 +1694,7 @@ static void realFolder() {
 // Two programs bring their own build of a DLL, and a plugin in a folder below one of them belongs to that one.
 static void pluginOfTheNearestProgram() {
   const auto lib = [](const char* function) { return dll({{function, ""}}, {}); };
-  for (const char* folder : {"a/", "z/", ""}) {
+  for (const char* folder : {"a/", "m/", "z/", ""}) {
     Pack p;
     p.with(std::string(folder) + "first.exe", exe({{"kernel32.dll", {"Sleep"}}})).with(std::string(folder) + "lib.dll", lib("old"));
     p.with("m/bin/second.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("m/bin/lib.dll", lib("fresh"));

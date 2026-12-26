@@ -78,7 +78,7 @@ void kinds() {
   if (p.runtimeInstallers.size() == 5) {
     CHECK(p.runtimeInstallers[0].path == "Setup/VC_redist.x64.exe" && p.runtimeInstallers[0].version == 140 && p.runtimeInstallers[0].machine == 0x8664);
     CHECK(p.runtimeInstallers[1].machine == 0xAA64 && p.runtimeInstallers[2].machine == 0x14C && p.runtimeInstallers[2].version == 0 && p.runtimeInstallers[3].machine == 0);
-    CHECK(p.runtimeInstallers[4].version == 0 && p.runtimeInstallers[4].machine == 0x8664);
+    CHECK(p.runtimeInstallers[4].version == 0 && p.runtimeInstallers[4].machine == 0);
   }
   CHECK(p.containers.empty() && p.notPrograms.empty() && p.dotNetSettings.empty() && p.manifests.empty());
 
