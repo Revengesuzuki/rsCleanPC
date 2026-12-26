@@ -53,11 +53,11 @@ Report everyKind(size_t count, bool library, size_t programs, bool all = true) {
   if (!all) return r;
   finding(Rule::debugRuntime, true), finding(Rule::debugRuntime, false), finding(Rule::debugRuntime, false, "shipped");
   finding(Rule::olderRuntime, false, "14.36 but 14.44"), finding(Rule::mutexCrash, true, "14.34"), finding(Rule::mutexCrash, false, "14.34");
-  finding(Rule::qtPlugin, false), finding(Rule::sideBySide, false);
+  finding(Rule::qtPlugin, false), finding(Rule::sideBySide, false, "", "", "msvcr90.dll");
   finding(Rule::dotNetReference, false);
   for (const char* why : {"program", "settings", "runtime"}) finding(Rule::dotNetFile, true, why);
   finding(Rule::dotNetFile, false, "app.deps.json");
-  finding(Rule::dotNet, false, ".NET 8.0 Runtime"), finding(Rule::dotNet, false, ".NET Framework 4.8.1", "4.8");
+  finding(Rule::dotNet, false, ".NET 8.0 Runtime"), finding(Rule::dotNet, false, ".NET Framework 4.8.1", "4.8"), finding(Rule::dotNet, false, ".NET Framework 3.5", "4.8");
   return r;
 }
 

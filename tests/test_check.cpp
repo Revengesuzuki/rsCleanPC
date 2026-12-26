@@ -39,6 +39,12 @@ struct Pack : Package {
   }
 };
 
+static bool has(const std::string& s, const std::string& part) {
+  if (s.find(part) != std::string::npos) return true;
+  fprintf(stderr, "not in the report: %s\n%s\n", part.c_str(), s.c_str());
+  return false;
+}
+
 static Finding only(const Report& r) {
   if (r.findings.size() == 1) return r.findings[0];
   fprintf(stderr, "expected one finding, got %zu\n", r.findings.size());
@@ -541,11 +547,6 @@ static void adviceFollowsTheMakers() {
     o.oldestBuild = oldest;
     return textReport(check(Pack().with("app.exe", exe(std::move(dlls))), o), o, false);
   };
-  const auto has = [](const std::string& s, const std::string& part) {
-    if (s.find(part) != std::string::npos) return true;
-    fprintf(stderr, "not in the report: %s\n%s\n", part.c_str(), s.c_str());
-    return false;
-  };
 
   // OpenMP, C++ AMP and C++/CLI only work with the DLLs of the runtime
   CHECK(has(report({{"vcomp140.dll", {"x"}}}), "\n  fix: Put it next to app.exe. There is no static version of vcomp140.dll.\n"));
@@ -565,15 +566,25 @@ static void adviceFollowsTheMakers() {
   CHECK(has(textReport(check(p), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and other.dll and 2 more are built with it.\n"));
   p.with("vc_redist.x64.exe", exe({}));
   CHECK(has(textReport(check(p), {}, false), "\n  fix: Tell users to run it first, or put it next to app.exe. C++/CLI does not allow /MT"));
-  CHECK(has(report({{"msvcm90.dll", {"x"}}}), "\n  fix: Put it next to app.exe. There is no static version of msvcm90.dll.\n"));
+  CHECK(has(report({{"msvcm90.dll", {"x"}}}), "\n  fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. A manifest in the program has to name it. There is no static version of msvcm90.dll.\n"));
 
   PeBuilder old = cli;
   old.manifest = "<assemblyIdentity name=\"Microsoft.VC90.CRT\"/>";
   old.dlls = {{"msvcr90.dll", {"x"}}};
   const std::string side = textReport(check(Pack().with("old.dll", old.build())), {}, false);
-  CHECK(has(side, "\n  fix: Ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler. C++/CLI does not allow /MT, and old.dll is built with it.\n"));
+  CHECK(has(side, "\n  fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to old.dll. C++/CLI does not allow /MT, and old.dll is built with it.\n"));
   old.dotNet = old.mixed = false;
-  CHECK(has(textReport(check(Pack().with("old.dll", old.build())), {}, false), "\n  fix: Link the runtime into your program (/MT), or ship the folder "));
+  CHECK(has(textReport(check(Pack().with("old.dll", old.build())), {}, false), "\n  fix: Link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to old.dll.\n"));
+
+  // Next to the program these DLLs do not work, and without a manifest not at all. Tried in windows.yml as nomanifest, beside90 and folder90.
+  CHECK(has(report({{"msvcr90.dll", {"x"}}}), "\n  fix: Either link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. A manifest in the program has to name it.\n"));
+  CHECK(has(report({{"atl80.dll", {"x"}}, {"mfc80u.dll", {"x"}}, {"mfc80.dll", {"x"}}, {"mfc80deu.dll", {"x"}}}),
+            "\n  fix: Either link the runtime into your program (/MT), or put the folders Microsoft.VC80.ATL, Microsoft.VC80.MFC and Microsoft.VC80.MFCLOC that come with your compiler next to app.exe. A manifest in the program has to name them.\n"));
+  CHECK(has(report({{"vcomp90.dll", {"x"}}}), "\n  fix: Put the folder Microsoft.VC90.OpenMP that comes with your compiler next to app.exe. A manifest in the program has to name it. There is no static version of vcomp90.dll.\n"));
+  CHECK(has(report({{"msvcr100.dll", {"x"}}}), ", or put it next to app.exe.\n") && has(report({{"msvcr71.dll", {"x"}}}), ", or put it next to app.exe.\n"));
+  CHECK(has(textReport(check(Pack().with("app.exe", exe({{"msvcr90.dll", {"x"}}})).with("vcredist_x64.exe", exe({}))), {}, false),
+            "\n  fix: Tell users to run it first, or link the runtime into your program (/MT). A manifest in the program has to name Microsoft.VC90.CRT.\n"));
+  CHECK(sideBySideAssembly("msvcm90.dll") == "Microsoft.VC90.CRT" && sideBySideAssembly("mfcm80u.dll") == "Microsoft.VC80.MFC" && sideBySideAssembly("msvcr100.dll").empty() && sideBySideAssembly("app.dll").empty());
 
   CHECK(hasNoStaticVersion("mfcm140u.dll") && !hasNoStaticVersion("mfc140u.dll") && !hasNoStaticVersion("vcompany.dll"));
 
@@ -1227,6 +1238,7 @@ static void separateDotNetRuntime() {
   const std::string desktop = R"({"runtimeOptions": {"tfm": "net8.0", "frameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.0"}, {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.0"}]}})";
   Pack p;
   p.with("App.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("App.runtimeconfig.json", bytes(desktop));
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow dotnet\n"));
   const Report r = check(p);
   CHECK(only(r).rule == Rule::dotNet && !only(r).error && only(r).detail == ".NET 8.0 Desktop Runtime" && r.notChecked.empty() && r.exitCode(false) == 0);
   CHECK(textReport(r, {}, false).starts_with("warning: App.exe needs the .NET 8.0 Desktop Runtime, which is not in the package\n"));
@@ -1361,6 +1373,9 @@ static void dotNetFramework() {
   old.with("app.exe", program("v2.0.50727"));
   CHECK(only(check(old)).detail == ".NET Framework 3.5");
   CHECK(textReport(check(old), {}, false).find("\n  why: Windows 10 22H2 comes with .NET Framework 4.8. ") != std::string::npos);
+  // no new build is needed for this: learn.microsoft.com/dotnet/framework/migration-guide/how-to-configure-an-app-to-support-net-framework-4-or-4-5
+  CHECK(has(textReport(check(old), {}, false), "\n  fix: Build it for .NET Framework 4.8, add <supportedRuntime version=\"v4.0\"/> to app.exe.config, or say in your README what users have to install and use --allow dotnet\n"));
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Build it for .NET Framework 4.8, or say in your README what users have to install and use --allow dotnet\n"));
   old.with("app.exe.config", bytes("<supportedRuntime version='v2.0.50727'/><supportedRuntime version='v4.0'/>"));
   CHECK(check(old).findings.empty());
 
