@@ -137,6 +137,13 @@ static void manyMissingDlls() {
   CHECK(m.find("warning: 1 DLL is missing, but no program needs it to start\n  rare.dll, needed by a.dll\n") != std::string::npos);
   CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
 
+  // The program does not know of a library that the plugin brings, so nobody else has what that library lacks.
+  Pack helped;
+  helped.with("plugin.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libcurl.dll", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z.dll", {"x"}}, {"host.dll", {"x"}}}));
+  const Report h = check(helped);
+  CHECK(h.findings.size() == 2 && h.errors() == 1 && h.findings[0].dlls == std::vector<std::string>{"z.dll"} && h.findings[1].dlls == std::vector<std::string>{"host.dll"});
+  CHECK(textReport(h, {}, false).starts_with("error: libcurl.dll and 1 more DLL will not load: z.dll is missing\n  why: It is not in the package and not part of Windows 10 22H2.\n  fix: "));
+
   // those with another advice, another way or other programs stay on their own
   Pack q;
   q.with("app.exe", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}, {"libgcc_s_seh-1.dll", {"x"}}, {"nvcuda.dll", {"x"}}, {"own.dll", {"run"}}, {"both.dll", {"x"}}}));
