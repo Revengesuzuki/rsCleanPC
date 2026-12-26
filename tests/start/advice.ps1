@@ -56,17 +56,19 @@ foreach ($kind in "plain", "altered") {
   Copy-Item "$crt/vcruntime140.dll" "$cases/${kind}_beside/plugins"
 }
 
-# a DLL for x86 that has only data, which an x64 program imports from, and the same with a function that Windows calls first
-& "$($env:VCToolsInstallDir)bin/Hostx64/x86/cl.exe" /nologo /c /DDATA tests/start/advice.cpp /Foadvice/data.obj
-link /nologo /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data.dll advice/data.obj
-New-Item -ItemType Directory advice/code -Force | Out-Null
-link /nologo /DLL /ENTRY:start /NODEFAULTLIB /MACHINE:X86 /OUT:advice/code/data.dll advice/data.obj
+# a DLL for x86 that has only data, which an x64 program imports from. Then with a function, and with one that Windows calls first.
+$x86 = "$($env:VCToolsInstallDir)bin/Hostx64/x86/cl.exe"
+& $x86 /nologo /c /DDATA tests/start/advice.cpp /Foadvice/data.obj
+& $x86 /nologo /c /DDATA /DCODE tests/start/advice.cpp /Foadvice/code.obj
+"data", "data_code", "data_start" | ForEach-Object { New-Item -ItemType Directory "advice/$_" -Force | Out-Null }
+link /nologo /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data/data.dll advice/data.obj
+link /nologo /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data_code/data.dll advice/code.obj
+link /nologo /DLL /ENTRY:start /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data_start/data.dll advice/code.obj
 "LIBRARY data.dll`nEXPORTS`n value DATA" | Set-Content advice/value.def
 lib /nologo /machine:x64 /def:advice/value.def /out:advice/value.lib | Out-Null
 Build data "/MT", "/DUSE_DATA" "advice/value.lib"
-Copy-Item "$cases/data" "$cases/data_code" -Recurse
-Copy-Item advice/data.dll "$cases/data"
-Copy-Item advice/code/data.dll "$cases/data_code"
+"data_code", "data_start" | ForEach-Object { Ship data $_ "advice/$_/data.dll" }
+Copy-Item advice/data/data.dll "$cases/data"
 
 # is there a way to /MT that the reports leave out?
 foreach ($option in "/clr", "/ZW") {
@@ -87,7 +89,7 @@ $expected = [ordered]@{
   cpp = "fails 1", "together with vcruntime140_1.dll, which msvcp140.dll needs"; cpp_two = "fails 1", "msvcp140.dll -> vcruntime140_1.dll"; cpp_three = "starts 0", "0 errors, 0 warnings"
   plain = "fails 0", "next to the program and next to plugins/plugin.dll"; plain_program = "starts 0", "0 errors, 0 warnings"; plain_beside = "fails 0", "0 errors, 0 warnings"
   altered = "fails 0", "next to the program and next to plugins/plugin.dll"; altered_program = "fails 0", "0 errors, 0 warnings"; altered_beside = "starts 0", "0 errors, 0 warnings"
-  data = "starts 0", "0 errors, 0 warnings"; data_code = "fails 1", "data.dll is for x86, not for x64"
+  data = "starts 0", "0 errors, 0 warnings"; data_code = "fails 1", "data.dll is for x86, not for x64"; data_start = "fails 1", "data.dll is for x86, not for x64"
 }
 @'
 @echo off
