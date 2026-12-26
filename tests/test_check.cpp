@@ -458,6 +458,28 @@ static void wrongProcessor() {
   for (const Finding& f : r.findings) CHECK(f.detail == (f.chain.front() == "a/app.exe" ? "lib32/own.dll" : "lib64/own.dll") && f.programs.size() == 1);
 }
 
+// The DLL with the data of ICU for x64 was built for x86 for years. Windows loads one like that, see advice.ps1.
+static void dataForAnyProcessor() {
+  PeBuilder data;
+  data.is64 = false, data.startCode = 0, data.isDll = true, data.exports = {{"value", ""}};
+  const auto rule = [](const PeBuilder& b, uint16_t machine = 0) {
+    PeBuilder app;
+    app.machine = machine, app.dlls = {{"data.dll", {"value"}}};
+    const Report r = check(Pack().with("app.exe", app.build()).with("data.dll", PeBuilder(b).build()));
+    return r.findings.empty() ? "none" : r.findings[0].rule == Rule::wrongProcessor ? "wrong" : "other";
+  };
+  CHECK(rule(data) == std::string("none"));
+  CHECK(rule(data, 0xAA64) == std::string("wrong"));  // not tried
+  PeBuilder code = data, imports = data, program = data, arm = data, lacks = data;
+  code.startCode = 1, imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
+  CHECK(rule(code) == std::string("wrong"));
+  code.startCode = 0x80000000;
+  CHECK(rule(code) == std::string("wrong") && rule(imports) == std::string("wrong") && rule(program) == std::string("wrong") && rule(arm) == std::string("wrong") && rule(lacks) == std::string("other"));
+  PeBuilder app;
+  app.is64 = false, app.dlls = {{"data.dll", {"value"}}}, data.is64 = true;
+  CHECK(only(check(Pack().with("app.exe", app.build()).with("data.dll", data.build()))).rule == Rule::wrongProcessor);
+}
+
 // An x64 plugin is not loaded by an x86 program, so the DLLs next to that program say nothing.
 static void pluginForAnotherProgram() {
   PeBuilder x86;
@@ -696,6 +718,14 @@ static void adviceThatWorks() {
   Pack plugin;
   plugin.with("app.exe", exe({})).with("plugins/a.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"x"}}}));
   CHECK(has(text(plugin), "\n  fix: Put it" + where + ". Or link the runtime into plugins/a.dll, if you build it yourself" + msvc + ".\n"));
+  // no program here can load this one, and a runtime for x86 next to an x64 program could even be the wrong one for it
+  PeBuilder other;
+  other.isDll = true, other.is64 = false, other.exports = {{"x", ""}}, other.dlls = {{"vcruntime140.dll", {"x"}}};
+  CHECK(has(text(Pack().with("app.exe", exe({})).with("plugins/a.dll", other.build())), "\n  fix: Put it next to plugins/a.dll. Or link"));
+  CHECK(has(text(Pack().with("app.exe", exe({})).with("x86/app.exe", PeBuilder(x86).build()).with("plugins/a.dll", other.build())), "\n  fix: Put it next to the program and next to plugins/a.dll. "));
+  PeBuilder any;
+  any.dotNet = true;
+  CHECK(has(text(Pack().with("app.exe", any.build()).with("plugins/a.dll", other.build())), "\n  fix: Put it next to the program and next to plugins/a.dll. "));
   Pack beside;
   beside.with("app.exe", exe({})).with("a.dll", dll({{"x", ""}}, cpp));
   CHECK(has(text(beside), "\n  fix: Put them next to a.dll, together with vcruntime140_1.dll, which msvcp140.dll needs. Or link"));
@@ -1637,6 +1667,7 @@ int main() {
   forwardedFunction();
   notWhereWindowsLooks();
   wrongProcessor();
+  dataForAnyProcessor();
   pluginForAnotherProgram();
   dllWithoutCode();
   installedBySomethingElse();
