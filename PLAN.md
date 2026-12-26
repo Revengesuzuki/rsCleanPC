@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -105,8 +105,9 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
 10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
 11. Done on 26 December: 0.1.9 against 0.1.10 on releases without .NET, and what a newcomer runs into, in 0.1.11.
-12. Open, on 10 January 2027: 1.0.0, see "What is left for 1.0".
-13. From 21 January: audit and bug fixes only. Final version on 23 January.
+12. Done on 26 December: hostile files, the first run on .NET, arm64 and 32-bit releases, and support for arm64, in 0.2.0.
+13. Open, on 10 January 2027: 1.0.0, see "What is left for 1.0".
+14. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -547,6 +548,25 @@ Results, 26 December. The list has 1,653 entries. The 200th release without .NET
 
 So nothing had to be fixed here. With 0 of 200 the share of such releases that 0.1.10 reports differently could still be up to 1.5% (one-sided 95% limit).
 
+## Hostile files
+
+26 December. The code that reads files was run on inputs made to break it, with the address and undefined behaviour sanitizers.
+
+- `tests/fuzz_package.cpp` makes whole packages at random: programs and DLLs for four processors, .NET files, settings, manifests and installers, some of them damaged or cut, in a zip that may be damaged as well. Each one goes through the check and both kinds of report. 300,000 packages gave no crash, no contradiction between exit code and report, and no character that a terminal could take for a command. 4,000 of them run with every test.
+- libFuzzer ran for four minutes on the program reader (9.7 million runs) and on the zip reader (1.0 million runs), which now includes the check and the reports. It found nothing, and neither did two more minutes with the final code.
+- 21 files were made by hand to be large or nested: a million imports or exports, 60,000 sections, names of 60,000 characters, JSON nested three million deep, 30,000 programs, a chain of 8,000 DLLs, zips in zips, and thousands of zip entries for the same data. None crashed, but five did not finish within a minute.
+
+The five had four causes. `tests/test_hostile.cpp` ran into its time limit before they were fixed, and takes a fifth of a second now:
+
+- Every address was looked up in all sections. They are searched by halves now, which needs them to be in order. A file with more than 1,000 that are not in order is reported as not read.
+- A program that names the runtime installer in 400,000 different folders was compared with itself again and again. 1,000 names are enough.
+- `<supportedRuntime` in a `.exe.config`, or `<dependentAssembly` in a manifest, a million times without an end.
+- Zip entries that share their data. Such a zip is refused, as Info-ZIP's unzip does.
+
+One more was found on the way: a program over 2 GB in a folder was read into memory as a whole, while the same file in a zip was named as too large. Both do the latter now.
+
+What is left: 4,000 programs that all load the same 400 DLLs take 8 seconds, because each program is followed on its own.
+
 ## What a newcomer runs into
 
 26 December. The README, `--help` and the description of the Action were compared with the code, and the mistakes that somebody makes on the first day were tried. Fixed in 0.1.11:
@@ -565,7 +585,7 @@ So nothing had to be fixed here. With 0 of 200 the share of such releases that 0
 - The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
 - Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
 
-How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
+How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
 ## First run on .NET, arm64 and 32-bit releases
 
@@ -596,14 +616,15 @@ Results of 0.1.11, 26 December. The 60th arm64 release was at place 74 of its li
 | with an error | 1 | 15 | 7 |
 | with a wrong error | 0 | 0 | 0 |
 | with a warning | 1 | 7 | 37 |
-| with a wrong warning | 0 | 0 | 1 |
+| with a wrong warning | 1 | 0 | 1 |
 | exit code 2 only because arm64 was not supported | 57 | 0 | 0 |
 | a sound file "could not be read" | 0 | 0 | 6 |
 | nothing to check, because there are only .NET DLLs | 0 | 0 | 20 |
 
 - For an arm64 release the first run nearly always ended with exit code 2, which stops a build. That is a failure, and it hides real problems: in 11 of the 60 a program or DLL needs the Visual C++ runtime, and the package does not have it. So arm64 is supported now, see the next section.
 - Five .NET releases have a DLL of clr_loader, a Python package, whose version block lies at a wrong address. Windows does not care about it. Only the version of a Visual C++ runtime is ever used, so only there it is still a reason to stop. The sixth zip uses LZMA, which the README names as not supported.
-- The wrong warning was right about the missing functions, but it said that Windows has its own copy of `libglib-2.0-0.dll`. That sentence belongs to DLLs that Windows really has.
+- The wrong warning in the arm64 group was found only in the second round, see there.
+- The one in the dotnet group was right about the missing functions, but it said that Windows has its own copy of `libglib-2.0-0.dll`. That sentence belongs to DLLs that Windows really has.
 - 20 of the 100 are plugins without a program. The report said that no DLL could be read, which was not true. It says now that a .NET DLL needs a program to be checked, and it still ends with exit code 2, because nothing was checked.
 - `microsoft.windowsappruntime.dll` was missing in two releases. The report says now that the Windows App Runtime installs it.
 - Every .NET version that a warning asks for is in the settings of that program. The second script found no missing DLL that was not reported.
@@ -617,6 +638,30 @@ Rule for a second round, written down on 26 December and put into this repositor
 - The next 60 releases with an arm64 program or DLL from the same list, from place 75 on, and the code of this commit.
 - Everything else is as above. Wrong are errors, warnings and exit code 2.
 - The list is also compared with System32 of a real Windows 11 for arm64, on a runner of GitHub, and small arm64 programs are started there (job `arm64` in `windows.yml`). A name that rscleanpc takes for a part of Windows and that is not there is read and counted.
+
+Results, 26 December. The 60th was at place 145.
+
+- 4 releases have errors, all about the Visual C++ runtime or, for a plugin without its host program, about the DLLs of that program too. None is wrong. No release ended with exit code 2. With 0 of 60 the true rate of wrong errors could still be up to 4.9%.
+- 5 releases have warnings, and one of them was wrong. Microsoft's runtime for arm64 has a `vcruntime140_1.dll` that looks like an x64 file and uses a `vcruntime140.dll` for arm64. The second one is made for both ([Arm64X](https://learn.microsoft.com/windows/arm/arm64x-pe)), so they do fit. One release of the first round has the same pair. A test showed it, and now a file with this mark is accepted as a partner. The mark is `CHPEMetadataPointer` in the load configuration, which llvm-readobj shows too. None of the 2,104 x64 files in 40 of the .NET releases has it.
+- Windows 11 25H2 for arm64 on the runner has 3,272 of the 3,386 names in the list. 92 of the other 114 are not in any arm64 update either, for example `d3d8thk.dll` and `ntvdm64.dll`. They count as missing on arm64 now (`src/not_on_arm64.inc`). The other 22 were in updates, so they may be optional parts or belong to other versions, and nothing was changed for them. The largest group is iSCSI.
+- Ten small arm64 programs on that PC, after its Visual C++ runtime had been renamed and with only the folders of Windows in `PATH`:
+
+| Program | Windows | rscleanpc |
+|---|---|---|
+| static runtime | starts | no errors |
+| dynamic runtime, not shipped | 0xC0000135 | error |
+| debug runtime | 0xC0000135 | error |
+| dynamic runtime, shipped | starts | no errors |
+| own DLL shipped | starts | no errors |
+| own DLL missing | 0xC0000135 | error |
+| own DLL without a needed function | 0xC0000139 | error |
+| own DLL for x86 | 0xC000007B | error |
+| own DLL in a subfolder | 0xC0000135 | error |
+| own DLL missing, but delay-loaded and never used | starts | warning |
+
+The first try showed why a developer's PC is no test: the program without its runtime started, because some other program had the DLL in a folder of `PATH`.
+
+After these changes the 120 arm64 releases have the same 14 with errors, and warnings in 9.
 
 ## .NET programs
 

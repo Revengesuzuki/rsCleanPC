@@ -9,7 +9,8 @@ Additional terms under section 7 of the GPL, for the material written by Revenge
 - 7(c): Modified versions must be marked as changed and must not be presented as the original rsCleanPC.
 
 The list of Windows DLLs in src/windows_dlls.inc is generated from the data of Winbindex
-(https://github.com/m417z/winbindex), licensed under the GNU General Public License, version 3.
+(https://github.com/m417z/winbindex), licensed under the GNU General Public License, version 3. The names in
+src/not_on_arm64.inc were compared with its data for arm64 (https://github.com/m417z/winbindex-data-arm64, same license).
 
 The list of API sets in src/api_sets.inc is generated from https://github.com/ww898/api_set_schema:
 Copyright (c) 2019 Mikhail Pilin, MIT License. The text of that license is in LICENSES/MIT-api_set_schema.txt.

@@ -1,0 +1,77 @@
+# Changes
+
+Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
+
+## 0.2.0, 26 December 2026
+
+New:
+
+- Programs for arm64 are checked. Before, a package with nothing else ended with exit code 2.
+- A small file that is made to keep the program busy for hours is refused or read quickly. That covers a program with thousands of mixed up sections, zip entries that share the same data, and settings with elements that never end.
+
+Fixed:
+
+- A program or DLL over 2 GB in a folder was read into memory as a whole. It is named as not read now, as in a zip.
+- A damaged version block ended the check with exit code 2. Windows ignores it, and now rsCleanPC does too, except in a Visual C++ runtime. Five of 100 .NET releases had such a file, from the Python package clr_loader.
+- When a DLL that is needed later lacks a function, the report could say that Windows has its own copy of it, which was not true.
+- A package with nothing but .NET DLLs was said to have no DLL that could be read. The report says now that such DLLs need a program to be checked.
+- A missing `microsoft.windowsappruntime.dll` is said to come with the Windows App Runtime.
+
+## 0.1.11, 26 December 2026
+
+- Names in `--allow` that had no effect are listed.
+- `fail-on-warnings` in the Action accepts only `true` and `false`.
+- A single exe as input, and exit code 2 for a wrong command, are explained.
+
+## 0.1.10, 26 December 2026
+
+- A program for .NET Framework gets a warning when it refers to a DLL that is neither in the package nor part of .NET Framework.
+- A DLL that `.deps.json` lists and nothing uses is no longer a warning.
+- File names that are not UTF-8 are shown with `?`.
+
+## 0.1.9, 26 December 2026
+
+- A published .NET program without its own DLL, its `.runtimeconfig.json` or a part of the .NET that it brings is an error.
+
+## 0.1.8, 25 December 2026
+
+- `--skip` leaves out programs that do not have to work.
+- Problems of a program that does not end in `.exe`, `.com` or `.scr` are warnings.
+- `msvcm80.dll`, `msvcm90.dll` and two API sets were reported by mistake.
+- The Action finds a zip with square brackets in its name.
+
+## 0.1.7, 25 December 2026
+
+- Unreal packages, which start the runtime installer on their own, get a note and no warning.
+- A manifest in a separate file is read.
+
+## 0.1.6, 25 December 2026
+
+- Programs made with Godot that carry their data inside are read correctly.
+- Deflate64, programs packed with UPX and drivers made with old tools can be read.
+
+## 0.1.5, 25 December 2026
+
+- A .NET program that needs a .NET runtime which is not in the package gets a warning.
+
+## 0.1.4, 25 December 2026
+
+- A runtime that comes with the compiler is no longer called too old, and a DLL with only icons or texts is no warning.
+- The report names what installs a DLL, such as a graphics driver.
+
+## 0.1.3, 25 December 2026
+
+- Programs from Visual C++ 2005 and 2008, and helper programs of PyInstaller packages, got a wrong error.
+
+## 0.1.2, 25 December 2026
+
+- Files that are cut off are reported, and a Qt program without `qwindows.dll` gets a warning.
+
+## 0.1.1, 25 December 2026
+
+- An old `msvcp140.dll` that crashes with a newer `std::mutex` is an error.
+- Every finding says which program is affected, why, and what to do.
+
+## 0.1.0, 25 December 2026
+
+First version.
