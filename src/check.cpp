@@ -113,8 +113,8 @@ class Checker {
     if (const size_t n = p_.notPrograms.size())
       r_.notChecked.push_back(std::to_string(n) + (n > 1 ? " files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " : " file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: ") + p_.notPrograms[0]);
     for (const auto& [low, settings] : p_.dotNetSettings) {
-      const std::string runtime = low.ends_with(".runtimeconfig.json") && !bringsDotNet() && !usedSettings_.contains(low) && !o_.allowed.contains("dotnet") ? separateRuntime(settings.second) : "";
-      if (runtime.empty()) continue;
+      const std::string runtime = low.ends_with(".runtimeconfig.json") && !bringsDotNet() && !usedSettings_.contains(low) ? separateRuntime(settings.second) : "";
+      if (runtime.empty() || allowed("dotnet")) continue;
       r_.notChecked.push_back(settings.first + " asks for the " + runtime + ", which is not in the package and not part of Windows");
       break;
     }
@@ -138,6 +138,13 @@ class Checker {
     for (auto& [pattern, n] : r_.skipped)
       if (matches(path, pattern)) any = true, n++;
     return any;
+  }
+
+  // Remembers the names that were asked for, because the report lists the others as having no effect.
+  bool allowed(const std::string& name) {
+    if (!o_.allowed.contains(name)) return false;
+    r_.allowed.insert(name);
+    return true;
   }
 
   void note(size_t n, const std::string& what, const std::string& one, const std::string& many) {
@@ -166,10 +173,7 @@ class Checker {
       }
     }
     if (need.empty()) return;
-    if (o_.allowed.contains("dotnet")) {
-      r_.allowed.insert("dotnet");
-      return;
-    }
+    if (allowed("dotnet")) return;
     Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {f.path}, i);
     found.has = has;
     found.programs.insert(f.path);
@@ -193,12 +197,7 @@ class Checker {
       const auto all = byName_.find(dll);
       return all != byName_.end() && std::any_of(all->second.begin(), all->second.end(), [&](size_t o) { return file(o).folder == f.folder || !dotNetFolders_.contains(file(o).folder); });
     };
-    auto missing = [&](const std::string& dll) {
-      if (has(dll)) return false;
-      if (!o_.allowed.contains(dll)) return true;
-      r_.allowed.insert(dll);
-      return false;
-    };
+    auto missing = [&](const std::string& dll) { return !has(dll) && !allowed(dll); };
     auto add = [&](bool error, const std::string& dll, const std::string& why) {
       Finding& found = report(Rule::dotNetFile, error, path + " " + why, dll, why, {f.path}, i);
       found.programs.insert(f.path);
@@ -261,9 +260,8 @@ class Checker {
         const auto shipped = byName_.find(dll);
         if (shipped != byName_.end()) queue.insert(queue.end(), shipped->second.begin(), shipped->second.end());
         if (shipped != byName_.end() || byName_.contains(name + ".exe")) continue;
-        if (o_.allowed.contains(dll))
-          r_.allowed.insert(dll);
-        else if (at)
+        if (allowed(dll)) continue;
+        if (at)
           usedByLibraries_.emplace(dll, f.path);
         else
           report(Rule::dotNetReference, false, lower(f.path), dll, "", {f.path}, root).programs.insert(f.path);
@@ -322,7 +320,7 @@ class Checker {
     if (hasNoCode(i)) {
       for (const ImportedDll& d : file(i).pe.imports) {
         const std::string dll = withExtension(d.name);
-        if (!isApiSet(dll) && !o_.allowed.contains(dll) && find(dll, where, file(i).pe.machine).place == Place::nowhere) onlyData_.emplace(file(i).path, dll);
+        if (!isApiSet(dll) && find(dll, where, file(i).pe.machine).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
       }
       return;
     }
@@ -348,10 +346,7 @@ class Checker {
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
       return;
     }
-    if (o_.allowed.contains(dll)) {
-      r_.allowed.insert(dll);
-      return;
-    }
+    if (allowed(dll)) return;
     const Found f = find(dll, folders, file(from).pe.machine);
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
@@ -361,7 +356,7 @@ class Checker {
     switch (f.place) {
       case Place::windows: return;
       case Place::package:
-        if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !byName_.contains(kQtPlugin) && !o_.allowed.contains(kQtPlugin))
+        if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !byName_.contains(kQtPlugin) && !allowed(kQtPlugin))
           report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", chain, *root_);
         break;
       case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, chain, from); return;
