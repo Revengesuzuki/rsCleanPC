@@ -18,20 +18,20 @@ int main(array<System::String ^> ^) {
 }
 
 #elif defined(USE_CX)
-int main(Platform::Array<Platform::String ^> ^) {
+int main() {
   Platform::String ^ text = "started";
   return text->Length() == 7 ? 0 : 5;
 }
 
 #elif defined(USE_P2P)
-#include <winsock2.h>
-#include <p2p.h>
+#include <windows.h>
+extern "C" __declspec(dllimport) HRESULT __stdcall PeerGroupStartup(WORD version, void* data);
 int main() {
 #ifdef DELAYED
   if (!LoadLibraryExW(L"p2p.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) return 0;
 #endif
-  PEER_VERSION_DATA version;
-  PeerGroupStartup(PEER_GROUP_VERSION, &version);
+  WORD data[2];
+  PeerGroupStartup(0x0101, data);
   return 0;
 }
 
