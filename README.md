@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.2
+- uses: Revengesuzuki/rsCleanPC@v0.3.3
   with:
     path: dist/*.zip
 ```
