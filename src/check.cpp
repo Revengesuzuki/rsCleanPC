@@ -86,6 +86,8 @@ class Checker {
     for (size_t i : dlls) delayed(i);
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
+    for (size_t i : dotNetPrograms)
+      if (file(i).startsDotNet) dotNetFolders_.insert(file(i).folder);
     for (size_t i : dotNetPrograms) {
       dotNetRuntime(i);
       dotNetFiles(i);
@@ -178,9 +180,13 @@ class Checker {
     const PackagedFile& f = file(i);
     if (!f.startsDotNet) return;
     const std::string path = lower(f.path), stem = path.substr(0, path.size() - 4), name = f.name.substr(0, f.name.size() - 4);
-    // a program can be changed so that it looks in another folder, so a file that is anywhere in the package counts
+    // a program can be changed so that it looks in another folder, but not in that of another .NET program
+    auto has = [&](const std::string& dll) {
+      const auto all = byName_.find(dll);
+      return all != byName_.end() && std::any_of(all->second.begin(), all->second.end(), [&](size_t o) { return file(o).folder == f.folder || !dotNetFolders_.contains(file(o).folder); });
+    };
     auto missing = [&](const std::string& dll) {
-      if (byName_.contains(dll)) return false;
+      if (has(dll)) return false;
       if (!o_.allowed.contains(dll)) return true;
       r_.allowed.insert(dll);
       return false;
@@ -192,21 +198,24 @@ class Checker {
     if (missing(name + ".dll")) add(true, name + ".dll", "program");
 
     static constexpr const char* kRuntime[] = {"clrjit.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "system.private.corelib.dll"};
-    const auto config = p_.dotNetSettings.find(stem + ".runtimeconfig.json");
-    const bool any = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](const char* dll) { return byName_.contains(dll); });
-    if (config == p_.dotNetSettings.end()) {
-      const bool elsewhere = std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return s.first.ends_with("/" + name + ".runtimeconfig.json"); });
-      if (!any && !elsewhere) add(true, name + ".runtimeconfig.json", "settings");
-    }
+    const auto config = p_.dotNetSettings.find(stem + ".runtimeconfig.json"), deps = p_.dotNetSettings.find(stem + ".deps.json");
+    std::set<std::string> files;
+    if (deps != p_.dotNetSettings.end()) files = filesInDeps(deps->second.second, f.pe.machine == 0x8664 ? "win-x64" : "win-x86");
+    const bool own = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](std::string_view dll) { return dll != "hostfxr.dll" && (has(std::string(dll)) || files.contains(std::string(dll))); }) ||
+                     (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second));
+    // a program with its own runtime starts without this file
+    const bool elsewhere = std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return ("/" + s.first).ends_with("/" + name + ".runtimeconfig.json"); });
+    if (!own && !elsewhere) add(true, name + ".runtimeconfig.json", "settings");
     std::set<std::string> known{name + ".dll"};
-    if (any || (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second)))
+    if (own)
       for (const char* dll : kRuntime) {
         known.insert(dll);
         if (missing(dll)) add(true, dll, "runtime");
       }
-    if (const auto deps = p_.dotNetSettings.find(stem + ".deps.json"); deps != p_.dotNetSettings.end())
-      for (const std::string& dll : filesInDeps(deps->second.second, f.pe.machine == 0x8664 ? "win-x64" : "win-x86"))
-        if (!known.contains(dll) && missing(dll)) add(false, dll, deps->second.first);
+    if (const auto program = byName_.find(name + ".dll"); program != byName_.end())
+      for (size_t p : program->second) known.insert(file(p).packedDlls.begin(), file(p).packedDlls.end());
+    for (const std::string& dll : files)
+      if (!known.contains(dll) && missing(dll)) add(false, dll, deps->second.first);
   }
 
   // Everything that Windows loads before the program runs its first line.
@@ -610,6 +619,7 @@ class Checker {
   std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::set<size_t> started_;
+  std::set<std::string> dotNetFolders_;  // where the published .NET programs are
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
   std::set<std::tuple<size_t, std::string, bool>> forwards_;

@@ -90,7 +90,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
     case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.";
     case Rule::dotNetFile:
-      if (!f.error) return f.detail + " lists " + them + ". The program can start without " + them + " and fails when it first needs " + (many ? "one of them." : "it.");
+      if (!f.error) return f.detail + " lists " + them + ". The program can start without " + them + ", and fails if it comes to need " + (many ? "one of them." : "it.");
       if (f.detail == "program") return f.chain.front() + " only starts .NET. The program itself is in this DLL.";
       if (f.detail == "settings") return "It says which .NET the program needs, and " + f.chain.front() + " does not start without it.";
       return std::string(many ? "They are" : "It is") + " part of .NET, and the package brings its own .NET for this program.";

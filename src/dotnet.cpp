@@ -178,6 +178,21 @@ bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
   return !packed;
 }
 
+std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
+  // costura.name.dll, costura.name.dll.compressed, costura64.name.dll, costura_win_x64.name.dll
+  static constexpr std::string_view kStart = "costura", kEnd = ".dll";
+  constexpr size_t kMaxName = 260;
+  const std::boyer_moore_horspool_searcher search(kStart.begin(), kStart.end());
+  std::set<std::string> dlls;
+  for (auto it = std::search(file.begin(), file.end(), search); it != file.end(); it = std::search(it + 1, file.end(), search)) {
+    std::string name;
+    for (auto c = it; c != file.end() && *c && name.size() < kMaxName; ++c) name += char(*c);
+    const size_t dot = name.find('.'), end = name.rfind(kEnd);
+    if (dot != std::string::npos && end != std::string::npos && end > dot) dlls.insert(lower(std::string_view(name).substr(dot + 1, end - dot - 1 + kEnd.size())));
+  }
+  return dlls;
+}
+
 std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view rid) {
   std::string target;
   Json(depsJson, [&](const Json::Path& p, const std::string& text) {

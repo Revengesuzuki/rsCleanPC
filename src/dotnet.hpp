@@ -25,6 +25,9 @@ std::string_view bundledRuntimeConfig(std::span<const uint8_t> exe);
 // False when the program and .NET are packed into it.
 bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll);
 
+// Costura is a widely used tool that puts the DLLs of a .NET program into it as resources. Returns their lower-case names.
+std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file);
+
 // Whether a runtimeconfig.json says that the package brings its own runtime.
 bool bringsRuntime(std::string_view runtimeConfig);
 
