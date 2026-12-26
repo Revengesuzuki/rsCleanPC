@@ -44,6 +44,7 @@ struct Finding {
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it
+  std::set<std::string> onlyAsDll;  // why /MT is no way out for a runtime: DLLs without a static version, and files that are C++/CLI
   std::set<std::string> programs;  // what does not start because of it, empty when the DLL is only needed later
 
   // Missing DLLs that no program needs to start. There can be dozens, so the report has one list for all of them.

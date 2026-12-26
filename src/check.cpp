@@ -396,7 +396,7 @@ class Checker {
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
           if (isSideBySideRuntime(dll) && wantsSideBySide(from, v)) {
-            report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from);
+            linkable(report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from), dll, from);
             return;
           }
           // the installer may put it there, but nothing shows that it runs
@@ -410,7 +410,7 @@ class Checker {
             }
           }
           const std::string group = std::to_string(v) + (found ? " " + installer->path + (atStart ? "" : kLater) : "");
-          report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail);
+          linkable(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, from);
           return;
         }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
@@ -425,6 +425,11 @@ class Checker {
     if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
     follow(from, f.file);
     functions(from, d, f.file, folders, atStart, way, follow);
+  }
+
+  void linkable(Finding& f, const std::string& dll, size_t from) {
+    if (hasNoStaticVersion(dll)) f.onlyAsDll.insert(dll);
+    else if (file(from).pe.isDotNet) f.onlyAsDll.insert(file(from).path);
   }
 
   // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
@@ -654,6 +659,7 @@ class Checker {
           Finding& e = same->second;
           e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
           e.programs.insert(f.programs.begin(), f.programs.end());
+          e.onlyAsDll.insert(f.onlyAsDll.begin(), f.onlyAsDll.end());
           for (const std::string& d : f.dlls)
             if (std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end()) e.later.emplace_back(d, firstUser_.at({group, d}));
           std::sort(e.later.begin(), e.later.end());
@@ -686,7 +692,7 @@ class Checker {
   // Whether everything that the report says about one missing DLL is true for the other one as well.
   static bool sameWayAndFix(const Finding& a, const Finding& b) {
     const std::string &x = a.dlls.front(), &y = b.dlls.front();
-    return a.has == b.has && a.neededBy == b.neededBy && std::equal(a.chain.begin(), a.chain.end() - 1, b.chain.begin(), b.chain.end() - 1) && installedBy(x).who == installedBy(y).who &&
+    return a.has == b.has && a.neededBy == b.neededBy && std::equal(a.chain.begin(), a.chain.end() - 1, b.chain.begin(), b.chain.end() - 1) && installedBy(x).who == installedBy(y).who && installedBy(x).package == installedBy(y).package &&
            isMinGwRuntime(x) == isMinGwRuntime(y);
   }
 

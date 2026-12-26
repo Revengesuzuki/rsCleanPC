@@ -398,7 +398,7 @@ std::string missingFramework(std::string_view builtFor, std::string_view setting
     const std::string_view sku = quoted(element, " sku", '=');
     const size_t v = sku.find("Version=v");
     if (v == std::string_view::npos || version(sku.substr(v + 8)) <= has) return {};
-    if (newer.empty()) newer = sku.substr(v + 9, sku.find(',', v) - v - 9);
+    if (newer.empty()) newer = sku.substr(v + 9, std::min(sku.find_first_not_of("0123456789.", v + 9), sku.size()) - v - 9);  // it ends up in the report
   }
   if (!newer.empty()) return newer;
   return any || builtFor.starts_with("v2.") || builtFor.starts_with("v1.") ? "3.5" : "";
