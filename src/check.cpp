@@ -410,7 +410,8 @@ class Checker {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
         }
-        report(Rule::missingDll, atStart, dll, dll, "", way, from, f.detail);
+        // the program that loads a plugin nearly always brings what the plugin lacks, except for a runtime of its compiler
+        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll)), dll, dll, "", way, from, f.detail);
         return;
     }
     // a runtime next to some other program says nothing about this file
@@ -648,7 +649,7 @@ class Checker {
       std::sort(f.dlls.begin(), f.dlls.end());
       // one folder where the same programs do not look is one problem, and so are the DLLs that a plugin wants from its program
       auto same = r_.findings.end();
-      if (rule == Rule::otherFolder || (rule == Rule::missingDll && error))
+      if (rule == Rule::otherFolder || (rule == Rule::missingDll && !f.isOnlyListed(!r_.programs)))
         same = std::find_if(r_.findings.begin(), r_.findings.end(), [&](const Finding& o) {
           return o.rule == rule && o.error == error && o.programs == f.programs && (rule == Rule::otherFolder ? folderOf(o.detail) == folderOf(f.detail) : sameWayAndFix(o, f));
         });

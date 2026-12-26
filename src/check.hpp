@@ -44,6 +44,9 @@ struct Finding {
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it
   std::set<std::string> programs;  // what does not start because of it, empty when the DLL is only needed later
+
+  // Missing DLLs that no program needs to start. There can be dozens, so the report has one list for all of them.
+  bool isOnlyListed(bool library) const { return rule == Rule::missingDll && !error && (!library || programs.empty()); }
 };
 
 struct Report {

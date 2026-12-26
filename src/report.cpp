@@ -29,6 +29,9 @@ std::string capital(std::string s) {
   return s;
 }
 
+// in a package without a program
+std::string theDll(const Finding& f) { return f.programs.size() > 1 ? "these DLLs" : "this DLL"; }
+
 // What the user asked about goes first: which program does not start, and because of which file.
 std::string headline(const Finding& f, bool library) {
   const std::string dlls = listed(f.dlls), are = f.dlls.size() > 1 ? " are" : " is";
@@ -40,7 +43,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::missingRuntime:
       if (!f.detail.empty()) return may + dlls + are + " only there after " + f.detail + " has run";
       return fails + dlls + are + " missing";
-    case Rule::missingDll: return fails + dlls + are + " missing";
+    case Rule::missingDll: return (f.error ? fails : may) + dlls + are + " missing";
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return "debug files in the package: " + dlls;
       return fails + "debug build, and " + dlls + are + " missing";
@@ -70,7 +73,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::missingDll: {
       const std::string they = many ? "they are" : "it is";
       const std::string s = f.has.empty() ? capital(they) + " not in the package and not part of " : "The package has " + them + " only for " + f.has + ", and " + they + " not part of ";
-      return s + windows + "." + (source.empty() ? "" : " " + capital(source) + " installs " + them + ".");
+      return s + windows + "." + (!source.empty() ? " " + capital(source) + " installs " + them + "." : f.error ? "" : " The program that loads " + theDll(f) + " would have to bring " + them + ".");
     }
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
@@ -116,11 +119,12 @@ std::string fix(const Finding& f, bool library, bool action) {
   switch (f.rule) {
     case Rule::missingRuntime:
       if (!f.detail.empty()) return "Tell users to run it first, or " + link + ".";
-      return "Either " + link + ", or put " + it + " " + beside + ".";
+      return "Either " + link + ", or put " + it + " " + beside + "." + (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
     case Rule::missingDll:
       if (!tell.empty()) return tell;
       if (isMinGwRuntime(dll)) return "Link with -static, or put " + it + " " + beside + ".";
-      return "Put " + it + " " + beside + (library ? ". If the program that loads this DLL brings " + it + ", " : ". If users have to install " + it + " themselves, say so in your README and ") + allow;
+      if (!f.error) return "Put " + it + " " + beside + ", unless that program brings " + it + ". Then " + allow;
+      return "Put " + it + " " + beside + ". If users have to install " + it + " themselves, say so in your README and " + allow;
     case Rule::debugRuntime: return "Build the Release configuration and ship that.";
     case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
     case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
@@ -186,7 +190,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   const std::string windows = oldestWindows(o);
   const bool library = !r.programs;
   for (const Finding& f : r.findings) {
-    if (f.rule == Rule::missingDll && !f.error) {  // plugins can have dozens of these
+    if (f.isOnlyListed(library)) {
       later += "  " + f.dlls.front() + ", needed by " + f.chain.front();
       if (f.neededBy.size() > 1) later += " and " + std::to_string(f.neededBy.size() - 1) + " more";
       if (const Installer i = installedBy(f.dlls.front()); !i.who.empty()) later += " (" + std::string(i.who) + " installs it)";
@@ -235,7 +239,7 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
   std::string s;
   size_t unusable = 0;  // DLLs that no program needs at start
   for (const Finding& f : r.findings) {
-    if (f.rule == Rule::missingDll && !f.error) {
+    if (f.isOnlyListed(!r.programs)) {
       unusable++;
       continue;
     }
