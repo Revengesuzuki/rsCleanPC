@@ -2,6 +2,20 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.6, 26 December 2026
+
+The advice of 0.3.5 was followed on a real Windows, and the rest of it was compared with what Microsoft writes. This was wrong or incomplete:
+
+- For a DLL of Visual C++ 2005 or 2008, the advice was to put it next to the program. Such a program still does not start. It needs a manifest and a folder such as `Microsoft.VC90.CRT`, and the report says so.
+- `vccorlib140.dll` has no static version, because the compiler does not allow `/MT` for C++/CX. The report recommended it.
+- A program that needs `jvm.dll` at its start needs two folders of Java in `PATH`, and the report named only one of them.
+- For a program that needs a separate .NET, the report now says for which processor to publish it. Without `-r`, a build on another system does not make a program for Windows.
+- A program for .NET Framework 2.0 to 3.5 does not have to be built again to run with version 4. A line in its `.exe.config` is enough.
+
+Also changed:
+
+- `--windows 11-26H1` and `--windows 11-26H2` still do not work, because there is no list of their DLLs yet. The message says now which version to use.
+
 ## 0.3.5, 26 December 2026
 
 The advice in the reports was compared with what the makers of the DLLs write. This was wrong or incomplete:
