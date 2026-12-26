@@ -22,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.8
+      - uses: Revengesuzuki/rsCleanPC@v0.1.9
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.8
+      - uses: Revengesuzuki/rsCleanPC@v0.1.9
         id: all
         continue-on-error: true
         with:
@@ -123,7 +123,7 @@ jobs:
           $bad = 0
           foreach ($name in $expected.Keys) {
             $code = (($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
-            $strict = if ($lacks.Contains($name)) { @() } else { @("--fail-on-warnings") }  # a missing file is an error
+            $strict = @(if (-not $lacks.Contains($name)) { "--fail-on-warnings" })  # a missing file is an error
             $text = & build/Release/rscleanpc.exe @strict "dotnet/cases/$name"
             $got = $(if ($code -eq "0") { "starts" } else { "fails" })
             $line = "{0,-12} {1,-6} expected {2,-6} result {3}, rscleanpc {4}" -f $name, $got, $expected[$name], $code, $LASTEXITCODE
