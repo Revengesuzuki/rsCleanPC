@@ -83,6 +83,7 @@ class Checker {
 
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
+    if (library) findHostDlls(dlls);
     for (size_t i : library ? dlls : programs)
       if (!hasNoCode(i)) start(i);
     root_.reset();
@@ -274,6 +275,18 @@ class Checker {
     }
   }
 
+  // The program that loads a plugin nearly always brings what the plugin itself lacks. It does not do that for a
+  // library that only the plugin uses. Measured on 103 releases, see "Plugins without their program" in PLAN.md.
+  void findHostDlls(const std::vector<size_t>& dlls) {
+    std::set<std::string> libraries;
+    for (size_t i : dlls)
+      for (const ImportedDll& d : file(i).pe.imports)
+        if (withExtension(d.name) != file(i).name) libraries.insert(withExtension(d.name));
+    for (size_t i : dlls)
+      if (!libraries.contains(file(i).name))
+        for (const ImportedDll& d : file(i).pe.imports) maybeFromHost_.insert(withExtension(d.name));
+  }
+
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
     forwards_.clear();
@@ -410,8 +423,7 @@ class Checker {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
         }
-        // the program that loads a plugin nearly always brings what the plugin lacks, except for a runtime of its compiler
-        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll)), dll, dll, "", way, from, f.detail);
+        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll) || !maybeFromHost_.contains(dll)), dll, dll, "", way, from, f.detail);
         return;
     }
     // a runtime next to some other program says nothing about this file
@@ -693,6 +705,7 @@ class Checker {
   Report r_;
   std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
+  std::set<std::string> maybeFromHost_;  // in a package without a program, the DLLs that its plugins need themselves
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer
