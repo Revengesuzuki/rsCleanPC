@@ -18,6 +18,7 @@ constexpr size_t kMaxDllName = 260;
 constexpr size_t kMaxSymbolName = 1 << 16;
 constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
+constexpr size_t kMaxMixedSections = 1000;
 
 enum Directory { kExport = 0, kImport = 1, kResource = 2, kDelay = 13, kDotNet = 14 };
 
@@ -55,15 +56,26 @@ class Reader {
 
   // Turns an address in the loaded program into an offset in the file.
   uint64_t offset(uint64_t rva) const {
-    for (const Section& s : sections_) {
-      // Windows maps whole pages, and nothing after the last one. Godot puts its data into a section that claims 8 bytes,
-      // and its other sections begin at addresses that the rest of that data would cover.
-      const uint64_t page = std::max(alignment_, 1u), span = s.virtualSize ? (s.virtualSize + page - 1) / page * page : s.rawSize;
-      if (rva < s.address || rva - s.address >= span) continue;
-      const uint64_t into = rva - s.address;
-      return into < s.rawSize ? s.rawOffset + into : kNowhere;
+    auto s = sections_.begin();
+    if (inOrder_) {
+      s = std::upper_bound(s, sections_.end(), rva, [](uint64_t a, const Section& x) { return a < x.address; });
+      if (s != sections_.begin()) s--;
+    }
+    for (; s != sections_.end(); s++) {
+      if (rva >= s->address && rva - s->address < span(*s)) {
+        const uint64_t into = rva - s->address;
+        return into < s->rawSize ? s->rawOffset + into : kNowhere;
+      }
+      if (inOrder_) break;
     }
     return rva < headerSize_ ? rva : kNowhere;
+  }
+
+  // Windows maps whole pages, and nothing after the last one. Godot puts its data into a section that claims 8 bytes,
+  // and its other sections begin at addresses that the rest of that data would cover.
+  uint64_t span(const Section& s) const {
+    const uint64_t page = std::max(alignment_, 1u);
+    return s.virtualSize ? (s.virtualSize + page - 1) / page * page : s.rawSize;
   }
 
   template <class T>
@@ -122,10 +134,17 @@ class Reader {
       Section x;
       if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset)) return false;
       if (alignment_ >= 0x1000) x.rawOffset &= ~0x1FFu;  // the loader rounds down as well, but not for sections smaller than a page
+      inOrder_ = inOrder_ && (sections_.empty() || x.address >= sections_.back().address + span(sections_.back()));
       sections_.push_back(x);
       // Windows refuses a file that ends before its last section does, also when the tables are intact.
       const uint32_t needed = x.virtualSize ? std::min(x.rawSize, x.virtualSize) : x.rawSize;
       if (uint64_t(x.rawOffset) + needed > b_.size()) problem("the end of the file is missing");
+    }
+    // Every address would have to be compared with all of them. Compilers write them in order, and a real file has far fewer.
+    if (!inOrder_ && sections_.size() > kMaxMixedSections) {
+      problem("its sections are not in order");
+      sections_.clear();
+      std::fill(std::begin(dirs_), std::end(dirs_), Place{});
     }
     return true;
   }
@@ -284,7 +303,10 @@ class Reader {
   void versionBlock(uint32_t rva, uint32_t size) {
     // fixed part: three 16-bit fields and "VS_VERSION_INFO", padded to 40 bytes
     uint32_t signature, high, low;
-    if (size < 40 + 16 || !atRva(rva + 40ull, signature) || signature != 0xFEEF04BD || !atRva(rva + 48ull, high) || !atRva(rva + 52ull, low)) return problem("the version block cannot be read");
+    if (size < 40 + 16 || !atRva(rva + 40ull, signature) || signature != 0xFEEF04BD || !atRva(rva + 48ull, high) || !atRva(rva + 52ull, low)) {
+      f_.versionDamaged = true;
+      return;
+    }
     f_.version = FileVersion{uint16_t(high >> 16), uint16_t(high), uint16_t(low >> 16), uint16_t(low)};
   }
 
@@ -300,7 +322,8 @@ class Reader {
   uint64_t imageBase_ = 0;
   uint32_t headerSize_ = 0, alignment_ = 0;
   std::vector<Section> sections_;
-  struct {
+  bool inOrder_ = true;  // and no section reaches into the next one
+  struct Place {
     uint32_t rva = 0, size = 0;
   } dirs_[16];
   size_t functionCount_ = 0, nameBytes_ = 0;

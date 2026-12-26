@@ -387,8 +387,8 @@ std::string missingFramework(std::string_view builtFor, std::string_view setting
   const std::array<int, 3> has = version(frameworkInWindows(build));
   std::string newer;
   bool any = false;
-  for (size_t at = 0; (at = xml.find("<supportedRuntime", at)) != std::string::npos; at++) {
-    const std::string_view element = std::string_view(xml).substr(at, xml.find('>', at) - at);
+  for (size_t at = 0, end; (at = xml.find("<supportedRuntime", at)) != std::string::npos && (end = xml.find('>', at)) != std::string::npos; at = end) {
+    const std::string_view element = std::string_view(xml).substr(at, end - at);
     any = true;
     const std::string_view runtime = quoted(element, " version", '=');
     if (runtime.empty()) return {};  // not understood, so nothing is claimed

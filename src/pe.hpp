@@ -45,6 +45,7 @@ struct PeFile {
   bool dotNetBringsDlls = false;              // this program seems to have DLLs packed inside and handles the event that asks for them
   int linkerMajor = 0, linkerMinor = 0;
   std::optional<FileVersion> version;
+  bool versionDamaged = false;  // only matters for a file whose version is needed, Windows does not look at it
   std::vector<ImportedDll> imports;
   std::vector<Export> exports;
   bool exportsKnown = true;  // false when the table cannot be read

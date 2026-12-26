@@ -14,7 +14,6 @@ namespace {
 
 using Bytes = std::span<const uint8_t>;
 
-constexpr uint64_t kMaxFile = uint64_t(1) << 31;  // Windows cannot load a larger exe or DLL
 constexpr uint64_t kMaxRatio = 1032;              // deflate cannot shrink anything further
 constexpr uint64_t kMaxRatio64 = 29129;           // Deflate64: 65,538 bytes from 18 bits
 
@@ -76,6 +75,7 @@ Directory readDirectory(Bytes zip) {
   if (size > stop || offset > stop - size) throw std::runtime_error("the zip file is damaged");
 
   Directory d;
+  uint64_t packed = 0;
   d.before = stop - size - offset;
   const Bytes list = part(zip, stop - size, size);
   uint64_t at = 0;
@@ -104,6 +104,9 @@ Directory readDirectory(Bytes zip) {
       x += 4 + length;
     }
     at += 46 + nameSize + extraSize + commentSize;
+    // a small zip could otherwise hold the same large file thousands of times
+    if (e.packed <= zip.size()) packed += e.packed;  // a wrong size is noticed later, for that file alone
+    if (packed > zip.size()) throw std::runtime_error("files in the zip file overlap");
     d.entries.push_back(std::move(e));
   }
   return d;
@@ -128,7 +131,7 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
     package.add(e.name, {});
     return {};
   }
-  if (e.size > kMaxFile) return "it is larger than 2 GB";
+  if (e.size > kMaxFile) return kTooLarge;
   if (e.size / (deflate64 ? kMaxRatio64 : kMaxRatio) > e.packed) return "the zip file is damaged there";
   std::vector<uint8_t> unpacked;
   Bytes bytes = packed;

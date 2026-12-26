@@ -17,7 +17,7 @@ constexpr std::string_view kManifestEnding = ".exe.manifest";
 
 // Looks for texts such as Engine\\Extras\\Redist\\en-us\\vc_redist.x64.exe, in one or two bytes for each character.
 std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
-  constexpr size_t kMaxPath = 260;
+  constexpr size_t kMaxPath = 260, kMaxNames = 1000;
   std::vector<std::string> found;
   for (size_t step : {size_t(1), size_t(2)}) {
     // the plain character at this place in lower case, or 0
@@ -42,6 +42,7 @@ std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
       // in "start /wait vc_redist.x64.exe" the slash is no folder
       std::string one = name == file ? text : name;
       if (std::find(found.begin(), found.end(), one) == found.end()) found.push_back(std::move(one));
+      if (found.size() == kMaxNames) return found;
     }
   }
   return found;
@@ -117,6 +118,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
     return;
   }
   for (const std::string& p : r.file.problems) unread.push_back({path, p});
+  if (r.file.versionDamaged && visualCppRuntime(f.name)) unread.push_back({path, "the version block cannot be read"});
   f.pe = std::move(r.file);
   if (!f.pe.isDll && !f.pe.isDotNet) f.separateDotNet = separateRuntime(bundledRuntimeConfig(bytes));
   if (f.pe.isDotNet) f.packedDlls = dllsPackedByCostura(bytes);
@@ -152,6 +154,10 @@ Package readFolder(const fs::path& folder) {
     in.seekg(0, std::ios::end);
     const std::streamoff size = in.tellg();
     in.seekg(0);
+    if (size > std::streamoff(kMaxFile)) {
+      package.unread.push_back({printable(name), kTooLarge});
+      continue;
+    }
     std::vector<uint8_t> bytes(size > 0 ? size_t(size) : 0);
     in.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));
     if (!in || bytes.empty()) {

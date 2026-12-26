@@ -76,6 +76,7 @@ Installer installedBy(std::string_view dll) {
   if (dll.starts_with("amdhip64")) return {"an AMD graphics driver"};
   if (dll == "jvm") return {"Java"};
   if (dll == "wpcap" || dll == "packet") return {"Npcap"};
+  if (dll == "microsoft.windowsappruntime") return {"the Windows App Runtime", true};
   // python3.dll, python312.dll
   if (dll.starts_with("python3") && std::all_of(dll.begin() + 6, dll.end(), isDigit)) return {"Python", true};
   // The optional parts of old DirectX SDKs. XInput 1.4 and XAudio 2.8 and later belong to Windows.
