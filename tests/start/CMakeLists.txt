@@ -76,6 +76,18 @@ case(wrongsystem MultiThreaded)
 target_compile_definitions(wrongsystem PRIVATE USE_VERSION)
 target_link_libraries(wrongsystem version)
 
+# These arm64 programs read a number from data.dll. The workflow builds that DLL for x86 and x64, with only the number and with a function too.
+if(CMAKE_GENERATOR_PLATFORM STREQUAL ARM64)
+  add_library(value SHARED advice.cpp)
+  target_compile_definitions(value PRIVATE DATA)
+  set_target_properties(value PROPERTIES OUTPUT_NAME data MSVC_RUNTIME_LIBRARY MultiThreaded RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/value$<0:>")
+  foreach(name data_x86 data_x64 code_x86 code_x64)
+    case(${name} MultiThreaded)
+    target_compile_definitions(${name} PRIVATE USE_VALUE)
+    target_link_libraries(${name} value)
+  endforeach()
+endif()
+
 # A DLL without code, which needs the runtime only when it is loaded like a normal one. app.exe tries both.
 case(dataonly MultiThreaded)
 target_compile_definitions(dataonly PRIVATE USE_DATA)
