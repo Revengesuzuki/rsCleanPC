@@ -45,6 +45,32 @@ add_custom_command(TARGET withlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<
 add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/oldlib)
 add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
 
+# lib.dll passes its functions on to middle.dll, and that one to last.dll, which is the lib.dll with both functions,
+# not there, or the old one. In passeddots the last one has a dot in its name.
+function(passes output target)
+  file(WRITE ${CMAKE_BINARY_DIR}/${output}.def "EXPORTS\n ?first@@YAHXZ=${target}.?first@@YAHXZ\n ?second@@YAHXZ=${target}.?second@@YAHXZ\n")
+  add_library(${output} SHARED ${CMAKE_BINARY_DIR}/empty.cpp ${CMAKE_BINARY_DIR}/${output}.def)
+  set_target_properties(${output} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/passed$<0:>" ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/passed$<0:>")
+endfunction()
+file(WRITE ${CMAKE_BINARY_DIR}/empty.cpp "")
+passes(passes_first middle)
+passes(passes_middle last)
+passes(passes_dots last.part)
+foreach(name passed passedgone passedold passeddots)
+  case(${name} MultiThreaded)
+  target_compile_definitions(${name} PRIVATE USE_LIB)
+  target_link_libraries(${name} lib_new)
+  add_dependencies(${name} lib_old passes_first passes_middle passes_dots)
+  add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:passes_first> ${CASES}/${name}/lib.dll)
+endforeach()
+foreach(name passed passedgone passedold)
+  add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:passes_middle> ${CASES}/${name}/middle.dll)
+endforeach()
+add_custom_command(TARGET passeddots POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:passes_dots> ${CASES}/passeddots/middle.dll)
+add_custom_command(TARGET passed POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/passed/last.dll)
+add_custom_command(TARGET passedold POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_old> ${CASES}/passedold/last.dll)
+add_custom_command(TARGET passeddots POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/passeddots/last.part.dll)
+
 # the workflow puts an x86 version.dll next to this x64 program, and an x86 lib.dll next to wronglib
 case(wrongsystem MultiThreaded)
 target_compile_definitions(wrongsystem PRIVATE USE_VERSION)
@@ -53,7 +79,6 @@ target_link_libraries(wrongsystem version)
 # A DLL without code, which needs the runtime only when it is loaded like a normal one. app.exe tries both.
 case(dataonly MultiThreaded)
 target_compile_definitions(dataonly PRIVATE USE_DATA)
-file(WRITE ${CMAKE_BINARY_DIR}/empty.cpp "")
 add_library(data SHARED ${CMAKE_BINARY_DIR}/empty.cpp)
 set_target_properties(data PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL RUNTIME_OUTPUT_DIRECTORY "${CASES}/dataonly$<0:>")
 
