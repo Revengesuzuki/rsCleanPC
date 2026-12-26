@@ -194,8 +194,10 @@ class Reader {
       uint32_t attributes, name, table;
       if (i > kMaxDlls || !atRva(d, attributes) || !atRva(d + 4, name) || !atRva(d + 16, table)) return problem("the delay-load table cannot be read to its end");
       if (!name) return;
-      const uint32_t base = attributes & 1 ? 0 : imageBase_;  // Visual C++ 6 stored full addresses, also in the list of functions
-      if (name < base || table < base) {
+      // Visual C++ 6 stored full addresses, also in the list of functions. There was no 64-bit version of it.
+      const bool full = !(attributes & 1);
+      const uint32_t base = full ? imageBase_ : 0;
+      if (name < base || table < base || (full && is64_)) {
         problem("the delay-load table has a wrong address");
         continue;
       }
