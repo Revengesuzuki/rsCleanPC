@@ -22,10 +22,10 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.1.11
+      - uses: Revengesuzuki/rsCleanPC@v0.2.0
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.1.11
+      - uses: Revengesuzuki/rsCleanPC@v0.2.0
         id: all
         continue-on-error: true
         with:
@@ -65,7 +65,11 @@ jobs:
           $expected = [ordered]@{ static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"; nolib = "fails 1"
             oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0" }
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
-          Get-ChildItem C:/Windows/System32 -File | Where-Object Name -match '^(vcruntime140|msvcp140|ucrtbased)' | Rename-Item -NewName { $_.Name + ".away" }
+          Get-ChildItem C:/Windows/System32 -File | Where-Object Name -match '^(vcruntime140|msvcp140|ucrtbased)' | ForEach-Object {
+            takeown /f $_.FullName | Out-Null
+            icacls $_.FullName /grant "*S-1-5-32-544:F" | Out-Null
+            Rename-Item $_.FullName ($_.Name + ".away")
+          }
           # without a window that waits for somebody
           Add-Type -Name Kernel -Namespace Win -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
           [Win.Kernel]::SetErrorMode(0x8003) | Out-Null
