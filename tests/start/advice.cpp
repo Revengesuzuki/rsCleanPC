@@ -73,6 +73,7 @@ int main() { return value == 7 ? 0 : 5; }
 
 #elif defined(DATA)
 extern "C" __declspec(dllexport) const int value = 7;
+extern "C" int start() { return 1; }
 
 #elif defined(PLUGIN)
 #include <vcruntime_string.h>
