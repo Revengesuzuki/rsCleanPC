@@ -1,10 +1,12 @@
-# rsCleanPC
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsCleanPC. A computer screen made of jigsaw pieces, one of them missing."></picture>
 
 > The code execution cannot proceed because VCRUNTIME140.dll was not found. Reinstalling the program may fix this problem.
 
 Your users get this message and you do not. Visual Studio put that file on your PC, and it is on the build server too, so the program starts everywhere you try it.
 
 rsCleanPC reads a finished release, works out what Windows has to load before the program can start, and compares that with what a freshly installed Windows has. It reads the files without running them, so it also works on Linux.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Give it a finished release. It works out what Windows has to load. It names what a new Windows does not have."></picture>
 
 ```console
 $ rscleanpc app-1.2.zip
@@ -22,6 +24,8 @@ I tried it on 720 Windows zip releases from GitHub, picked at random: 430 from S
 I did not start those programs. rsCleanPC was never tried on a clean Windows 10 or 11 desktop, only on [Windows Server](#checked-on-a-real-windows). Of the 578 releases that it had not seen while I wrote the rules, 2 got a wrong error. The causes are fixed, see [How often it was wrong](#how-often-it-was-wrong).
 
 ## In a workflow
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 Put it after the step that makes the release:
 
@@ -43,6 +47,8 @@ The action builds rsCleanPC from source each time, so the runner needs CMake and
 
 ## On your own computer
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/install-light.webp"><img align="right" width="110" src="docs/images/art/install-dark.webp" alt=""></picture>
+
 Download a release and unpack it. The folder has one program, `rscleanpc.exe` or `rscleanpc`, and there is nothing to install. The programs are not signed, so Windows may show a warning when you start the exe. On Linux, write `./rscleanpc` when you are in that folder.
 
 To build it yourself, run `cmake -S . -B build` and `cmake --build build --config Release`. The program is then in `build`, or in `build\Release` with Visual Studio.
@@ -58,6 +64,8 @@ A package can contain programs that nobody starts, such as a tool that some libr
 It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
 
 Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file".
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
 ## What counts as an error
 
@@ -81,6 +89,8 @@ Some DLLs belong to something else that users install, such as a graphics driver
 If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning, because the program that loads it may bring that DLL. A missing runtime of Visual C++ or MinGW is an error. If you know that the program brings the runtime, use `--allow` for its DLLs.
 
 ## How often it was wrong
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
 I wrote the rules while looking at the first 142 of the 720 releases. The other 578 came in two rounds that the program had never seen. A third round was 325 releases made with Unity, Godot, Unreal and small game engines, and in 15 of those a program lacks the runtime.
 
@@ -123,7 +133,11 @@ Then I took files out of 100 releases from GitHub that had come out clean, one f
 
 These are the kinds of mistakes it was written for, and four of the five packages are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## What it cannot tell you
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The exceptions are `qwindows.dll`, which Qt programs need to open a window, and the files of .NET programs described above.
 - It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Listed as not checked are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
