@@ -567,6 +567,27 @@ So nothing had to be fixed here. With 0 of 200 the share of such releases that 0
 
 How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
+## First run on .NET, arm64 and 32-bit releases
+
+Rule, written down on 26 December and put into this repository before any of these releases was downloaded, for version 0.1.11:
+
+- The question is what somebody sees who runs `rscleanpc release.zip` for the first time, without any option, on a release that is not a normal x64 program. The earlier samples have few of these.
+- The list comes from GH Archive, all 744 hours of May 2026, which no earlier sample used. Only the newest release of each repository in that month counts, and only zips from 0.2 to 300 MB whose name mentions no other system. Repositories in Scoop's Main or Extras at the commits named above are left out. Of several files with the same name except for numbers, only the first in the list counts, because forks publish the same files.
+- Three groups: `arm64` has "arm64" or "aarch64" and "win" in the file name. `x86` has "x86", "win32", "i686" and the like and no sign of another processor. `dotnet` is taken from all other names, with "win" in it if there is one. Each group is sorted by repository and shuffled by Python's `random` with the seeds 20270102, 20270103 and 20270104.
+- The lists of download addresses stay out of the repository, because they name other people's projects. These are their SHA-256 sums, so that they cannot be changed later:
+
+| Group | Entries | Taken | SHA-256 of the list, one address in each line |
+|---|---|---|---|
+| arm64 | 1,552 | the first 60 with an arm64 program or DLL | `d1a92d9046e7e19ec1749802f568211d30053bfc1ae86f3617fc8061b9bc9f5a` |
+| x86 | 211 | the first 60 with an x86 program or DLL that is not only .NET | `0f6d6baaf6444be03ca9fc15e2b40de2d53374fabd4a3edb33e7cc3970dbd6a1` |
+| dotnet | 12,957 | the first 100 with a .NET program | `e6f47adf3f1447100b01db87b03d3e32046037eb35ca2bc0fe6c8c1f16807d45` |
+
+- What is in a release is decided by pefile. A download that fails is counted and not replaced.
+- An error or a warning is wrong if what it says is not true of the files, as in the third sample. "Could not be read" for a sound file is wrong too. So is exit code 2 when the only reason is that rscleanpc does not know the processor. It is counted on its own, because the report says so honestly, but the build of that person stops.
+- Each error and warning is checked with other programs: imports, processors and versions with pefile, references between .NET files with System.Reflection.Metadata, and what Windows has with delvewheel's list. The same script looks for missing DLLs that rscleanpc does not report.
+- More than 1 in 50 releases of a group with a wrong error is too many, and more than 1 in 10 with a wrong warning. For groups of 60 and 100 no wrong error means a true rate of up to 4.9% and 3.0% (one-sided 95% limits).
+- Each cause of a wrong result gets a failing test before it is fixed.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
