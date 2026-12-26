@@ -178,7 +178,7 @@ jobs:
           # half of a character, which Windows allows in an argument
           $text = & build/Release/rscleanpc.exe ([string][char]0xD83C) 2>&1 | Out-String
           if ($LASTEXITCODE -ne 2 -or $text -notmatch "an argument is not valid text") { $bad++; "half of a character: $LASTEXITCODE $text" }
-          if ($bad) { exit $bad }
+          exit $bad
       # The container has .NET Framework 4.8 and no other .NET. All programs that do not start get a warning or an error.
       - shell: pwsh
         run: |
