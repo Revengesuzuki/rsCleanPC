@@ -6,6 +6,7 @@
 #include "check.hpp"
 #include "pe_builder.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <tuple>
@@ -686,10 +687,34 @@ static void dotNetFilesOfTheProgram() {
   shared.with("App.runtimeconfig.json", bytes(separate));
   CHECK(check(shared, dotnet).findings.empty());
 
+  // Costura packs DLLs into the program as resources, and .deps.json still lists them
+  std::vector<uint8_t> packed = managed();
+  for (char c : std::string("x\0costura.lib.dll.compressed\0costura_win_x64.native.dll\0costura64.other.dll", 72)) packed.push_back(uint8_t(c));
+  packed.push_back(0);
+  Pack costura = without("App.dll", own);
+  costura.files.erase(std::find_if(costura.files.begin(), costura.files.end(), [](const PackagedFile& f) { return f.name == "lib.dll"; }));
+  costura.files.erase(std::find_if(costura.files.begin(), costura.files.end(), [](const PackagedFile& f) { return f.name == "native.dll"; }));
+  costura.with("bin/App.dll", packed);
+  CHECK(check(costura).findings.empty());
+
+  // an update without the runtime: .deps.json still says that the program has its own
+  Pack update;
+  std::string listed = deps;
+  listed.replace(listed.find("\"App.dll\": {}"), 13, "\"App.dll\": {}, \"coreclr.dll\": {}, \"hostpolicy.dll\": {}");
+  update.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.deps.json", bytes(listed)).with("Lib.dll", managed()).with("native.dll", dll({})).with("more.dll", dll({}));
+  CHECK(only(check(update)).error && only(check(update)).detail == "runtime" && only(check(update)).dlls.size() == 5);
+
   // one that was moved to a folder is there, and only a changed program can know that
   Pack moved = without("Lib.dll", own);
   moved.with("bin/libs/Lib.dll", managed());
   CHECK(check(moved).findings.empty());
+
+  // but the files of another .NET program do not help this one
+  for (const char* name : {"coreclr.dll", "Lib.dll"}) {
+    Pack two = without(name, own);
+    for (const auto& [path, content] : all) two.with("bin/worker/" + path, content);
+    CHECK(only(check(two)).rule == Rule::dotNetFile && only(check(two)).chain[0] == "bin/App.exe" && only(check(two)).dlls[0] == lower(name));
+  }
 
   // a renamed exe, and one that is not from .NET
   Pack renamed;
