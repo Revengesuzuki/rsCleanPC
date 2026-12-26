@@ -193,18 +193,25 @@ std::set<std::string> listed(const std::string& files, const std::string& before
 
 void json() {
   using Set = std::set<std::string>;
-  CHECK((listed(R"("a.dll": {}, "lib/b.dll" : {"x": 1.5e3}, "lib\/c.dll": {})") == Set{"a.dll", "b.dll", "c.dll"}));
+  // Not with CHECK, because Visual C++ cannot turn a raw string with a backslash into the text of a message.
+  const auto is = [](const std::string& files, const Set& expected, const std::string& before = "") {
+    if (listed(files, before) == expected) return;
+    fprintf(stderr, "wrong files for %s%s\n", before.c_str(), files.c_str()), failures++;
+  };
+  is(R"("a.dll": {}, "lib/b.dll" : {"x": 1.5e3}, "lib\/c.dll": {})", {"a.dll", "b.dll", "c.dll"});
   // every way to write a character
-  CHECK((listed(R"("1\"\\\n\r\t\b\f.dll": {}, "2\u0041\u005a\u007E.dll": {}, "3\u00e9\u07FF.dll": {}, "4\u0800\u20AC\uFFFD.dll": {})") ==
-         Set{"1\"\\     .dll", "2az~.dll", "3\xC3\xA9\xDF\xBF.dll", "4\xE0\xA0\x80\xE2\x82\xAC\xEF\xBF\xBD.dll"}));
-  CHECK((listed(R"("5\u0080\u009f\u00a0.dll": {})") == Set{"5??\xC2\xA0.dll"}));
-  CHECK(listed(R"("a\u00g0.dll": {}, "b.dll": {})").empty() && listed(R"("a": {)").empty());
-  // what comes before does not matter
-  CHECK(listed(R"("a.dll": {})", R"("list": [], "more": [1, [2, "\u0041"], {"a": []}, "b"], "no": null, "yes" : true , )").size() == 1);
-  CHECK(listed(R"("a.dll": {})", R"("list": [,], )").empty() && listed(R"("a.dll": {})", R"("list": [1}, )").empty() && listed(R"("a.dll": {})", R"("list": 5 6, )").empty());
-  CHECK(listed(R"("a.dll": {})", R"("list" 5, )").empty() && listed(R"("a.dll": {})", R"("list": , )").empty() && listed(R"("a.dll": {})", R"(list: 5, )").empty());
+  is(R"("1\"\\\n\r\t\b\f.dll": {}, "2\u0041\u005a\u007E.dll": {}, "3\u00e9\u07FF.dll": {}, "4\u0800\u20AC\uFFFD.dll": {})",
+     {"1\"\\     .dll", "2az~.dll", "3\xC3\xA9\xDF\xBF.dll", "4\xE0\xA0\x80\xE2\x82\xAC\xEF\xBF\xBD.dll"});
+  is(R"("5\u0080\u009f\u00a0.dll": {})", {"5??\xC2\xA0.dll"});
+  is(R"("a\u00g0.dll": {}, "b.dll": {})", {});
+  is(R"("a": {)", {});
+  // what comes before does not matter, unless it is no JSON
+  const std::string a = R"("a.dll": {})";
+  is(a, {"a.dll"}, R"("list": [], "more": [1, [2, "\u0041"], {"a": []}, "b"], "no": null, "yes" : true , )");
+  for (const char* wrong : {R"("list": [,], )", R"("list": [1}, )", R"("list": 5 6, )", R"("list" 5, )", R"("list": , )", "list: 5, "}) is(a, {}, wrong);
   // no real file is as deep, and none of the calls may go on for ever
-  for (size_t n : {30u, 40u}) CHECK(listed(R"("a.dll": {})", "\"x\": " + std::string(n, '[') + std::string(n, ']') + ", ").size() == (n == 30));
+  is(a, {"a.dll"}, "\"x\": " + std::string(30, '[') + std::string(30, ']') + ", ");
+  is(a, {}, "\"x\": " + std::string(40, '[') + std::string(40, ']') + ", ");
   // DLLs for another processor and other parts of the file
   const std::string rest = R"({"runtimeTarget": {"name": "t"}, "targets": {"u": {"x": {"runtime": {"a.dll": {}}}}, "t": {"x": {"resources": {"b.dll": {}}, "runtime": {"c.txt": {}, "d.dll": {"rid": "win-x64"}},
     "runtimeTargets": {"e.dll": {"rid": "win-x86"}, "f.dll": {"rid": "win-x64"}, "g.dll": {"assetType": "win-x64"}}}}}, "other": {"t": {"x": {"runtime": {"h.dll": {}}}}}})";

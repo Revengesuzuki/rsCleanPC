@@ -179,6 +179,18 @@ static void codesThatCannotBe() {
   std::vector<uint8_t> four(4);
   CHECK(!inflate(far.bytes, four).complete && inflate(far.bytes, four).written == 1);
 
+  // eight letters and eight distances with three bits each, where the last repeat ends with the list
+  Bits list;
+  list.bits(1, 1), list.bits(2, 2), list.bits(0, 5), list.bits(7, 5), list.bits(10, 4);
+  for (int i = 0; i < 14; i++) list.bits(i == 0 || i == 2 ? 2 : i == 13 ? 1 : 0, 3);  // the symbols 16, 18 and 3
+  const auto once = [&] { list.code(0, 1); };
+  const auto again = [&](uint32_t n) { list.code(2, 2), list.bits(n - 3, 2); };
+  const auto none = [&](uint32_t n) { list.code(3, 2), list.bits(n - 11, 7); };
+  none(97), once(), again(6), none(138), none(14), once(), once(), once(), again(6);
+  for (uint32_t c = 0; c < 8; c++) list.code(c, 3);
+  std::vector<uint8_t> seven(7);
+  CHECK(inflate(list.bytes, seven).complete && seven == (std::vector<uint8_t>{'a', 'b', 'c', 'd', 'e', 'f', 'g'}));
+
   // repeats of a length: the last one again, or zeros, but not more than there is room for
   const auto repeats = [&](unsigned first, unsigned zeros, unsigned last) {
     Bits b;
