@@ -439,7 +439,7 @@ class Checker {
           howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, folders, from);
           return;
         }
-        if (isInUnreal4Installer(dll))
+        if (isInUnrealInstaller(dll))
           for (const RuntimeInstaller& r : p_.runtimeInstallers)
             if (const PackagedFile* starter = r.directX ? startsInstaller(r.path) : nullptr) {
               installerStarters_[{starter->path, r.path}].second = true;

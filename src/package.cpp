@@ -102,7 +102,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   f.folder = slash == std::string::npos ? "" : low.substr(0, slash);
   if (isRuntimeInstaller(f.name)) {
     const auto has = [&](const char* s) { return f.name.find(s) != std::string::npos; };
-    const bool unreal = isUnreal4Installer(f.name);
+    const bool unreal = isUnrealInstaller(f.name);
     runtimeInstallers.push_back({path, 0, uint16_t(unreal ? 0 : has("arm64") ? 0xAA64 : has("x64") ? 0x8664 : has("x86") ? 0x14C : 0), unreal});
   } else if (isContainer(f.name)) {
     containers.push_back(path);
