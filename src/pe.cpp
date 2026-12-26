@@ -20,7 +20,7 @@ constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
 constexpr size_t kMaxMixedSections = 1000;
 
-enum Directory { kExport = 0, kImport = 1, kResource = 2, kDelay = 13, kDotNet = 14 };
+enum Directory { kExport = 0, kImport = 1, kResource = 2, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
 struct Section {
   uint32_t address, virtualSize, rawOffset, rawSize;
@@ -42,6 +42,7 @@ class Reader {
     exports();
     dotNet();
     resources();
+    hybrid();
     return {PeStatus::ok, std::move(f_)};
   }
 
@@ -259,6 +260,13 @@ class Reader {
     f_.dotNetBringsDlls = !f_.isDll && bringsDlls(b_, names);
     f_.dotNetCalls = std::move(names.calls);
     f_.dotNetReferences = std::move(names.references);
+  }
+
+  // CHPEMetadataPointer in the load configuration. Older files have a shorter one.
+  void hybrid() {
+    uint32_t size;
+    uint64_t metadata;
+    f_.isHybrid = is64_ && dirs_[kSettings].rva && atRva(dirs_[kSettings].rva, size) && size >= 0xD0 && atRva(dirs_[kSettings].rva + 0xC8ull, metadata) && metadata;
   }
 
   // Resources are a tree of type, name and language. Only the first version block and manifest matter.

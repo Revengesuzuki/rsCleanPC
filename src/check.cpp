@@ -318,7 +318,7 @@ class Checker {
     if (hasNoCode(i)) {
       for (const ImportedDll& d : file(i).pe.imports) {
         const std::string dll = withExtension(d.name);
-        if (!isApiSet(dll) && find(dll, where, file(i).pe.machine).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
+        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
       }
       return;
     }
@@ -345,7 +345,7 @@ class Checker {
       return;
     }
     if (allowed(dll)) return;
-    const Found f = find(dll, folders, file(from).pe.machine);
+    const Found f = find(dll, folders, from);
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
       report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", chain, from);
@@ -485,7 +485,15 @@ class Checker {
     return names(from) || (root_ && names(*root_));
   }
 
-  Found find(const std::string& dll, const Folders& folders, uint16_t machine) {
+  // An x64 DLL with a hybrid part belongs to arm64, and there it can use DLLs that are made for both.
+  // https://learn.microsoft.com/windows/arm/arm64x-pe
+  bool fits(size_t from, size_t dll) const {
+    const PeFile &a = file(from).pe, &b = file(dll).pe;
+    return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
+  }
+
+  Found find(const std::string& dll, const Folders& folders, size_t from) {
+    const uint16_t machine = file(from).pe.machine;
     // Windows 10 always uses its own copy of this one
     const DllPresence w = inWindows(dll, arch(machine), o_.oldestBuild);
     if (dll == "ucrtbase.dll" && w.state == Presence::always) return {Place::windows, 0, ""};
@@ -494,11 +502,11 @@ class Checker {
       for (const std::string& folder : folders)
         for (size_t i : it->second) {
           if (file(i).folder != folder) continue;
-          if (file(i).pe.machine == machine) return {Place::package, i, ""};
+          if (fits(from, i)) return {Place::package, i, ""};
           if (!wrong) wrong = i;
         }
       for (size_t i : it->second)
-        if (file(i).pe.machine == machine && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
+        if (fits(from, i) && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
     }
     if (w.state == Presence::always) return {Place::windows, 0, ""};
     if (w.state == Presence::partly) return {Place::someWindows, 0, w.where};
@@ -654,8 +662,7 @@ class Checker {
 
   static bool isSupported(uint16_t machine) { return machine == 0x8664 || machine == 0x14C || machine == 0xAA64; }
 
-  // Windows for arm64 has the DLLs of the x64 one in its System32, see "arm64" in PLAN.md.
-  static Arch arch(uint16_t machine) { return machine == 0x14C ? Arch::x86 : Arch::x64; }
+  static Arch arch(uint16_t machine) { return machine == 0x14C ? Arch::x86 : machine == 0xAA64 ? Arch::arm64 : Arch::x64; }
 
   static std::string withExtension(const std::string& name) { return name.find('.') == std::string::npos ? name + ".dll" : name; }
 

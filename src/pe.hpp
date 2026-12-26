@@ -39,6 +39,7 @@ struct PeFile {
   bool isDll = false;
   bool isDotNet = false;
   bool isPureDotNet = false;  // no native code
+  bool isHybrid = false;      // arm64 and x64 in one file, or x64 code that works together with arm64
   std::string dotNetVersion;  // the runtime it was built for, such as "v4.0.30319"
   std::vector<std::string> dotNetReferences;  // the .NET DLLs that a .NET file uses, without ending
   std::vector<std::string> dotNetCalls;       // the native DLLs that it calls, as written there

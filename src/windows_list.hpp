@@ -29,7 +29,7 @@ inline constexpr std::array<WindowsBuild, 19> kWindowsBuilds{{
 
 inline constexpr int kDefaultBuild = 19045;
 
-enum class Arch { x86, x64 };
+enum class Arch { x86, x64, arm64 };
 
 enum class Presence {
   always,   // on the oldest supported build and every later one
