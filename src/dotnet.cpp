@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dotnet.hpp"
 
+#include "package.hpp"
 #include "windows_list.hpp"
 
 #include <algorithm>
@@ -236,7 +237,7 @@ std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view ri
   // targets, the target, a library, what kind of files, a file
   Json(depsJson, [&](const Json::Path& p, const std::string& text) {
     if (p.size() < 5 || p[0] != "targets" || p[1] != target) return;
-    const std::string file = lower(p[4].substr(p[4].rfind('/') + 1));
+    const std::string file = lower(printable(p[4].substr(p[4].rfind('/') + 1)));  // it may end up in the report
     if (!file.ends_with(".dll")) return;
     if (p.size() == 5 && (p[3] == "runtime" || p[3] == "native")) files.insert(file);
     if (p.size() == 6 && p[3] == "runtimeTargets" && p[5] == "rid" && text == rid) files.insert(file);

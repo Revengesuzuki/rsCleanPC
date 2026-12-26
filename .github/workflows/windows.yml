@@ -22,15 +22,38 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.0
+      - uses: Revengesuzuki/rsCleanPC@v0.3.1
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.0
+      - uses: Revengesuzuki/rsCleanPC@v0.3.1
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
+      # every other input, in the ways the table in the README allows
+      - uses: Revengesuzuki/rsCleanPC@v0.3.1
+        with:
+          path: dist/bad*.zip
+          windows: 1809
+          allow: vcruntime140.dll vulkan-1.dll
+          skip: |
+            */setuptools/*
+            bad/no-such-tool.exe
+          fail-on-warnings: true
+      - uses: Revengesuzuki/rsCleanPC@v0.3.1
+        id: skipped
+        continue-on-error: true
+        with:
+          path: dist/bad
+          skip: bad/app.exe app.exe
+          fail-on-warnings: true
+      - uses: Revengesuzuki/rsCleanPC@v0.3.1
+        id: nothing
+        continue-on-error: true
+        with:
+          path: dist/no-such-file.zip
+      - run: test "${{ steps.skipped.outcome }} ${{ steps.nothing.outcome }}" = "failure failure"
 
   # The same question for arm64. There is no clean container for it, so the runtime of this throwaway PC is renamed.
   arm64:
@@ -59,11 +82,12 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: |
           cmake -S tests/start -B start -A ARM64
-          cmake --build start --config Release --parallel --target static dynamic debug shipped withlib nolib oldlib wronglib subfolder delayed
+          cmake --build start --config Release --parallel --target static dynamic debug shipped withlib nolib oldlib wronglib subfolder delayed passed passedgone passedold passeddots
       - shell: pwsh
         run: |
           $expected = [ordered]@{ static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"; nolib = "fails 1"
-            oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0" }
+            oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"
+            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
           Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
           Get-ChildItem C:/Windows/System32 -File | Where-Object Name -match '^(vcruntime140|msvcp140|ucrtbased)' | ForEach-Object {
             takeown /f $_.FullName | Out-Null
@@ -113,7 +137,8 @@ jobs:
             nolib = "fails 1"; oldlib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0"; self = "starts 0"; oldruntime = "fails 1"
             sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0"
             manifestfile = "starts 0"; nomanifest = "fails 1"
-            wronglib = "fails 1"; wrongsystem = "starts 0" }
+            wronglib = "fails 1"; wrongsystem = "starts 0"
+            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931

@@ -129,20 +129,28 @@ static void manyMissingDlls() {
 
   // what a plugin loads only later is in the other list, and a runtime is still an error
   Pack more;
-  more.with("a.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"rare.dll", {"x"}, true}, {"vcruntime140.dll", {"memcpy"}}})).with("b.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}}));
+  more.with("a.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"rare.dll", {"x"}, true}, {"rarer.dll", {"x"}, true}, {"vcruntime140.dll", {"memcpy"}}})).with("b.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}}));
   const std::string m = textReport(check(more), {}, false);
   CHECK(check(more).errors() == 2 && m.find("error: a.dll will not load: vcruntime140.dll is missing\n") != std::string::npos && m.find("error: b.dll will not load: libstdc++-6.dll is missing\n") != std::string::npos);
   CHECK(m.find("put it next to a.dll. If the program that loads this DLL brings it, use --allow vcruntime140.dll\n") != std::string::npos);
   CHECK(m.find("warning: a.dll and 1 more DLL may not load: host.dll is missing\n") != std::string::npos && m.find("The program that loads these DLLs would have to bring it.\n") != std::string::npos);
-  CHECK(m.find("warning: 1 DLL is missing, but no program needs it to start\n  rare.dll, needed by a.dll\n") != std::string::npos);
+  CHECK(m.find("warning: 2 DLLs are missing, but no program needs them to start\n  rare.dll, needed by a.dll\n  rarer.dll, needed by a.dll\n") != std::string::npos);
   CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
 
-  // The program does not know of a library that the plugin brings, so nobody else has what that library lacks.
+  // Nobody can tell whether the program brings what a library of the plugin lacks. The names of imports need no ending.
   Pack helped;
-  helped.with("plugin.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libcurl.dll", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z.dll", {"x"}}, {"host.dll", {"x"}}}));
+  helped.with("plugin.dll", dll({{"run", ""}}, {{"libcurl", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z", {"x"}}}));
   const Report h = check(helped);
-  CHECK(h.findings.size() == 2 && h.errors() == 1 && h.findings[0].dlls == std::vector<std::string>{"z.dll"} && h.findings[1].dlls == std::vector<std::string>{"host.dll"});
-  CHECK(textReport(h, {}, false).starts_with("error: libcurl.dll and 1 more DLL will not load: z.dll is missing\n  why: It is not in the package and not part of Windows 10 22H2.\n  fix: "));
+  CHECK(!only(h).error && only(h).programs.size() == 2 && only(h).chain == (std::vector<std::string>{"libcurl.dll", "z.dll"}));
+
+  // GitHub shows each of these, and only the number of those that are needed later
+  const std::string g = githubReport(check(more), {}, false, "t");
+  CHECK(g.find("::warning title=rsCleanPC::a.dll and 1 more DLL may not load: host.dll is missing%0A") != std::string::npos);
+  CHECK(g.find("::warning title=rsCleanPC::2 DLLs that are needed later are not in the package") != std::string::npos);
+  // a program has nobody else who could bring its runtime
+  Pack program;
+  program.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(textReport(check(program), {}, false).find("or put it next to app.exe.\n") != std::string::npos);
 
   // those with another advice, another way or other programs stay on their own
   Pack q;
@@ -155,6 +163,114 @@ static void manyMissingDlls() {
   const std::string t = textReport(check(q), {}, false);
   CHECK(t.find("libgcc_s_seh-1.dll and libstdc++-6.dll are missing\n") != std::string::npos && t.find("\n  fix: Link with -static, or put them next to app.exe.\n") != std::string::npos);
   CHECK(t.find("\n  how: app.exe -> own.dll -> three.dll\n") != std::string::npos);
+}
+
+// The shortest way to a DLL, with every file that leads there.
+static void theWayToAMissingDll() {
+  using Names = std::vector<std::string>;
+  Pack p;
+  p.with("a.exe", exe({{"x.dll", {"f"}}})).with("x.dll", dll({{"f", ""}}, {{"y.dll", {"f"}}})).with("y.dll", dll({{"f", ""}}, {{"gone", {"g"}}}));
+  p.with("b.exe", exe({{"z.dll", {"f"}}})).with("z.dll", dll({{"f", ""}}, {{"gone.dll", {"g"}}}));
+  CHECK((only(check(p)).chain == Names{"b.exe", "z.dll", "gone.dll"}));
+
+  // of two that are as long the first one stays, also when a function is passed on to the missing DLL
+  Pack same;
+  same.with("a.exe", exe({{"x.dll", {"f"}}})).with("x.dll", dll({{"f", ""}}, {{"gone.dll", {"g"}}}));
+  same.with("b.exe", exe({{"y.dll", {"f"}}})).with("y.dll", dll({{"f", "gone.g"}}));
+  CHECK((only(check(same)).chain == Names{"a.exe", "x.dll", "gone.dll"}));
+
+  // first.dll passes f on to Second.dll, so the program only loads the second one because of the first
+  Pack passed;
+  passed.with("bin/app.exe", exe({{"first.dll", {"f"}}})).with("bin/First.dll", dll({{"f", "second.f"}}));
+  passed.with("bin/Second.dll", dll({{"f", "third.f"}}, {{"gone.dll", {"g"}}}));
+  const std::vector<Finding> f = check(passed).findings;
+  CHECK(f.size() == 1 && (f[0].dlls == Names{"gone.dll", "third.dll"}) && (f[0].chain == Names{"bin/app.exe", "bin/First.dll", "bin/Second.dll", "gone.dll"}));
+
+  // a function that is passed on has to be there as well, and all that are not are one error
+  Pack lacks;
+  lacks.with("app.exe", exe({{"first.dll", {"f", "g", "#3", "i", "j", "k"}}})).with("first.dll", dll({{"f", "second.f"}, {"g", "second.none"}, {"h", "second.#9"}, {"i", "second.#1"}, {"j", "second.none"}, {"k", "second.#8"}}));
+  lacks.with("second.dll", dll({{"f", ""}}));
+  const Finding l = only(check(lacks));
+  CHECK(l.rule == Rule::missingFunction && l.error && l.detail == "number 8, number 9, none" && (l.chain == Names{"app.exe", "first.dll", "second.dll"}));
+  // Windows only adds .dll to a name without a dot, so it does not find last.part.dll here. It was tried, see windows.yml.
+  Pack dots;
+  dots.with("app.exe", exe({{"a.dll", {"f", "g", "h"}}})).with("last.part.dll", dll({{"f", ""}})).with("some.ocx", dll({{"f", ""}}));
+  dots.with("a.dll", dll({{"f", "last.part.f"}, {"g", "winspool.drv.f"}, {"h", "some.ocx.f"}}));
+  CHECK(only(check(dots)).error && only(check(dots)).dlls == Names{"last.part"});
+
+  // it can be passed on more often than anybody would do it
+  Pack often;
+  often.with("app.exe", exe({{"0.dll", {"f"}}}));
+  for (int i = 0; i < 9; i++) often.with(std::to_string(i) + ".dll", dll({{"f", std::to_string(i + 1) + ".f"}}));
+  CHECK(only(check(often)).dlls == Names{"9.dll"} && only(check(often)).chain.size() == 11);
+  // two DLLs that pass a function to each other without an end
+  Pack circle;
+  circle.with("app.exe", exe({{"a.dll", {"f"}}})).with("a.dll", dll({{"f", "b.f"}})).with("b.dll", dll({{"f", "a.f"}}));
+  CHECK(check(circle).findings.empty());
+
+  // what is needed later starts at the file that needs it, without a program
+  Pack late;
+  late.with("app.exe", exe({{"own.dll", {"f"}}})).with("own.dll", dll({{"f", ""}}, {{"rare", {"g"}, true}}));
+  late.with("plugins/a.dll", dll({{"f", ""}}, {{"gone", {"g"}}, {"node.exe", {"g"}, true}})).with("plugins/b.dll", dll({{"f", ""}}, {{"gone.dll", {"g"}}}));
+  const Report r = check(late);
+  CHECK(r.findings.size() == 2 && (r.findings[0].chain == Names{"plugins/a.dll", "gone.dll"}) && (r.findings[1].chain == Names{"own.dll", "rare.dll"}));
+  CHECK(r.notChecked.empty());  // Node.js modules delay-load their program, which is no news
+  // the list has all of them
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.starts_with("warning: 2 DLLs are missing, but no program needs them to start\n  gone.dll, needed by plugins/a.dll and 1 more\n  rare.dll, needed by own.dll\n"));
+
+  // so has the list for a program that may only be data
+  Pack data;
+  data.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("tool.bin", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}}));
+  CHECK(textReport(check(data), {}, false).starts_with("warning: 2 DLLs are missing, but no program needs them to start\n  one.dll, needed by tool.bin\n  two.dll, needed by tool.bin\n"));
+  CHECK(githubReport(check(data), {}, false, "t").starts_with("::warning title=rsCleanPC::2 DLLs that are needed later are not in the package"));
+}
+
+// One report for several DLLs is only right when all of it is true for each of them.
+static void whatIsReportedTogether() {
+  const auto groups = [](const Package& p) {
+    std::vector<std::vector<std::string>> all;
+    for (const Finding& f : check(p).findings) all.push_back(f.dlls);
+    std::sort(all.begin(), all.end());
+    return all;
+  };
+  using Groups = std::vector<std::vector<std::string>>;
+  const auto text = [](const Package& p) { return textReport(check(p), {}, false); };
+  const auto x86 = dll({{"x", ""}}, {}, false);
+
+  // the package has one of them for x86
+  Pack p;
+  p.with("app.exe", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}})).with("x86/one.dll", x86);
+  CHECK((groups(p) == Groups{{"one.dll"}, {"two.dll"}}));
+  p.with("x86/two.dll", x86);
+  CHECK((groups(p) == Groups{{"one.dll", "two.dll"}}));
+  CHECK(text(p).find("  why: The package has them only for x86, and they are not part of Windows 10 22H2.\n") != std::string::npos);
+
+  // another file needs one of them
+  Pack q;
+  q.with("app.exe", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}, {"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"one.dll", {"x"}}}));
+  CHECK((groups(q) == Groups{{"one.dll"}, {"two.dll"}}));
+
+  // the same file needs both, but only a.dll makes it need the second one
+  Pack ways;
+  ways.with("app.exe", exe({{"own.dll", {"run"}}, {"a.dll", {"f"}}})).with("a.dll", dll({{"f", "own.g"}})).with("own.dll", dll({{"run", ""}, {"g", "two.g"}}, {{"one.dll", {"x"}}}));
+  CHECK((groups(ways) == Groups{{"one.dll"}, {"two.dll"}}));
+  CHECK(text(ways).find("  how: app.exe -> a.dll -> own.dll -> two.dll\n") != std::string::npos);
+
+  // the same setup brings both
+  Pack directX;
+  directX.with("app.exe", exe({{"d3dx9_43.dll", {"x"}}, {"xinput1_3.dll", {"x"}}}));
+  CHECK((groups(directX) == Groups{{"d3dx9_43.dll", "xinput1_3.dll"}}));
+  CHECK(text(directX).find("The DirectX End-User Runtime (June 2010) installs them.\n") != std::string::npos);
+
+  // two folders are two problems, and one folder names everybody who looks for it
+  const auto own = dll({{"x", ""}});
+  Pack folders;
+  folders.with("app.exe", exe({{"a.dll", {"x"}}, {"b.dll", {"x"}}})).with("lib/a.dll", own).with("other/b.dll", own);
+  CHECK((groups(folders) == Groups{{"a.dll"}, {"b.dll"}}));
+  Pack folder;
+  folder.with("app.exe", exe({{"a.dll", {"x"}}, {"own.dll", {"x"}}})).with("own.dll", dll({{"x", ""}}, {{"b.dll", {"x"}}})).with("lib/a.dll", own).with("lib/b.dll", own);
+  CHECK((only(check(folder)).neededBy == std::set<std::string>{"app.exe", "own.dll"}));
 }
 
 static void pluginProblemsAreWarnings() {
@@ -858,6 +974,9 @@ static void dotNetFilesOfTheProgram() {
 
   for (size_t n = 0; n < deps.size(); n++) filesInDeps(std::string_view(deps).substr(0, n), "win-x64");  // cut short
   CHECK(filesInDeps(std::string(100000, '['), "win-x64").empty() && filesInDeps("{\"targets\": 5}", "win-x64").empty());
+  // a name in there must not send a command to a terminal or start a line of its own
+  const std::string harmful = R"({"runtimeTarget":{"name":"t"},"targets":{"t":{"x/1":{"runtime":{"\u001b[31m\u000a::error::x.dll":{},"y\u007f\u009b)" "\x1b" R"(.dll":{}}}}}})";
+  CHECK((filesInDeps(harmful, "win-x64") == std::set<std::string>{"?[31m?::error::x.dll", "y???.dll"}));
 }
 
 // Microsoft's installer is no program of the package, so the DLLs next to it are still a library.
@@ -1126,6 +1245,8 @@ int main() {
   runtimeOfAPlugin();
   missingDll();
   manyMissingDlls();
+  theWayToAMissingDll();
+  whatIsReportedTogether();
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
   aPluginMayUseItsProgram();
