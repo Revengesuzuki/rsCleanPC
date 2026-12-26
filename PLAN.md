@@ -877,6 +877,46 @@ These doubts came up while the sentences were read for this, before the first do
 - "It was built with another version of this DLL": that is a guess from a missing function.
 - "The program that loads this DLL would have to bring it": the author may as well have forgotten it.
 
+Results, 26 December. 84 of the hours in the archive have no release with a zip. The list was read up to place 8,000. 1,832 of these addresses no longer exist, and 2,908 zips have no Windows files. There were only 35 Godot and 2 Unreal releases, so the sample has 237 releases, 177 of them made with a game engine. All could be downloaded. 151 "why:" lines are in 83 of the reports.
+
+| What the line says | Lines | Wrong | What was wrong |
+|---|---|---|---|
+| the Visual C++ runtime is missing | 61 | 0 | |
+| .NET is not in the package, and users get a message without it | 28 | 6 | the settings say `"rollForward": "Major"`, so a newer .NET will do as well |
+| a DLL is missing | 17 | 0 | |
+| nobody needs these DLLs at the start | 14 | 1 | "Not in the package": it was there for another processor |
+| the runtime is older than the compiler | 12 | 0 | |
+| a DLL is in another folder | 6 | 0 | |
+| Windows Server has the runtime of 2005 or 2008 | 5 | 0 | |
+| only Visual Studio installs the debug runtime | 4 | 4 | the Windows SDK has `ucrtbased.dll` too |
+| a DLL lacks a function | 2 | 0 | |
+| .NET Framework 3.5, a DLL that some versions of Windows have | 2 | 0 | |
+
+- So 11 of 151 lines are wrong, or 7%. For one more, a patch for a game that lacks `libcrypto-1_1.dll`, the files do not show whether the program brings it.
+- `rollForward` is in the project templates of MonoGame, and all 6 are such games. The author who followed the report would have told users to install .NET 6, which is no longer supported, although .NET 8 or 10 is enough. [Microsoft describes the setting](https://learn.microsoft.com/dotnet/core/versions/selection).
+- Windows Server has the runtime of 2005 and 2008 for x86 as well, which most of these programs need. The log of the job `start` shows the folders.
+
+Sixteen reasons had fewer than five cases. 300 more releases had 14 lines with one of them. That was still not enough for most, so another 1,200 were checked, which the rule did not ask for. One of them could not be downloaded, so in all that is 1,736 releases.
+
+- 26 lines in one release said that plugins of Qt "will not work", because `Qt5Core.dll` lacks functions. The package has two programs, each with its own `Qt5Core.dll` from another compiler. The plugins belong to the second one and were compared with the first. So these were wrong warnings, and not only wrong reasons.
+- `MonoMod.RuntimeDetour.HookGen.dll`, which mods for Unity games bring along, "needs .NET Framework 3.5". It is built like a program but used as a library, and what loads it has its .NET already. Two releases have it.
+- Three lists name DLLs that are only loaded when they are used, such as those of one kind of camera in `OVRPlugin.dll`. "Whatever needs them will not work" is not true there.
+- In the two releases that have an installer of the runtime, no text or script names it. The other reasons that were found are right.
+- In none of the 1,736 is `qwindows.dll` missing, and none has the runtime that crashes in `std::mutex`. So those two sentences were only compared with the documentation.
+- That Windows 11 has `opencl.dll` and since 24H2 `vulkan-1.dll` is only known from the list of rscleanpc. No page of Microsoft was found that says so.
+
+All of this is corrected in 0.3.8, with a failing test first:
+
+- A plugin is compared with the DLLs of the nearest program above it.
+- "or a newer one" follows the .NET version when the settings allow that.
+- A DLL that is there for another processor is listed with "only there for x64".
+- A .NET file that ends in `.dll` gets no warning about its .NET Framework.
+- The sentences from the list of doubts say only what was looked at. For example "The installer is in the package, but no program there seems to run it."
+
+On the 237 releases and on the 503 others that have such a line, no error and no exit code changed, and the headlines of the warnings differ only where they are meant to.
+
+Rule for a second round with this code, written down on 26 December and put into this repository with it before any of these releases was opened: the same list from place 8,001 to 14,000, the first 30 Unity, 30 Unreal, 30 Godot and 70 small-engine releases and the first 40 others. Everything else is as above. No further releases are taken for rare reasons.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
