@@ -78,7 +78,7 @@ A .NET program gets a warning when it needs a .NET runtime that is not in the pa
 
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
 
-If the package has no exe, it is treated as a library, and every DLL in it has to load.
+If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning there, because the program that loads it may bring that DLL. The runtime of Visual C++ or MinGW is still an error. If you know that the program brings it, use `--allow` for its DLLs.
 
 ## How often it was wrong
 

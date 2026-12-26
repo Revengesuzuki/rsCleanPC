@@ -595,6 +595,29 @@ Rule, written down on 26 December and put into this repository before any of the
 - An error about a DLL of the host is counted as a wrong error here, because the plugin loads.
 - If more releases have an error only because of the host than have one of their own, a missing DLL other than the runtime becomes a warning in a package without a program. Otherwise the errors stay, and the README says what to do about DLLs of the host.
 
+Results, 26 December. The list ended before there were 100. 43 of its 721 zips have such a DLL and no program, 104 have a program, 396 have neither, and 178 could not be opened, 175 of them because the address no longer has a zip.
+
+| 43 releases | |
+|---|---|
+| with an error | 30 |
+| about the Visual C++ runtime | 25 |
+| about another missing DLL | 13 |
+| of these, all of them from the host | 11 |
+| of these, one of their own | 2 |
+
+- The hosts are OBS Studio, X-Plane, Python, Blender, GTA V with Script Hook V, Counter-Strike 2 and a server for Minecraft. For 5 of the 11 the host was the only reason for an error, so a build of the author would have stopped for nothing. By the rule above a DLL that is missing in a package without a program is a warning now.
+- The 2 of their own are a library that needs CUDA and one that was packed without two of its DLLs. They are warnings now as well. That is the price.
+- A missing runtime stays an error, for MinGW too. Whether the host brings it cannot be seen in the package. OBS Studio needs the same runtime itself, so for its plugins the error is probably wrong as well. The report now says that `--allow` is for this case.
+- The second script, with pefile and delvewheel's list, names the same missing DLLs in all 43. The only others are `dxcore.dll`, which Windows 10 has since 1903, and `node.exe`, which the report calls the program that loads the plugin.
+- The errors in the 43 reports went from 61 to 42 by naming DLLs together, and the lines from 391 to 314.
+
+Rule for a second round with the new code, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The list is made in the same way from July to September 2026, with seed 20270106 and without the repositories of the first list. It has 3911 addresses, and its SHA-256 is `237755500aee776c3ab7f47b4cbf651cc5ddecf97f169f5fdc07579d3469fd06`.
+- The first 60 releases with such a DLL and without a program are the sample, or fewer if the list ends.
+- An error is wrong if it is about a DLL of the host or if what it says is not true of the files. A warning is wrong only if what it says is not true. A missing runtime is counted on its own.
+- More than 1 in 50 releases with a wrong error is too many.
+
 ## What is left for 1.0
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
