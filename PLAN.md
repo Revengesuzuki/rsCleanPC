@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -78,7 +78,7 @@ Warnings:
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
-A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
+A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point. Since 0.3.0 a DLL that such a plugin itself lacks is a warning.
 
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
@@ -627,6 +627,14 @@ Results, 26 December. The 60th was at place 913 of the list.
 The price can be lower. In both forgotten cases a DLL is missing for a library that the plugin brings, and not for the plugin itself. In the 23 releases where it belongs to the host, the plugin itself needs it. So a missing DLL is an error again if only such libraries need it, which are DLLs that another file of the package loads.
 
 This was found with these two rounds, so they cannot test it. Rule for a third round, written down on 26 December and put into this repository before any of these releases was downloaded: the next 60 from the same list, from place 914 on, with this code. Everything else is as in the second round.
+
+Results, 26 December. The 60th was at place 1,598. The zips up to place 936 had been downloaded with the second round, which goes on until a group of 24 is finished. Nobody had looked at their reports.
+
+- 27 releases have an error, all about the Visual C++ runtime. None is about a DLL of the host. No statement in the reports is wrong, and pefile finds the same missing DLLs.
+- 9 have a warning about other missing DLLs. In 8 of them DLLs of the host are missing. In 2 the author forgot one or left it to the user, a driver library and a build of libcurl. The plugin itself needs both, so they are warnings.
+- Nothing was an error only because of the new rule. So this round shows that it does no harm, and only the two releases it was made from show that it helps.
+
+In all three rounds 80 of the 163 releases lack the Visual C++ runtime.
 
 ## What is left for 1.0
 

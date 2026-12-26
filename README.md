@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.2.0
+- uses: Revengesuzuki/rsCleanPC@v0.3.0
   with:
     path: dist/*.zip
 ```
@@ -94,6 +94,8 @@ The causes are fixed. The 19 were Unreal packages, where the small exe at the to
 A last round was 100 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now. With 100 releases, up to 3 in 100 could still have a wrong error.
 
 Then I ran 0.1.11 on 220 releases with .NET or for arm64 or x86, without any option, as somebody does the first time. No error was wrong, and two warnings were. But 57 of the 60 arm64 releases ended with exit code 2, because arm64 was not supported. Since 0.2.0 it is. On 60 more arm64 releases that version had no wrong error and one wrong warning. All of this is fixed.
+
+Those rounds had few plugins, so I ran it on 163 releases with DLLs and no program, such as plugins for OBS Studio and mods for games. In the first 43, five had errors only because of DLLs that the program brings which loads the plugin. Since 0.3.0 those are warnings. In the other 120 no error was about such a DLL. 56 of them have an error, 55 because of the Visual C++ runtime. Some of those plugins probably work, because the program that loads them needs the same runtime, but the package does not show that.
 
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
