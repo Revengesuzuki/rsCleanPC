@@ -4,6 +4,7 @@
 #include "runtime_names.hpp"
 
 #include <algorithm>
+#include <set>
 
 namespace cleanpc {
 namespace {
@@ -126,11 +127,21 @@ std::string fix(const Finding& f, bool library, bool action) {
   // these are installed for the whole PC, so a copy in the package is the wrong advice
   const Installer installer = installedBy(dll);
   const std::string tell = installer.who.empty() || installer.mayShip ? "" : "Say in your README that users need " + std::string(installer.who) + ", and " + allow;
+  // Windows does not take these from the folder of the program, only from a folder with the name of the assembly
+  std::set<std::string> assemblies;
+  for (const std::string& n : f.dlls)
+    if (const std::string a = sideBySideAssembly(n); !a.empty()) assemblies.insert(a);
+  const bool folders = assemblies.size() > 1;
+  const std::string named = listed({assemblies.begin(), assemblies.end()});
+  const std::string runtime = assemblies.empty() ? it : (folders ? "the folders " : "the folder ") + named + (folders ? " that come" : " that comes") + " with your compiler";
   const std::string shared = onlyAsDll(f), copy = "the copy from the NuGet package " + std::string(installer.package);
   switch (f.rule) {
-    case Rule::missingRuntime:
-      if (!f.detail.empty()) return "Tell users to run it first, or " + (shared.empty() ? link : "put " + it + " " + beside) + "." + shared;
-      return (shared.empty() ? "Either " + link + ", or put " : "Put ") + it + " " + beside + "." + shared + (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
+    case Rule::missingRuntime: {
+      const std::string linked = assemblies.empty() ? link : "link the runtime into your program (/MT)";
+      if (!f.detail.empty()) return "Tell users to run it first, or " + (shared.empty() ? linked : "put " + runtime + " " + beside) + "." + (assemblies.empty() ? "" : " A manifest in the program has to name " + named + ".") + shared;
+      return (shared.empty() ? "Either " + linked + ", or put " : "Put ") + runtime + " " + beside + "." + (assemblies.empty() ? "" : " A manifest in the program has to name " + std::string(folders ? "them." : "it.")) + shared +
+             (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
+    }
     case Rule::missingDll:
       if (isLlvmOpenMp(dll)) return "Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.";
       // Windows looks into PATH, and Java does not put this folder there: www.oracle.com/java/technologies/jni-j2sdk-faq.html
@@ -159,10 +170,16 @@ std::string fix(const Finding& f, bool library, bool action) {
     case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
-    case Rule::sideBySide: return std::string(shared.empty() ? "Link the runtime into your program (/MT), or ship" : "Ship") + " the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler." + shared;
+    case Rule::sideBySide: return (shared.empty() ? "Link the runtime into your program (/MT), or put " : "Put ") + runtime + " " + beside + "." + shared;
     case Rule::dotNetFile: return f.error || f.dlls.size() > 12 ? "Ship every file that dotnet publish writes." : "Ship every file that dotnet publish writes, or " + allow;
     case Rule::dotNetReference: return "Ship every DLL that the build puts next to the program. If users have to install " + it + " themselves, say so in your README and " + (f.dlls.size() > 12 ? "allow them." : allow);
-    case Rule::dotNet: return (f.has.empty() ? "Publish with --self-contained" : "Build it for .NET Framework " + f.has) + ", or say in your README what users have to install and " + allow;
+    case Rule::dotNet: {
+      const std::string say = ", or say in your README what users have to install and " + allow;
+      if (f.has.empty()) return "Publish with -r win-" + f.wants + " --self-contained" + say;
+      // learn.microsoft.com/dotnet/framework/migration-guide/how-to-configure-an-app-to-support-net-framework-4-or-4-5
+      const bool old = f.detail == ".NET Framework 3.5";
+      return "Build it for .NET Framework " + f.has + (old ? ", add <supportedRuntime version=\"v4.0\"/> to " + (f.programs.size() > 1 ? "the .exe.config of each program" : f.chain.front() + ".config") : "") + say;
+    }
   }
   return {};
 }
