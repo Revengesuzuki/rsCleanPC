@@ -91,6 +91,12 @@ class Checker {
     for (size_t i : dotNetPrograms) {
       dotNetRuntime(i);
       dotNetFiles(i);
+      dotNetReferences(i);
+    }
+    if (const size_t n = usedByLibraries_.size()) {
+      const auto& [dll, user] = *usedByLibraries_.begin();
+      r_.notChecked.push_back("whether " + (n > 1 ? std::to_string(n) + " DLLs are needed, for example " + dll : dll + " is needed") + ". " + user + " refers to it. " + (n > 1 ? "They are" : "It is") +
+                              " neither in the package nor part of .NET Framework");
     }
 
     if (const size_t n = onlyData_.size())
@@ -170,9 +176,11 @@ class Checker {
   }
 
   // A program with another ending can only be started by one that knows it, and it may as well be data.
-  bool canBeStarted(size_t i) const {
+  bool canBeStarted(size_t i) const { return file(i).pe.isDll || hasProgramName(i); }
+
+  bool hasProgramName(size_t i) const {
     const std::string& n = file(i).name;
-    return file(i).pe.isDll || n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
+    return n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
   }
 
   // What "dotnet publish" puts next to the exe. Each kind was taken away from a real program, see windows.yml and PLAN.md.
@@ -214,8 +222,53 @@ class Checker {
       }
     if (const auto program = byName_.find(name + ".dll"); program != byName_.end())
       for (size_t p : program->second) known.insert(file(p).packedDlls.begin(), file(p).packedDlls.end());
-    for (const std::string& dll : files)
-      if (!known.contains(dll) && missing(dll)) add(false, dll, deps->second.first);
+    std::vector<std::string> unused;
+    for (const std::string& dll : files) {
+      if (known.contains(dll) || !missing(dll)) continue;
+      if (usedByDotNet().contains(dll))
+        add(false, dll, deps->second.first);
+      else
+        unused.push_back(dll);
+    }
+    if (const size_t n = unused.size())
+      r_.notChecked.push_back("whether " + (n > 1 ? std::to_string(n) + " DLLs are needed, for example " + unused[0] + ". " : unused[0] + " is needed. ") + deps->second.first + " lists " + (n > 1 ? "them, but they are" : "it, but it is") +
+                              " not in the package, and no .NET file there refers to " + (n > 1 ? "them" : "it"));
+  }
+
+  // Every DLL that a .NET file of the package refers to or calls. .deps.json also lists those that nothing uses.
+  const std::set<std::string>& usedByDotNet() {
+    if (usedByDotNet_.empty())
+      for (const PackagedFile& f : p_.files) {
+        for (const std::string& s : f.pe.dotNetReferences) usedByDotNet_.insert(lower(s) + ".dll");
+        for (const std::string& s : f.pe.dotNetCalls) usedByDotNet_.insert(lower(s).ends_with(".dll") ? lower(s) : lower(s) + ".dll");
+      }
+    return usedByDotNet_;
+  }
+
+  // A program for .NET Framework has no .deps.json, but the compiler lists the DLLs that the code uses.
+  // Libraries do the same, and there it is often something that this program never touches, so that is only a note.
+  void dotNetReferences(size_t root) {
+    const PackagedFile& program = file(root);
+    const auto isMscorlib = [](const std::string& r) { return lower(r) == "mscorlib"; };  // newer versions of .NET do not have it
+    if (!program.pe.isDotNet || program.pe.dotNetBringsDlls || !hasProgramName(root) || std::none_of(program.pe.dotNetReferences.begin(), program.pe.dotNetReferences.end(), isMscorlib)) return;
+    std::set<std::string> seen;
+    std::vector<size_t> queue{root};
+    for (size_t at = 0; at < queue.size(); at++) {
+      const PackagedFile& f = file(queue[at]);
+      for (const std::string& r : f.pe.dotNetReferences) {
+        const std::string name = lower(r), dll = name + ".dll";
+        if (name.empty() || inFramework(name) || !seen.insert(name).second) continue;
+        const auto shipped = byName_.find(dll);
+        if (shipped != byName_.end()) queue.insert(queue.end(), shipped->second.begin(), shipped->second.end());
+        if (shipped != byName_.end() || byName_.contains(name + ".exe")) continue;
+        if (o_.allowed.contains(dll))
+          r_.allowed.insert(dll);
+        else if (at)
+          usedByLibraries_.emplace(dll, f.path);
+        else
+          report(Rule::dotNetReference, false, lower(f.path), dll, "", {f.path}, root).programs.insert(f.path);
+      }
+    }
   }
 
   // Everything that Windows loads before the program runs its first line.
@@ -619,6 +672,8 @@ class Checker {
   std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::set<size_t> started_;
+  std::map<std::string, std::string> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL
+  std::set<std::string> usedByDotNet_;
   std::set<std::string> dotNetFolders_;  // where the published .NET programs are
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;

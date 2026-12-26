@@ -52,6 +52,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
     case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
     case Rule::sideBySide: return may + dlls + are + " not in the package";
+    case Rule::dotNetReference: return who + " may not work: " + dlls + are + " missing";
     case Rule::dotNetFile: return (f.error ? fails : who + " may not work: ") + dlls + are + " missing";
     case Rule::dotNet: return who + (f.programs.size() > 1 ? " need " : " needs ") + (f.has.empty() ? "the " + f.detail + ", which is not in the package" : f.detail);
   }
@@ -89,8 +90,10 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so no file in the package mentions it.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
     case Rule::sideBySide: return std::string(many ? "They belong" : "It belongs") + " to Visual C++ 2005 or 2008. Windows Server 2022 has its own copy for programs like this one. Other versions probably have it too, but that was not tried.";
+    case Rule::dotNetReference:
+      return f.chain.front() + " refers to " + them + ", and " + (many ? "they are" : "it is") + " neither in the package nor part of .NET Framework. The program fails when it first needs " + (many ? "one of them" : "it") + ", which can be right at the start.";
     case Rule::dotNetFile:
-      if (!f.error) return f.detail + " lists " + them + ". The program can start without " + them + ", and fails if it comes to need " + (many ? "one of them." : "it.");
+      if (!f.error) return f.detail + " lists " + them + ", and files in the package refer to " + them + ". The program can start without " + them + ", and fails if it comes to need " + (many ? "one of them." : "it.");
       if (f.detail == "program") return f.chain.front() + " only starts .NET. The program itself is in this DLL.";
       if (f.detail == "settings") return "It says which .NET the program needs, and " + f.chain.front() + " does not start without it.";
       return std::string(many ? "They are" : "It is") + " part of .NET, and the package brings its own .NET for this program.";
@@ -131,6 +134,7 @@ std::string fix(const Finding& f, bool library, bool action) {
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
     case Rule::sideBySide: return "Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.";
     case Rule::dotNetFile: return f.error || f.dlls.size() > 12 ? "Ship every file that dotnet publish writes." : "Ship every file that dotnet publish writes, or " + allow;
+    case Rule::dotNetReference: return "Ship every DLL that the build puts next to the program. If users have to install " + it + " themselves, say so in your README and " + (f.dlls.size() > 12 ? "allow them." : allow);
     case Rule::dotNet: return (f.has.empty() ? "Publish with --self-contained" : "Build it for .NET Framework " + f.has) + ", or say in your README what users have to install and " + allow;
   }
   return {};
@@ -160,13 +164,6 @@ std::string oldestWindows(const Options& o) {
 }
 
 constexpr size_t kMaxUnread = 20;
-
-// Some terminals take U+0080 to U+009F for commands. Names from files can have them, and no real one does.
-std::string withoutCommands(std::string s) {
-  for (size_t at = 0; (at = s.find('\xC2', at)) != std::string::npos; at++)
-    if (at + 1 < s.size() && uint8_t(s[at + 1]) >= 0x80 && uint8_t(s[at + 1]) < 0xA0) s.replace(at, 2, "?");
-  return s;
-}
 
 // The same escapes as in GitHub's own toolkit.
 std::string annotation(bool error, const std::string& text) {
@@ -224,7 +221,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   return s;
 }
 
-std::string textReport(const Report& r, const Options& o, bool warningsFail) { return withoutCommands(text(r, o, warningsFail, false)); }
+std::string textReport(const Report& r, const Options& o, bool warningsFail) { return utf8Only(text(r, o, warningsFail, false)); }
 
 std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token) {
   std::string s;
@@ -241,7 +238,7 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
   if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " not in the package and not part of Windows. The log has the names.");
   if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
   if (!r.checked) s += annotation(true, "nothing was checked: no x86 or x64 program or DLL could be read");
-  return withoutCommands(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");
+  return utf8Only(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");
 }
 
 }  // namespace cleanpc

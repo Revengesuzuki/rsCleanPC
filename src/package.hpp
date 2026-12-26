@@ -59,6 +59,10 @@ Package readZip(std::span<const uint8_t> zip);
 // Names come out of files, so they must not be able to control a terminal or add lines to a log.
 std::string printable(std::string name);
 
+// The same for a whole report, which may have line breaks. Replaces what is not UTF-8, and U+0080 to U+009F,
+// which some terminals take for commands.
+std::string utf8Only(std::string_view text);
+
 // "" for a file in the top folder
 std::string folderOf(const std::string& path);
 

@@ -30,6 +30,7 @@ enum class Rule {
   sideBySide,
   dotNet,
   dotNetFile,
+  dotNetReference,
 };
 
 struct Finding {
