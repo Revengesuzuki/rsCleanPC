@@ -185,6 +185,8 @@ class Checker {
     const std::string low = lower(f.path);
     std::string need, has;
     if (f.pe.isDotNet) {
+      // some libraries are built like programs, such as MonoMod.RuntimeDetour.HookGen.dll, and what loads them has its .NET already
+      if (low.ends_with(".dll")) return;
       auto it = p_.dotNetSettings.find(low + ".config");
       need = missingFramework(f.pe.dotNetVersion, it == p_.dotNetSettings.end() ? "" : it->second.second, o_.oldestBuild);
       has = frameworkInWindows(o_.oldestBuild);
@@ -334,10 +336,14 @@ class Checker {
   }
 
   // The folders in which a DLL finds others when a program loads it later: its own and that of the program.
+  // With several programs, one in a folder above the DLL comes first, because the DLL most likely belongs to that one.
   Folders laterFolders(size_t i) const {
+    const std::string own = file(i).folder + "/";
     Folders where{file(i).folder};
     for (const auto& [folder, machines] : exeFolders_)
       if (machines.contains(0) || machines.contains(file(i).pe.machine)) where.push_back(folder);
+    const auto above = [&](const std::string& folder) { return folder.empty() ? 1 : own.starts_with(folder + "/") ? folder.size() + 1 : 0; };
+    std::stable_sort(where.begin() + 1, where.end(), [&](const std::string& a, const std::string& b) { return above(a) > above(b); });
     return searchFolders(where, i);
   }
 
@@ -549,10 +555,12 @@ class Checker {
 
   // An x64 DLL with a hybrid part belongs to arm64, and there it can use DLLs that are made for both.
   // https://learn.microsoft.com/windows/arm/arm64x-pe
-  // An x64 program can also load a DLL for x86 that has only data, like older versions of icudt.dll. It was tried, see advice.ps1.
+  // A DLL that has only data can also be for another processor, like older versions of icudt.dll. What was tried is x86 in a program
+  // for x64, see advice.ps1, and both in one for arm64, see windows.yml.
   bool fits(size_t from, size_t dll) const {
     const PeFile &a = file(from).pe, &b = file(dll).pe;
-    if (a.machine == 0x8664 && b.machine == 0x14C && b.isDll && !b.hasCode && b.imports.empty()) return true;
+    const bool onlyData = b.isDll && !b.hasCode && b.imports.empty();
+    if (onlyData && ((b.machine == 0x14C && a.machine != 0x14C) || (b.machine == 0x8664 && a.machine == 0xAA64))) return true;
     return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
   }
 
