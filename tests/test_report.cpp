@@ -112,7 +112,7 @@ void theEnd() {
   r = {};
   add("nothing to check", textReport(r, {}, false) + githubReport(r, {}, false, "token"));
   r.onlyDotNetDlls = true;
-  add("only .NET DLLs", textReport(r, {}, false) + githubReport(r, {}, false, "100%\r"));
+  add("only .NET DLLs", textReport(r, {}, false) + githubReport(r, {}, false, "token"));
   r = {};
   r.checked = 2;
   Finding f;

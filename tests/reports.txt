@@ -882,9 +882,9 @@ nothing was checked: no x86, x64 or arm64 program or DLL could be read
 === only .NET DLLs
 nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
 ::error title=rsCleanPC::nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
-::stop-commands::100%
+::stop-commands::token
 nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here
-::100%::
+::token::
 
 === a warning in an incomplete check
 warning: app.exe may not load: the Qt plugin qwindows.dll is missing
