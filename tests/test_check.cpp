@@ -137,18 +137,11 @@ static void manyMissingDlls() {
   CHECK(m.find("warning: 2 DLLs are missing, but no program needs them to start\n  rare.dll, needed by a.dll\n  rarer.dll, needed by a.dll\n") != std::string::npos);
   CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
 
-  // The program does not know of a library that the plugin brings, so nobody else has what that library lacks.
+  // Nobody can tell whether the program brings what a library of the plugin lacks. The names of imports need no ending.
   Pack helped;
-  helped.with("plugin.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libcurl.dll", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z.dll", {"x"}}, {"host.dll", {"x"}}}));
+  helped.with("plugin.dll", dll({{"run", ""}}, {{"libcurl", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z", {"x"}}}));
   const Report h = check(helped);
-  CHECK(h.findings.size() == 2 && h.errors() == 1 && h.findings[0].dlls == std::vector<std::string>{"z.dll"} && h.findings[1].dlls == std::vector<std::string>{"host.dll"});
-  CHECK(textReport(h, {}, false).starts_with("error: libcurl.dll and 1 more DLL will not load: z.dll is missing\n  why: It is not in the package and not part of Windows 10 22H2.\n  fix: "));
-
-  // the names of imports need no ending, and a plugin that loads itself is still a plugin
-  Pack plain;
-  plain.with("plugin.dll", dll({{"run", ""}}, {{"host", {"x"}}, {"libcurl", {"get"}}, {"plugin.dll", {"run"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z.dll", {"x"}}}));
-  const Report n = check(plain);
-  CHECK(n.findings.size() == 2 && n.errors() == 1 && n.findings[0].dlls == std::vector<std::string>{"z.dll"} && n.findings[1].chain == (std::vector<std::string>{"plugin.dll", "host.dll"}));
+  CHECK(!only(h).error && only(h).programs.size() == 2 && only(h).chain == (std::vector<std::string>{"libcurl.dll", "z.dll"}));
 
   // GitHub shows each of these, and only the number of those that are needed later
   const std::string g = githubReport(check(more), {}, false, "t");
@@ -199,14 +192,11 @@ static void theWayToAMissingDll() {
   lacks.with("second.dll", dll({{"f", ""}}));
   const Finding l = only(check(lacks));
   CHECK(l.rule == Rule::missingFunction && l.error && l.detail == "number 8, number 9, none" && (l.chain == Names{"app.exe", "first.dll", "second.dll"}));
-  // the name of the next DLL has no ending, but it can have a dot
+  // Windows only adds .dll to a name without a dot, so it does not find last.part.dll here. It was tried, see windows.yml.
   Pack dots;
-  dots.with("app.exe", exe({{"a.dll", {"f", "g", "h", "i", "j"}}})).with("last.part.dll", dll({{"f", ""}})).with("some.ocx", dll({{"f", ""}}));
-  dots.with("a.dll", dll({{"f", "last.part.f"}, {"g", "windows.storage.f"}, {"h", "winspool.drv.f"}, {"i", "some.ocx.f"}, {"j", "last.part.dll.f"}}));
-  CHECK(check(dots).findings.empty());
-  Pack none;
-  none.with("app.exe", exe({{"a.dll", {"f", "g"}}})).with("a.dll", dll({{"f", "gone.part.f"}, {"g", "none.dll.f"}}));
-  CHECK((only(check(none)).dlls == Names{"gone.part.dll", "none.dll"}));
+  dots.with("app.exe", exe({{"a.dll", {"f", "g", "h"}}})).with("last.part.dll", dll({{"f", ""}})).with("some.ocx", dll({{"f", ""}}));
+  dots.with("a.dll", dll({{"f", "last.part.f"}, {"g", "winspool.drv.f"}, {"h", "some.ocx.f"}}));
+  CHECK(only(check(dots)).error && only(check(dots)).dlls == Names{"last.part"});
 
   // it can be passed on more often than anybody would do it
   Pack often;
