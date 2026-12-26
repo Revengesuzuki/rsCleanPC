@@ -840,7 +840,7 @@ Results, 26 December. The list ran up to place 6,000. 1,406 of these addresses n
 - Another 13 say that the packaged runtime is too old and recommend "the ones that come with your newest compiler". 11 of these packages are Python programs and 2 have a Java, so their authors may have no compiler. The report names the version that is needed now.
 - The other advice held: the .NET versions and processors are those in the settings, the missing files of .NET programs are really missing, and `--allow` removes what it names.
 
-All of this is corrected in 0.3.7. A test failed first for each. On the same 205 releases the errors and warnings are the same as before, apart from the setuptools templates, and following the advice again leaves nothing missing.
+All of this is corrected in 0.3.7. A test failed first for each. On the same 205 releases the errors and warnings are the same as before, apart from the setuptools templates and the data of ICU, and following the advice again leaves nothing missing.
 
 Limits: `/MT` is still recommended without a condition when only the program itself needs the runtime, because nothing in the file shows whose it is. What MinGW's DLLs need was read from MSYS2 only.
 
