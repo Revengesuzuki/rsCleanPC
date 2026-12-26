@@ -46,7 +46,7 @@ add_custom_command(TARGET oldlib POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<T
 add_custom_command(TARGET subfolder POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${CASES}/subfolder/lib COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lib_new> ${CASES}/subfolder/lib)
 
 # lib.dll passes its functions on to middle.dll, and that one to last.dll, which is the lib.dll with both functions,
-# not there, or the old one. In passeddots the last one has a dot in its name.
+# not there, or the old one. In passeddots it is last.part.dll, which Windows does not find because of the dot.
 function(passes output target)
   file(WRITE ${CMAKE_BINARY_DIR}/${output}.def "EXPORTS\n ?first@@YAHXZ=${target}.?first@@YAHXZ\n ?second@@YAHXZ=${target}.?second@@YAHXZ\n")
   add_library(${output} SHARED ${CMAKE_BINARY_DIR}/empty.cpp ${CMAKE_BINARY_DIR}/${output}.def)
