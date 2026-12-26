@@ -196,6 +196,13 @@ static void missingFunction() {
   w.with("app.exe", exe({{"dbghelp.dll", {"NewFunction"}}}));
   w.with("dbghelp.dll", dll({{"run", ""}}));
   CHECK(only(check(w)).rule == Rule::missingFunction && !only(check(w)).error);
+  CHECK(textReport(check(w), {}, false).find("Windows has its own copy") != std::string::npos);
+
+  // Windows has no copy of this one, it is only not needed at the start
+  Pack later;
+  later.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("gio.dll", dll({{"x", ""}}, {{"glib.dll", {"new"}}})).with("glib.dll", dll({{"old", ""}}));
+  const std::string s = textReport(check(later), {}, false);
+  CHECK(!only(check(later)).error && s.find("warning: gio.dll will not work: glib.dll does not have new\n") != std::string::npos && s.find("own copy") == std::string::npos);
 }
 
 static void forwardedFunction() {
@@ -550,7 +557,7 @@ static void unreadableIsNotClean() {
 
 static void otherKindsAreNamed() {
   PeBuilder arm, driver, net;
-  arm.machine = 0xAA64;
+  arm.machine = 0x1C4;  // 32-bit, no Windows starts these any more
   driver.subsystem = 1;
   driver.dlls = {{"ntoskrnl.exe", {"x"}}};
   net.dotNet = true;
@@ -559,6 +566,58 @@ static void otherKindsAreNamed() {
   p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.dll", net.build());
   const Report r = check(p);
   CHECK(r.findings.empty() && r.checked == 0 && r.notChecked.size() == 3 && r.exitCode(false) == 2);
+
+  // plugins for a .NET program that is not here
+  Pack plugins;
+  plugins.with("net.dll", net.build());
+  const std::string s = textReport(check(plugins), {}, false);
+  CHECK(check(plugins).exitCode(false) == 2 && s.ends_with("nothing was checked: what a .NET DLL needs depends on the program that loads it, and there is no program here\n"));
+  CHECK(textReport(r, {}, false).ends_with("nothing was checked: no x86, x64 or arm64 program or DLL could be read\n"));
+}
+
+static void arm64Programs() {
+  auto arm = [](std::vector<Dll> dlls, std::vector<PeBuilder::Exported> exports = {}) {
+    PeBuilder b;
+    b.machine = 0xAA64;
+    b.isDll = !exports.empty();
+    b.exports = std::move(exports);
+    b.dlls = std::move(dlls);
+    return b.build();
+  };
+  Pack p;
+  p.with("app.exe", arm({{"KERNEL32.dll", {"Sleep"}}, {"d3d12.dll", {"#101"}}, {"VCRUNTIME140.dll", {"memcpy"}}}));
+  const Finding f = only(check(p));
+  CHECK(f.rule == Rule::missingRuntime && f.error && f.dlls[0] == "vcruntime140.dll");
+  CHECK(check(p).checked == 1 && check(p).notChecked.empty());
+
+  // the installer for the right processor
+  p.with("vc_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  CHECK(only(check(p)).error);
+  p.with("vc_redist.arm64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  CHECK(!only(check(p)).error);
+
+  Pack wrong;
+  wrong.with("app.exe", arm({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}));
+  CHECK(only(check(wrong)).rule == Rule::wrongProcessor && only(check(wrong)).error && only(check(wrong)).wants == "arm64");
+  Pack right;
+  right.with("app.exe", arm({{"own.dll", {"run"}}})).with("own.dll", arm({}, {{"run", ""}}));
+  CHECK(check(right).findings.empty() && check(right).exitCode(false) == 0);
+}
+
+// Tools that add exports to a .NET DLL can leave a wrong place for the version block. Windows loads the DLL all the same.
+static void damagedVersionBlock() {
+  PeBuilder b;
+  b.isDll = true;
+  b.version = {14, 44, 1, 2};
+  b.exports = {{"run", ""}};
+  std::vector<uint8_t> f = b.build();
+  const std::vector<uint8_t> signature = {0xBD, 0x04, 0xEF, 0xFE};
+  *std::search(f.begin(), f.end(), signature.begin(), signature.end()) = 0;
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("loader.dll", f);
+  CHECK(check(p).unread.empty() && check(p).exitCode(false) == 0);
+  p.with("vcruntime140.dll", f);  // here the version matters
+  CHECK(check(p).unread.size() == 1 && check(p).unread[0].path == "vcruntime140.dll");
 }
 
 static void normalDelayLoads() {
@@ -1031,6 +1090,8 @@ int main() {
   apiSetFilesAreIgnored();
   unreadableIsNotClean();
   otherKindsAreNamed();
+  arm64Programs();
+  damagedVersionBlock();
   normalDelayLoads();
   mutexNeedsANewerRuntime();
   qtNeedsItsPlatformPlugin();

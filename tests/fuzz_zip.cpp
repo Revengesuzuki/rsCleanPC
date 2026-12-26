@@ -1,6 +1,7 @@
 // Feeds damaged files to the zip reader, like fuzz_pe.cpp does for programs.
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/package.hpp"
+#include "../src/check.hpp"
+#include "../src/report.hpp"
 
 #include <cstddef>
 #include <stdexcept>
@@ -8,8 +9,8 @@
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const std::vector<uint8_t> exact(data, data + size);
   try {
-    const cleanpc::Package p = cleanpc::readZip(exact);
-    return p.files.size() + p.unread.size() == SIZE_MAX;
+    const cleanpc::Report r = cleanpc::check(cleanpc::readZip(exact));
+    return cleanpc::textReport(r, {}, false).empty() && cleanpc::githubReport(r, {}, true, "token").empty();
   } catch (const std::runtime_error&) {
     return 0;
   }
