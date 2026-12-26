@@ -552,7 +552,7 @@ class Checker {
   // An x64 program can also load a DLL for x86 that has only data, like older versions of icudt.dll. It was tried, see advice.ps1.
   bool fits(size_t from, size_t dll) const {
     const PeFile &a = file(from).pe, &b = file(dll).pe;
-    if (a.machine == 0x8664 && b.machine == 0x14C && b.isDll && !b.hasStartCode && b.imports.empty()) return true;
+    if (a.machine == 0x8664 && b.machine == 0x14C && b.isDll && !b.hasCode && b.imports.empty()) return true;
     return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
   }
 

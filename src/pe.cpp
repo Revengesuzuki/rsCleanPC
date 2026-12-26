@@ -114,9 +114,9 @@ class Reader {
     is64_ = magic == 0x20B;
     uint8_t major, minor;
     if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 32, alignment_) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
-    uint32_t start;
-    if (!at(opt + 16, start)) return false;
-    f_.hasStartCode = start != 0;
+    uint32_t code, start;
+    if (!at(opt + 4, code) || !at(opt + 16, start)) return false;
+    f_.hasCode = code || start;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
     if (!is64_ && !at(opt + 28, imageBase_)) return false;
