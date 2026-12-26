@@ -129,7 +129,7 @@ static void manyMissingDlls() {
   CHECK(!only(r).error && r.exitCode(false) == 0 && r.exitCode(true) == 1 && only(r).dlls.size() == 15 && only(r).dlls.front() == "host_a.dll" && only(r).dlls.back() == "host_o.dll");
   const std::string s = textReport(r, {}, false);
   CHECK(s.starts_with("warning: plugin.dll may not load: host_a.dll, host_b.dll, "));
-  CHECK(s.find(" and 5 more are missing\n  why: They are not in the package and not part of Windows 10 22H2. The program that loads this DLL would have to bring them.\n  fix: Put them next to plugin.dll, unless that program brings them. Then use --allow host_a.dll ") != std::string::npos);
+  CHECK(s.find(" and 5 more are missing\n  why: They are not in the package and not part of Windows 10 22H2. The program that loads this DLL may bring them.\n  fix: Put them next to plugin.dll, unless that program brings them. Then use --allow host_a.dll ") != std::string::npos);
   CHECK(s.find(" --allow host_n.dll --allow host_o.dll\n") != std::string::npos);  // no name gets lost
   CHECK(s.find("0 errors, 1 warning\n") != std::string::npos && std::count(s.begin(), s.end(), '\n') == 6);
 
@@ -139,7 +139,7 @@ static void manyMissingDlls() {
   const std::string m = textReport(check(more), {}, false);
   CHECK(check(more).errors() == 2 && m.find("error: a.dll will not load: vcruntime140.dll is missing\n") != std::string::npos && m.find("error: b.dll will not load: libstdc++-6.dll is missing\n") != std::string::npos);
   CHECK(m.find("Put it next to a.dll. Or link the runtime into a.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust). If the program that loads this DLL brings it, use --allow vcruntime140.dll\n") != std::string::npos);
-  CHECK(m.find("warning: a.dll and 1 more DLL may not load: host.dll is missing\n") != std::string::npos && m.find("The program that loads these DLLs would have to bring it.\n") != std::string::npos);
+  CHECK(m.find("warning: a.dll and 1 more DLL may not load: host.dll is missing\n") != std::string::npos && m.find("The program that loads these DLLs may bring it.\n") != std::string::npos);
   CHECK(m.find("warning: 2 DLLs are missing, but no program needs them to start\n  rare.dll, needed by a.dll\n  rarer.dll, needed by a.dll\n") != std::string::npos);
   CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
 
@@ -152,7 +152,7 @@ static void manyMissingDlls() {
   // GitHub shows each of these, and only the number of those that are needed later
   const std::string g = githubReport(check(more), {}, false, "t");
   CHECK(g.find("::warning title=rsCleanPC::a.dll and 1 more DLL may not load: host.dll is missing%0A") != std::string::npos);
-  CHECK(g.find("::warning title=rsCleanPC::2 DLLs that are needed later are not in the package") != std::string::npos);
+  CHECK(g.find("::warning title=rsCleanPC::2 DLLs that are needed later are missing") != std::string::npos);
   // a program has nobody else who could bring its runtime
   Pack program;
   program.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}));
@@ -238,7 +238,7 @@ static void theWayToAMissingDll() {
   Pack data;
   data.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("tool.bin", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}}));
   CHECK(textReport(check(data), {}, false).starts_with("warning: 2 DLLs are missing, but no program needs them to start\n  one.dll, needed by tool.bin\n  two.dll, needed by tool.bin\n"));
-  CHECK(githubReport(check(data), {}, false, "t").starts_with("::warning title=rsCleanPC::2 DLLs that are needed later are not in the package"));
+  CHECK(githubReport(check(data), {}, false, "t").starts_with("::warning title=rsCleanPC::2 DLLs that are needed later are missing"));
 }
 
 // One report for several DLLs is only right when all of it is true for each of them.
@@ -469,7 +469,11 @@ static void dataForAnyProcessor() {
     return r.findings.empty() ? "none" : r.findings[0].rule == Rule::wrongProcessor ? "wrong" : "other";
   };
   CHECK(rule(data) == std::string("none"));
-  CHECK(rule(data, 0xAA64) == std::string("wrong"));  // not tried
+  CHECK(rule(data, 0xAA64) == std::string("none"));  // see the job arm64 in windows.yml
+  PeBuilder data64 = data, code64 = data;
+  data64.is64 = code64.is64 = true, code64.sizeOfCode = 512;
+  CHECK(rule(data64, 0xAA64) == std::string("none"));
+  CHECK(rule(code64, 0xAA64) == std::string("wrong"));
   PeBuilder code = data, imports = data, program = data, arm = data, lacks = data;
   imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
   for (uint32_t n : {1u, 0x80000000u}) {
@@ -1433,6 +1437,11 @@ static void separateDotNetRuntime() {
   CHECK(separateRuntime(R"({"framework": {"name": "Microsoft.AspNetCore.App", "version": "10.0.1"}})") == "ASP.NET Core 10.0 Runtime");
   CHECK(separateRuntime(R"({"framework": {"name": "Microsoft.NETCore.App")") == ".NET Runtime");
   CHECK(separateRuntime("{}").empty() && separateRuntime("").empty());
+  // learn.microsoft.com/dotnet/core/versions/selection: with these two a newer major version will do
+  CHECK(separateRuntime(R"({"rollForward": "Major", "framework": {"name": "Microsoft.NETCore.App", "version": "6.0.0"}})") == ".NET 6.0 Runtime or a newer one");
+  CHECK(separateRuntime(R"({"rollForward":"latestMajor", "framework": {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.0"}})") == ".NET 8.0 Desktop Runtime or a newer one");
+  for (const char* other : {"LatestMinor", "Minor", "Disable", ""})
+    CHECK(separateRuntime(std::string(R"({"rollForward": ")") + other + R"(", "framework": {"name": "Microsoft.NETCore.App", "version": "6.0.0"}})") == ".NET 6.0 Runtime");
 
   // the same settings inside a program that was packed into a single file
   auto packed = [&](const std::string& config, uint32_t major) {
@@ -1546,6 +1555,8 @@ static void dotNetFramework() {
 
   Pack old;
   old.with("app.exe", program("v2.0.50727"));
+  // nobody starts a file with this name, and a program with version 4 can use it
+  CHECK(check(Pack().with("app.exe", program("v4.0.30319")).with("hooks.dll", program("v2.0.50727"))).findings.empty());
   CHECK(only(check(old)).detail == ".NET Framework 3.5");
   CHECK(textReport(check(old), {}, false).find("\n  why: Windows 10 22H2 comes with .NET Framework 4.8. ") != std::string::npos);
   // no new build is needed for this: learn.microsoft.com/dotnet/framework/migration-guide/how-to-configure-an-app-to-support-net-framework-4-or-4-5
@@ -1618,7 +1629,7 @@ static void annotations() {
   const std::string s = githubReport(check(p), {}, false, "secret");
   CHECK(s.starts_with("::error title=rsCleanPC::100%25/app.exe will not start: gone.dll is missing%0Awhy: It is not in the package and not part of Windows 10 22H2.%0Afix: Put it next to"));
   CHECK(s.find("add gone.dll to allow") != std::string::npos && s.find("--allow") == std::string::npos);
-  CHECK(s.find("\n::warning title=rsCleanPC::1 DLL that is needed later is not") != std::string::npos);
+  CHECK(s.find("\n::warning title=rsCleanPC::1 DLL that is needed later is missing") != std::string::npos);
   CHECK(s.find("\n::stop-commands::secret\nerror: 100%/app.exe") != std::string::npos && s.ends_with("\n::secret::\n"));
   CHECK(githubReport(check(Package{}), {}, false, "secret").starts_with("::error title=rsCleanPC::nothing was checked"));
 }
@@ -1654,7 +1665,35 @@ static void realFolder() {
   fs::remove_all(dir);
 }
 
+// Two programs bring their own build of a DLL, and a plugin in a folder below one of them belongs to that one.
+static void pluginOfTheNearestProgram() {
+  const auto lib = [](const char* function) { return dll({{function, ""}}, {}); };
+  for (const char* folder : {"a/", "z/", ""}) {
+    Pack p;
+    p.with(std::string(folder) + "first.exe", exe({{"kernel32.dll", {"Sleep"}}})).with(std::string(folder) + "lib.dll", lib("old"));
+    p.with("m/bin/second.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("m/bin/lib.dll", lib("fresh"));
+    p.with("m/bin/plugins/x/plugin.dll", dll({{"run", ""}}, {{"lib.dll", {"fresh"}}}));
+    CHECK(check(p).findings.empty());
+  }
+  // the top folder is nearer than one that only starts with the same letters
+  Pack p;
+  p.with("tool.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("lib.dll", lib("fresh"));
+  p.with("bi/first.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("bi/lib.dll", lib("old")).with("bin/plugin.dll", dll({{"run", ""}}, {{"lib.dll", {"fresh"}}}));
+  CHECK(check(p).findings.empty());
+}
+
+// A DLL that no program needs at start can be there for another processor.
+static void listedForAnotherProcessor() {
+  PeBuilder x86;
+  x86.is64 = false, x86.isDll = true, x86.exports = {{"run", ""}}, x86.dlls = {{"core.dll", {"x"}}};
+  Pack p;
+  p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("core.dll", dll({{"x", ""}}, {})).with("plugins/old.dll", x86.build());
+  CHECK(textReport(check(p), {}, false).starts_with("warning: 1 DLL is missing, but no program needs it to start\n  core.dll, needed by plugins/old.dll (only there for x64)\n  why: Not in the package, or only for another processor, and not part of Windows 10 22H2."));
+}
+
 int main() {
+  pluginOfTheNearestProgram();
+  listedForAnotherProcessor();
   cleanPackage();
   missingRuntime();
   runtimeOfAPlugin();
