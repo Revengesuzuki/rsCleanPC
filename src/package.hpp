@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +18,8 @@ struct PackagedFile {
   std::string folder;  // lower case, empty for the top folder
   PeFile pe;
   std::vector<std::string> runtimeInstallers;  // the ones that a program names in its text, lower case, with the folder if it says one
+  bool startsDotNet = false;   // the small exe of a .NET program, which starts the DLL of the same name
+  std::set<std::string> packedDlls;  // DLLs that Costura has put into this .NET file, lower case
   std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 

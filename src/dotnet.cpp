@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <functional>
 #include <vector>
 
@@ -53,12 +54,168 @@ std::string withoutComments(std::string_view xml) {
   }
 }
 
+// Walks through JSON and tells where every object and text is. Stops at the first mistake.
+class Json {
+ public:
+  using Path = std::vector<std::string>;  // the keys that lead to a place
+  // Called with an empty text for an object, and with the text for "key": "text".
+  using Visit = std::function<void(const Path&, const std::string&)>;
+
+  Json(std::string_view text, Visit visit) : s_(text), visit_(std::move(visit)) {}
+  bool run() { return value(); }
+
+ private:
+  bool take(char c) {
+    at_ = std::min(s_.find_first_not_of(kSpace, at_), s_.size());
+    if (at_ == s_.size() || s_[at_] != c) return false;
+    at_++;
+    return true;
+  }
+
+  bool string(std::string& out) {
+    out.clear();
+    if (!take('"')) return false;
+    while (at_ < s_.size()) {
+      const char c = s_[at_++];
+      if (c == '"') return true;
+      if (c != '\\') {
+        out += c;
+        continue;
+      }
+      if (at_ == s_.size()) return false;
+      const char e = s_[at_++];
+      if (e != 'u') {
+        out += e == 'n' || e == 'r' || e == 't' || e == 'b' || e == 'f' ? ' ' : e;
+        continue;
+      }
+      unsigned v = 0;
+      for (int i = 0; i < 4; i++) {
+        const char h = at_ < s_.size() ? s_[at_++] : 'x';
+        if (!isxdigit(static_cast<unsigned char>(h))) return false;
+        v = v * 16 + unsigned(h <= '9' ? h - '0' : (h | 32) - 'a' + 10);
+      }
+      if (v < 0x80) {
+        out += char(v);
+      } else if (v < 0x800) {
+        out += char(0xC0 | v >> 6), out += char(0x80 | (v & 63));
+      } else {
+        out += char(0xE0 | v >> 12), out += char(0x80 | (v >> 6 & 63)), out += char(0x80 | (v & 63));
+      }
+    }
+    return false;
+  }
+
+  bool value() {
+    if (path_.size() + lists_ > 32) return false;  // no real file is as deep
+    std::string text;
+    if (take('{')) {
+      visit_(path_, "");
+      if (take('}')) return true;
+      do {
+        if (!string(text) || !take(':')) return false;
+        path_.push_back(text);
+        if (!value()) return false;
+        path_.pop_back();
+      } while (take(','));
+      return take('}');
+    }
+    if (take('[')) {
+      if (take(']')) return true;
+      lists_++;
+      do {
+        if (!value()) return false;
+      } while (take(','));
+      lists_--;
+      return take(']');
+    }
+    if (at_ < s_.size() && s_[at_] == '"') {
+      if (!string(text)) return false;
+      visit_(path_, text);
+      return true;
+    }
+    const size_t end = std::min(s_.find_first_of(",]} \t\r\n", at_), s_.size());
+    const bool any = end > at_;
+    at_ = end;
+    return any;
+  }
+
+  std::string_view s_;
+  Visit visit_;
+  Path path_;
+  size_t at_ = 0, lists_ = 0;
+};
+
+// The build writes the place of the packed files in front of this mark (dotnet/runtime, src/native/corehost).
+// Returns that place, or 0 when nothing is packed into the exe.
+uint64_t number(std::span<const uint8_t> b, uint64_t at, int bytes) {
+  uint64_t v = 0;
+  if (at > b.size() || b.size() - at < uint64_t(bytes)) return 0;
+  for (int i = bytes; i-- > 0;) v = v << 8 | b[size_t(at) + size_t(i)];
+  return v;
+}
+
+template <class Found>
+void eachBundle(std::span<const uint8_t> exe, Found found) {
+  static constexpr uint8_t kMark[] = {0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
+                                      0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae};
+  const std::boyer_moore_horspool_searcher search(std::begin(kMark), std::end(kMark));
+  for (auto it = std::search(exe.begin(), exe.end(), search); it != exe.end(); it = std::search(it + 1, exe.end(), search)) {
+    const uint64_t mark = uint64_t(it - exe.begin()), header = mark < 8 ? 0 : number(exe, mark - 8, 8);
+    if (header && header < exe.size() && found(header)) return;
+  }
+}
+
 }  // namespace
 
-bool isDotNetSettings(std::string_view name) { return name.ends_with(".exe.config") || name.ends_with(".runtimeconfig.json"); }
+bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
+  static constexpr uint8_t kLooksFor[] = {'h', 0, 'o', 0, 's', 0, 't', 0, 'f', 0, 'x', 0, 'r', 0, '.', 0, 'd', 0, 'l', 0, 'l', 0};
+  const std::boyer_moore_horspool_searcher search(std::begin(kLooksFor), std::end(kLooksFor));
+  if (std::search(exe.begin(), exe.end(), search) == exe.end()) return false;
+  const std::string name = std::string(dll) + '\0';
+  if (std::search(exe.begin(), exe.end(), name.begin(), name.end(), [](uint8_t a, char b) { return char(a >= 'A' && a <= 'Z' ? a + 32 : a) == b; }) == exe.end()) return false;
+  bool packed = false;
+  eachBundle(exe, [&](uint64_t) { return packed = true; });
+  return !packed;
+}
+
+std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
+  // costura.name.dll, costura.name.dll.compressed, costura64.name.dll, costura_win_x64.name.dll
+  constexpr std::string_view kEnd = ".dll";
+  constexpr size_t kMaxName = 260;
+  const std::string_view text(reinterpret_cast<const char*>(file.data()), file.size());
+  std::set<std::string> dlls;
+  for (size_t at = 0; (at = text.find("costura", at)) != std::string_view::npos; at++) {
+    std::string_view name = text.substr(at, kMaxName);
+    name = name.substr(0, name.find('\0'));
+    const size_t dot = name.find('.'), end = name.rfind(kEnd);
+    if (dot != std::string_view::npos && end != std::string_view::npos && end > dot) dlls.insert(lower(name.substr(dot + 1, end - dot - 1 + kEnd.size())));
+  }
+  return dlls;
+}
+
+std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view rid) {
+  std::string target;
+  Json(depsJson, [&](const Json::Path& p, const std::string& text) {
+    if (p.size() == 2 && p[0] == "runtimeTarget" && p[1] == "name") target = text;
+  }).run();
+  std::set<std::string> files;
+  // targets, the target, a library, what kind of files, a file
+  Json(depsJson, [&](const Json::Path& p, const std::string& text) {
+    if (p.size() < 5 || p[0] != "targets" || p[1] != target) return;
+    const std::string file = lower(p[4].substr(p[4].rfind('/') + 1));
+    if (!file.ends_with(".dll")) return;
+    if (p.size() == 5 && (p[3] == "runtime" || p[3] == "native")) files.insert(file);
+    if (p.size() == 6 && p[3] == "runtimeTargets" && p[5] == "rid" && text == rid) files.insert(file);
+  }).run();
+  return files;
+}
+
+bool isDotNetSettings(std::string_view name) { return name.ends_with(".exe.config") || name.ends_with(".runtimeconfig.json") || name.ends_with(".deps.json"); }
+
+bool bringsRuntime(std::string_view runtimeConfig) { return runtimeConfig.find("\"includedFrameworks\"") != std::string_view::npos; }
 
 std::string separateRuntime(std::string_view config) {
-  if (config.find("\"includedFrameworks\"") != std::string_view::npos) return {};
+  if (bringsRuntime(config)) return {};
   // the most special one contains the others
   struct Kind {
     std::string_view name, before, after;
@@ -76,27 +233,18 @@ std::string separateRuntime(std::string_view config) {
 }
 
 std::string_view bundledRuntimeConfig(std::span<const uint8_t> exe) {
-  // The build writes the place of the packed files in front of this mark (dotnet/runtime, src/native/corehost).
-  static constexpr uint8_t kMark[] = {0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
-                                      0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae};
-  auto number = [&](uint64_t at, int bytes) {
-    uint64_t v = 0;
-    if (at > exe.size() || exe.size() - at < uint64_t(bytes)) return uint64_t(0);
-    for (int i = bytes; i-- > 0;) v = v << 8 | exe[size_t(at) + size_t(i)];
-    return v;
-  };
-  const std::boyer_moore_horspool_searcher search(std::begin(kMark), std::end(kMark));
-  for (auto it = std::search(exe.begin(), exe.end(), search); it != exe.end(); it = std::search(it + 1, exe.end(), search)) {
-    const uint64_t mark = uint64_t(it - exe.begin());
-    const uint64_t header = mark < 8 ? 0 : number(mark - 8, 8);
+  std::string_view config;
+  eachBundle(exe, [&](uint64_t header) {
     // two numbers for the version, the number of files, a short name with its length, then where deps.json and runtimeconfig.json are
-    if (!header || header >= exe.size() || number(header, 4) < 2) continue;
-    const uint64_t length = number(header + 12, 1), places = header + 13 + length;
-    if (length > 127) continue;
-    const uint64_t at = number(places + 16, 8), size = number(places + 24, 8);
-    if (at && at < exe.size() && size <= exe.size() - at && exe[size_t(at)] == '{') return {reinterpret_cast<const char*>(exe.data()) + at, size_t(size)};
-  }
-  return {};
+    if (number(exe, header, 4) < 2) return false;
+    const uint64_t length = number(exe, header + 12, 1), places = header + 13 + length;
+    if (length > 127) return false;
+    const uint64_t at = number(exe, places + 16, 8), size = number(exe, places + 24, 8);
+    if (!at || at >= exe.size() || size > exe.size() - at || exe[size_t(at)] != '{') return false;
+    config = {reinterpret_cast<const char*>(exe.data()) + at, size_t(size)};
+    return true;
+  });
+  return config;
 }
 
 std::string_view frameworkInWindows(int build) {

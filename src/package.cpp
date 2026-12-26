@@ -95,6 +95,8 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
   for (const std::string& p : r.file.problems) unread.push_back({path, p});
   f.pe = std::move(r.file);
   if (!f.pe.isDll && !f.pe.isDotNet) f.separateDotNet = separateRuntime(bundledRuntimeConfig(bytes));
+  if (f.pe.isDotNet) f.packedDlls = dllsPackedByCostura(bytes);
+  if (!f.pe.isDll && !f.pe.isDotNet && f.name.ends_with(".exe")) f.startsDotNet = isDotNetHost(bytes, f.name.substr(0, f.name.size() - 4) + ".dll");
   if (!f.pe.isDll && !isRuntimeInstaller(f.name)) f.runtimeInstallers = installersNamedIn(bytes);
   // the version of Unreal's installer is not that of the runtime
   if (!runtimeInstallers.empty() && runtimeInstallers.back().path == path && f.pe.version && f.name.starts_with('v')) runtimeInstallers.back().version = f.pe.version->major * 10;

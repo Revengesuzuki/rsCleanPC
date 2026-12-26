@@ -6,6 +6,7 @@
 #include "check.hpp"
 #include "pe_builder.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <tuple>
@@ -620,6 +621,113 @@ static void installersAreNotRead() {
   CHECK(check(tar).notChecked.size() == 1 && check(tar).notChecked[0].starts_with("2 installers or archives"));
 }
 
+// The exe that "dotnet publish" makes. It has the name of the DLL to start and looks for hostfxr.dll.
+static std::vector<uint8_t> dotNetHost(const std::string& starts) {
+  std::vector<uint8_t> f = exe({{"kernel32.dll", {"Sleep"}}});
+  f.insert(f.end(), starts.begin(), starts.end());
+  f.push_back(0);
+  for (char c : std::string("hostfxr.dll")) f.push_back(uint8_t(c)), f.push_back(0);
+  return f;
+}
+
+static std::vector<uint8_t> managed() {
+  PeBuilder b;
+  b.dotNet = b.isDll = true;
+  return b.build();
+}
+
+static void dotNetFilesOfTheProgram() {
+  const std::string own = R"({"runtimeOptions": {"includedFrameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.1"}]}})";
+  const std::string separate = R"({"runtimeOptions": {"framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"}}})";
+  const std::string deps = R"({"runtimeTarget": {"name": ".NETCoreApp,Version=v8.0/win-x64", "signature": ""}, "compilationOptions": {}, "targets": {".NETCoreApp,Version=v8.0": {},
+    ".NETCoreApp,Version=v8.0/win-x64": {"App/1.0": {"dependencies": {"Lib": "2.0"}, "runtime": {"App.dll": {}}},
+      "Lib/2.0": {"runtime": {"lib/net6.0/Lib.dll": {"assemblyVersion": "2.0"}, "lib/net6.0/_._": {}}, "native": {"runtimes/win-x64/native/nat\u0069ve.dll": {"fileVersion": "0.0"}},
+        "resources": {"lib/net6.0/de/Lib.resources.dll": {"locale": "de"}},
+        "runtimeTargets": {"runtimes/linux-x64/native/lib.so": {"rid": "linux-x64", "assetType": "native"}, "runtimes/win-x86/native/old.dll": {"rid": "win-x86", "assetType": "native"},
+          "runtimes/win-x64/native/more.dll": {"rid": "win-x64", "assetType": "native"}}}}}, "libraries": {"Lib/2.0": {"type": "package", "runtime": {"no.dll": {}}}}})";
+  const std::vector<std::pair<std::string, std::vector<uint8_t>>> all = {
+      {"App.exe", dotNetHost("App.dll")}, {"App.dll", managed()}, {"App.runtimeconfig.json", bytes(own)}, {"App.deps.json", bytes(deps)}, {"hostfxr.dll", dll({{"x", ""}})}, {"hostpolicy.dll", dll({{"x", ""}})},
+      {"coreclr.dll", dll({{"x", ""}})}, {"clrjit.dll", dll({{"x", ""}})}, {"System.Private.CoreLib.dll", managed()}, {"Lib.dll", managed()}, {"native.dll", dll({{"x", ""}})},
+      {"runtimes/win-x64/native/more.dll", dll({{"x", ""}})}};
+  auto without = [&](const std::string& name, const std::string& config) {
+    Pack p;
+    for (const auto& [path, content] : all)
+      if (path != name) p.with("bin/" + path, path == "App.runtimeconfig.json" ? bytes(config) : content);
+    return p;
+  };
+  CHECK(check(without("", own)).findings.empty() && check(without("", own)).exitCode(true) == 0);
+  for (const char* name : {"App.dll", "hostfxr.dll", "hostpolicy.dll", "coreclr.dll", "clrjit.dll", "System.Private.CoreLib.dll"}) {
+    const Report r = check(without(name, own));
+    CHECK(only(r).rule == Rule::dotNetFile && only(r).error && only(r).dlls == std::vector<std::string>{lower(name)});
+    CHECK(textReport(r, {}, false).starts_with("error: bin/App.exe will not start: " + lower(name) + " is missing\n"));
+  }
+  for (const char* name : {"Lib.dll", "native.dll", "runtimes/win-x64/native/more.dll"}) {
+    const Report r = check(without(name, own));
+    CHECK(textReport(r, {}, false).starts_with("warning: bin/App.exe may not work: "));
+    CHECK(only(r).rule == Rule::dotNetFile && !only(r).error && only(r).dlls.size() == 1 && std::string(name).ends_with(only(r).dlls[0] == "lib.dll" ? "Lib.dll" : only(r).dlls[0]));
+    Options o;
+    o.allowed = {lower(folderOf(name).empty() ? name : "more.dll")};
+    CHECK(check(without(name, own), o).findings.empty());
+  }
+
+  Pack few;
+  few.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.runtimeconfig.json", bytes(separate));
+  std::string many = R"({"runtimeTarget": {"name": "t"}, "targets": {"t": {"x": {"runtime": {)";
+  for (int i = 0; i < 40; i++) many += (i ? ", \"" : "\"") + std::to_string(100 + i) + ".dll\": {}";
+  few.with("App.deps.json", bytes(many + "}}}}}"));
+  const std::string s = textReport(check(few), {}, false);
+  CHECK(s.find("108.dll, 109.dll and 30 more are missing\n  why: App.deps.json lists them.") != std::string::npos && s.find("110.dll") == std::string::npos);
+
+  // a program that uses the .NET of the PC has to say which one
+  Options dotnet;
+  dotnet.allowed = {"dotnet"};
+  Pack shared;
+  shared.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed());
+  CHECK(only(check(shared, dotnet)).error && only(check(shared, dotnet)).dlls[0] == "app.runtimeconfig.json");
+  shared.with("App.runtimeconfig.json", bytes(separate));
+  CHECK(check(shared, dotnet).findings.empty());
+
+  // Costura packs DLLs into the program as resources, and .deps.json still lists them
+  std::vector<uint8_t> packed = managed();
+  for (char c : std::string("x\0costura.lib.dll.compressed\0costura_win_x64.native.dll\0costura64.other.dll", 72)) packed.push_back(uint8_t(c));
+  packed.push_back(0);
+  Pack costura = without("App.dll", own);
+  costura.files.erase(std::find_if(costura.files.begin(), costura.files.end(), [](const PackagedFile& f) { return f.name == "lib.dll"; }));
+  costura.files.erase(std::find_if(costura.files.begin(), costura.files.end(), [](const PackagedFile& f) { return f.name == "native.dll"; }));
+  costura.with("bin/App.dll", packed);
+  CHECK(check(costura).findings.empty());
+
+  // an update without the runtime: .deps.json still says that the program has its own
+  Pack update;
+  std::string listed = deps;
+  listed.replace(listed.find("\"App.dll\": {}"), 13, "\"App.dll\": {}, \"coreclr.dll\": {}, \"hostpolicy.dll\": {}");
+  update.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.deps.json", bytes(listed)).with("Lib.dll", managed()).with("native.dll", dll({})).with("more.dll", dll({}));
+  CHECK(only(check(update)).error && only(check(update)).detail == "runtime" && only(check(update)).dlls.size() == 5);
+
+  // one that was moved to a folder is there, and only a changed program can know that
+  Pack moved = without("Lib.dll", own);
+  moved.with("bin/libs/Lib.dll", managed());
+  CHECK(check(moved).findings.empty());
+
+  // but the files of another .NET program do not help this one
+  for (const char* name : {"coreclr.dll", "Lib.dll"}) {
+    Pack two = without(name, own);
+    for (const auto& [path, content] : all) two.with("bin/worker/" + path, content);
+    CHECK(only(check(two)).rule == Rule::dotNetFile && only(check(two)).chain[0] == "bin/App.exe" && only(check(two)).dlls[0] == lower(name));
+  }
+
+  // a renamed exe, and one that is not from .NET
+  Pack renamed;
+  renamed.with("Other.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.runtimeconfig.json", bytes(separate));
+  CHECK(check(renamed, dotnet).findings.empty());
+  Pack native;
+  native.with("App.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("App.runtimeconfig.json", bytes(own));
+  CHECK(check(native).findings.empty());
+
+  for (size_t n = 0; n < deps.size(); n++) filesInDeps(std::string_view(deps).substr(0, n), "win-x64");  // cut short
+  CHECK(filesInDeps(std::string(100000, '['), "win-x64").empty() && filesInDeps("{\"targets\": 5}", "win-x64").empty());
+}
+
 // Microsoft's installer is no program of the package, so the DLLs next to it are still a library.
 static void anInstallerIsNoProgram() {
   Pack p;
@@ -763,7 +871,7 @@ static void everyFindingExplainsItself() {
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
   CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
-  for (int rule = 0; rule <= int(Rule::dotNet); rule++)
+  for (int rule = 0; rule <= int(Rule::dotNetFile); rule++)
     for (bool error : {true, false})
       for (const char* detail : {"", "detail"}) {
         Report r;
@@ -849,6 +957,7 @@ int main() {
   aProgramWithAnotherName();
   skippedFiles();
   installersAreNotRead();
+  dotNetFilesOfTheProgram();
   anInstallerIsNoProgram();
   annotations();
   names();

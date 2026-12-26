@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -63,6 +63,7 @@ Errors:
 - a packaged DLL that lacks a function another packaged file imports from it
 - a packaged DLL built for the wrong processor
 - a DLL needed at start that is only in a folder where Windows will not look for it
+- a published .NET program without its own DLL, its `.runtimeconfig.json` or a part of the .NET that it brings, since 0.1.9
 
 Warnings:
 
@@ -72,6 +73,7 @@ Warnings:
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it. Since 0.1.7 it is only a note when a program in the package names that installer.
 - a DLL that only some Windows versions or editions have
 - the problems of a program whose file does not end in `.exe`, `.com` or `.scr`, since 0.1.8. It may be data, see the fifth sample.
+- a DLL that the `.deps.json` of a .NET program lists and that is nowhere in the package, since 0.1.9
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
@@ -99,7 +101,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
-9. From 21 January: audit and bug fixes only. Final version on 23 January.
+9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
+10. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -396,6 +399,66 @@ What the README said and the code did not do: a program that names the installer
 
 0.1.7 and the new code were compared on 199 releases from Scoop. The errors and warnings are the same. Four reports differ in what they say about archives or in the number of files, as intended. After the changes, libFuzzer ran for 200 seconds on each reader without a corpus (4.8 million and 78.7 million runs) and found no crash or hang.
 
+### More of them
+
+Rule, written down on 26 December before any of these was downloaded, for version 0.1.8: the same list goes on at place 76, until 60 more releases with Windows programs are checked or the list ends. Everything else stays as above. If none of the 60 gets a wrong error, the upper limit for all 100 is 3.0%, and 4.9% for the 60 alone.
+
+Results, 26 December:
+
+- The 60 have 16,021 Windows files. The last one was at place 180 of the list.
+- 13 have an error and 24 a warning. All of them were compared with what pefile reads: 96 statements about DLLs, versions and toolsets, and none was wrong. Every file could be read. The slowest zip took 48 seconds, and the most memory was 3.4 GB.
+- So no release out of 100 has a wrong error, and the true rate can be up to 3.0% (one-sided 95% limit). For the 60 alone it is 4.9%. Disk space was no limit, because each zip was deleted before the next one. To get below 2% it would take 150 releases, and the list has about 70 left.
+
+## Files taken out of clean packages
+
+The samples above show how often an error is wrong. This one is about problems that are not reported. "Results of the broken packages" did that with 58 programs from PyPI, and only with DLLs that a program imports.
+
+Rule, written down on 26 December before any of these releases was downloaded, for version 0.1.8:
+
+- The list comes from GH Archive, 1 to 24 December 2026, with the newest release of each repository and one of its zip files, chosen as for the fourth sample. Only zips from 1 MB to 500 MB count. Repositories in Scoop's Main or Extras are left out. The list is sorted by name and shuffled by Python's `random` with seed 20261230. A few of these releases may also have been in the fourth sample.
+- A release is taken if 0.1.8 with `--allow dotnet` finds no error, no warning and no unreadable file, and if there is something to take out. The first 100 such releases are the sample.
+- What can be taken out is decided by a separate script with pefile and dnfile, never by rscleanpc. One file is taken out at a time, and then the package is checked again. If a package has more than 10 files of one kind, 10 are picked at random.
+
+| Kind | Which files | Caught means |
+|---|---|---|
+| A | a DLL next to a program that Windows loads at its start, directly or through other DLLs, and that Windows does not have | an error that names the file |
+| B | the same, but part of the Visual C++ runtime | an error that names the file |
+| C | a DLL that only another DLL of the package imports, if there is no second copy | an error or a warning that names it |
+| D | a file without which .NET does not start the program: its own DLL, `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll` and `System.Private.CoreLib.dll` if the package brings them, and `.runtimeconfig.json` if it does not | an error or a warning that names it |
+| E | another .NET DLL that a .NET program, or a DLL it refers to, names as a reference | an error or a warning that names it |
+
+The first version of this table counted everything in `.deps.json` for D. Before any release was downloaded, that was tried with a small .NET 8 program on Linux: with one listed file missing at a time, the program with its own runtime still started without 163 of its 174 listed .NET DLLs. So only the files without which it cannot start are in D, and a referenced DLL, which matters when the program first uses it, is in E.
+
+- Good enough is 99% of A and of B, and 95% of C. Each miss is read, whatever the share is.
+- D and E were never looked at before, and the README only says that native DLLs of .NET files are not seen. If less than 90% of D is caught, a rule for it is tried. For E the number decides between a rule and a sentence in the README.
+- A new rule must not give a wrong error or warning on the unbroken releases of this sample, on the 40 large ones and on the 199 from Scoop.
+
+Results, 26 December. The 100th release was at place 766 of the list. The references of .NET files were read with Microsoft's System.Reflection.Metadata and not with dnfile, which needed too much memory. For one release both gave the same result.
+
+| Kind | Packages | Files taken out | Caught by 0.1.8 | Caught by 0.1.9 |
+|---|---|---|---|---|
+| A, own DLL needed at start | 34 | 126 | 126 | same rule |
+| B, Visual C++ runtime | 14 | 33 | 33 | same rule |
+| C, DLL needed by another DLL | 50 | 253 | 253 | same rule |
+| D, .NET cannot start without it | 27 | 125 | 0 | 125 |
+| E, referenced .NET DLL | 32 | 274 | 0 | 232 |
+
+- A, B and C are good enough by the rule. Files of one package are alike, so the number of packages says more: with no miss in 34, 14 and 50 of them, up to 8%, 19% and 6% of such packages could still have one.
+- Nothing at all was said when a .NET program lacked its own DLL or a part of .NET. That is the finding of this sample.
+- One release has two programs that each bring .NET. The first version of the new rule found 2 of its 10 files of D, because it took the files of one program for those of the other. A test showed that too, and the numbers above are from after the fix.
+- One file of E that is not caught is only in "and 10 more" at the end of a long warning. The other 41 belong to seven programs for .NET Framework. They have no list of their DLLs. A rule would have to know every DLL of .NET Framework and every way to pack DLLs into a program, so the README says that these are not seen.
+- Packages with a missing file that is loaded by name are not in this sample, because nothing in the files tells which ones those are.
+
+The rule in 0.1.9 looks at an exe that has the name of its DLL and of `hostfxr.dll` inside, as `dotnet publish` makes it. In windows.yml a program with its own .NET was started without `app.dll`, `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll`, `clrjit.dll` and `System.Private.CoreLib.dll`, one at a time. None of the six started. Without a DLL that it only needs later, it started. That is why the files from `.deps.json` are a warning.
+
+What the rule says about packages that nobody changed:
+
+- 45 releases of this sample have a published .NET program, not only the clean ones. Three get something new. Two have the exe and its DLL but nothing of the .NET that `.deps.json` lists. They get an error, and it is right for the zip alone. They look like updates for a program that is already installed. The third lacks DLLs that the `.deps.json` of two of its programs list. That is true, but of the 16 that were looked up only 2 are still referenced, so the programs probably work without most of them.
+- 14 of the 100 large zips have such a program, and nothing changed there.
+- Of the 199 releases from Scoop, one got a wrong warning. Costura had packed the DLLs into the program, and `.deps.json` still lists them. A test showed it first, and 0.1.9 recognises Costura. Other tools that merge DLLs can still cause this warning, and `--allow` turns it off.
+
+After the changes, libFuzzer ran for 100 seconds each on the new code for .NET files (148 thousand runs) and on the zip reader (1.9 million runs) and found no crash or hang.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
@@ -421,6 +484,14 @@ The rules were tried in the same Windows Server Core 2022 container, which has .
 | the same, marked as built for .NET Framework 2.0 | 0x80131700 | warning |
 | .NET in a single file, without the runtime | 0x80008083 | warning |
 | .NET in a single file, with the runtime | starts | no warning |
+| .NET next to the program, complete, since 0.1.9 | starts | no warning |
+| the same without `app.dll` | 0x8000809A | error |
+| the same without `hostfxr.dll` | 0x80008083 | error |
+| the same without `hostpolicy.dll` | 0x80008083 | error |
+| the same without `coreclr.dll` | 0x80008087 | error |
+| the same without `clrjit.dll` | 0x80131506 | error |
+| the same without `System.Private.CoreLib.dll` | 0x80008089 | error |
+| the same without a DLL that it needs later | starts | warning |
 
 Limits: single-file programs from .NET Core 3 are not recognised, and only the name of the runtime is read, not whether a newer one would do.
 

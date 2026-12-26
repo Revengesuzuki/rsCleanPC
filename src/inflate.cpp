@@ -191,7 +191,7 @@ class Inflater {
       // Deflate64 can repeat up to 65,538 bytes with this one
       size_t length = wide_ && s == 285 ? 3 + bits(16) : kLength[s - 257] + bits(kLengthBits[s - 257]);
       const unsigned d = symbol(distances_);
-      if (d > (wide_ ? 31 : 29)) return false;
+      if (d > (wide_ ? 31u : 29u)) return false;
       const size_t distance = kDistance[d] + bits(d < 4 ? 0 : d / 2 - 1);
       if (distance > at_ || past_) return false;
       const bool fits = length <= out_.size() - at_;
