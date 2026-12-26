@@ -11,7 +11,7 @@ $ rscleanpc app-1.2.zip
 error: app.exe will not start: vcruntime140.dll is missing
   why: It belongs to the Visual C++ runtime. The package does not have it, and neither does a new Windows.
   how: app.exe -> own.dll -> vcruntime140.dll
-  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.
+  fix: Put it next to app.exe. Or link the runtime into own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust).
 
 2 files checked for Windows 10 22H2 and later: 1 error, 0 warnings
 DLLs that a program loads by name while running cannot be seen here.
@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.6
+- uses: Revengesuzuki/rsCleanPC@v0.3.7
   with:
     path: dist/*.zip
 ```
@@ -36,7 +36,7 @@ Put it after the step that makes the release:
 | `path` | A folder or a zip file, not a single exe. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs that your users install themselves, or that the program brings which loads your plugin, separated by spaces. `dotnet` stands for every .NET runtime. |
-| `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`, and also for a space in a name. |
+| `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/tools/*`, and also for a space in a name. |
 | `fail-on-warnings` | `true` makes warnings fail too. The default is `false`. |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
@@ -50,10 +50,10 @@ To build it yourself, run `cmake -S . -B build` and `cmake --build build --confi
 ```sh
 rscleanpc dist/
 rscleanpc --windows 1809 --allow vulkan-1.dll app.zip
-rscleanpc --skip "*/setuptools/*" app.zip
+rscleanpc --skip "*/tools/*" app.zip
 ```
 
-A package can contain programs that nobody starts, such as the launcher templates of setuptools in a bundled Python. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program.
+A package can contain programs that nobody starts, such as a tool that some library brought along. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program. The launcher templates of setuptools in a bundled Python are left out without that, and the report says so.
 
 It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
 
@@ -99,6 +99,8 @@ Those rounds had few plugins, so I ran it on 163 releases with DLLs and no progr
 
 For version 0.3.4 I took 300 releases from April 2026, none of which had been in a round before. 72 have an error, 69 of them because of the Visual C++ runtime, and 47 have a warning. None of these was wrong. One warning gave bad advice, and that is fixed.
 
+For version 0.3.6 I took 205 releases from January to March 2026, 125 of them made with a game engine, and followed every "fix:" line as well. No error or warning was wrong, but in 37 of 93 cases the advice did not help, or only a part of it did. Most often it was to build the program in another way when a DLL from somebody else needs the runtime. 0.3.7 corrects that. In three releases the only errors were about launchers of setuptools that nobody starts, and those are left out now.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
@@ -127,6 +129,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 - The list ends with Windows 11 25H2. According to Microsoft, 26H2 has [the same system files as 25H2](https://support.microsoft.com/help/5121794). 26H1, which only comes with some new arm64 PCs, is a different Windows and was not looked at.
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
+- Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.

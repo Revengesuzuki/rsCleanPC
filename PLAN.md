@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -796,6 +796,35 @@ Five mistakes were found while this was prepared, before the first download. The
 - When a finished DLL such as one of Qt needs the runtime, `/MT` for the program does not help.
 - What a plugin in a folder of its own lacks was to go next to the plugin. Windows [looks in the folder of the program](https://learn.microsoft.com/windows/win32/dlls/dynamic-link-library-search-order) and in that of the plugin only if the program asks for it.
 
+Results, 26 December. The list ran up to place 6,000. 1,406 of these addresses no longer exist, 1,971 zips have no Windows files, and there was only one Unreal release. That made 205 releases, 125 of them with a game engine, with 11,080 Windows files.
+
+| 0.3.6 | Unity | Godot | Unreal | Small engines | Others | All |
+|---|---|---|---|---|---|---|
+| releases | 40 | 20 | 1 | 64 | 80 | 205 |
+| with an error | 1 | 0 | 1 | 23 | 19 | 44 |
+| with a warning and no error | 7 | 1 | 0 | 11 | 11 | 30 |
+| with a wrong error or warning | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- pefile finds every DLL named in the errors as imported and missing. What only the second script calls missing is part of Windows 10, such as `d3d12.dll` and `shcore.dll`. With 0 of 205 the true rate of wrong errors could still be up to 1.5% (one-sided 95% limit).
+- In three releases the only errors are about the launcher templates of setuptools in a bundled Python. They are right by the rule above, and they stop a build for programs that nobody starts there. The fifth sample had three more. So these files are left out now.
+- The reports have 93 errors and warnings, and 37 of them, or 40%, have wrong or incomplete advice:
+
+| What was wrong with the advice | Cases |
+|---|---|
+| `/MT` or `-static`, for files that come finished | 33 |
+| next to a plugin, where Windows may not look | 9 |
+| `vcruntime140_1.dll` was not named | 3 |
+| "Build the Release configuration", for a finished debug DLL such as `SDL2d.dll` | 3 |
+
+- Another 13 say that the packaged runtime is too old and recommend "the ones that come with your newest compiler". 11 of these packages are Python programs and 2 have a Java, so their authors may have no compiler. The report names the version that is needed now.
+- The other advice held: the .NET versions and processors are those in the settings, the missing files of .NET programs are really missing, and `--allow` removes what it names.
+
+All of this is corrected in 0.3.7. A test failed first for each. On the same 205 releases the errors and warnings are the same as before, apart from the setuptools templates, and following the advice again leaves nothing missing.
+
+Limits: `/MT` is still recommended without a condition when only the program itself needs the runtime, because nothing in the file shows whose it is. What MinGW's DLLs need was read from MSYS2 only.
+
+Rule for a second round with 0.3.7, written down on 26 December and put into this repository with the code before any of these releases was opened: the same list from place 6,001 to 10,000, with the same groups and numbers, but only the first 40 others. Everything else is as above.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -849,6 +878,14 @@ The script in the action had only been run by workflows, with a few inputs. `tes
 Then words, signs, numbers, quotes and whole lines were changed one at a time, 276 changes in all. 24 are not noticed. 8 are lines without which GitHub cannot load the action, so `test.yml` would fail. 16 make no difference, such as quotes around a number.
 
 One mistake came out of it. `dist/app [x64] *.zip` found nothing, because the shell reads `[x64]` as one of three letters. The action said so and failed, so nothing went unnoticed. The README names only `*` as special, and now that is true.
+
+### What changed in 0.3.4 to 0.3.6
+
+Before the next measurement the lines that are different since 0.3.3 were read again and changed on purpose, with more kinds of changes than before: words taken out of sentences, names out of lists, conditions forced one way, and whole lines deleted. 728 of the changed programs could be built, and 13 were not noticed. For 6 of them there are tests now, and 7 make no difference. The new tests are about a single name that looked like a DLL of DirectX (`videodecoder40.dll`), "1 more are built with it", `directml.dll`, a package with .NET programs for two processors, and two versions of Windows that do not exist.
+
+Of 7 changes in the one line of `action.yml` that is new, 3 were not noticed. A path with two pairs of `[ ]` is in the test now, and the third change makes no difference. All of these tests passed on the code as it was, so there was no mistake to correct.
+
+The lines that are new in 0.3.7 went through the same: 574 changes, 29 of them not noticed at first. After more tests 7 are left, and none of them makes a difference.
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
