@@ -580,11 +580,15 @@ static void adviceFollowsTheMakers() {
   CHECK(has(report({{"msvcr90.dll", {"x"}}}), "\n  fix: Either link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. A manifest in the program has to name it.\n"));
   CHECK(has(report({{"atl80.dll", {"x"}}, {"mfc80u.dll", {"x"}}, {"mfc80.dll", {"x"}}, {"mfc80deu.dll", {"x"}}}),
             "\n  fix: Either link the runtime into your program (/MT), or put the folders Microsoft.VC80.ATL, Microsoft.VC80.MFC and Microsoft.VC80.MFCLOC that come with your compiler next to app.exe. A manifest in the program has to name them.\n"));
+  CHECK(has(report({{"mfc90u.dll", {"x"}}, {"msvcr90.dll", {"x"}}}), ", or put the folders Microsoft.VC90.CRT and Microsoft.VC90.MFC that come with your compiler next to app.exe. A manifest in the program has to name them.\n"));
   CHECK(has(report({{"vcomp90.dll", {"x"}}}), "\n  fix: Put the folder Microsoft.VC90.OpenMP that comes with your compiler next to app.exe. A manifest in the program has to name it. There is no static version of vcomp90.dll.\n"));
   CHECK(has(report({{"msvcr100.dll", {"x"}}}), ", or put it next to app.exe.\n") && has(report({{"msvcr71.dll", {"x"}}}), ", or put it next to app.exe.\n"));
   CHECK(has(textReport(check(Pack().with("app.exe", exe({{"msvcr90.dll", {"x"}}})).with("vcredist_x64.exe", exe({}))), {}, false),
             "\n  fix: Tell users to run it first, or link the runtime into your program (/MT). A manifest in the program has to name Microsoft.VC90.CRT.\n"));
   CHECK(sideBySideAssembly("msvcm90.dll") == "Microsoft.VC90.CRT" && sideBySideAssembly("mfcm80u.dll") == "Microsoft.VC80.MFC" && sideBySideAssembly("msvcr100.dll").empty() && sideBySideAssembly("app.dll").empty());
+
+  // the compiler refuses /MT with /ZW, see advice.ps1
+  CHECK(has(report({{"vccorlib140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), "\n  fix: Put them next to app.exe. There is no static version of vccorlib140.dll.\n"));
 
   CHECK(hasNoStaticVersion("mfcm140u.dll") && !hasNoStaticVersion("mfc140u.dll") && !hasNoStaticVersion("vcompany.dll"));
 
@@ -593,8 +597,8 @@ static void adviceFollowsTheMakers() {
   CHECK(has(omp, " Visual Studio installs it, and Microsoft does not allow giving it to users.\n  fix: Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.\n"));
   CHECK(isDebugRuntime("libomp140d.x86_64.dll") && !isDebugRuntime("libomp140.x86_64.dll"));
 
-  // Java does not put its folder into PATH
-  CHECK(has(report({{"jvm.dll", {"x"}}}), "\n  fix: Say in your README that users need Java and have to add the folder of jvm.dll to PATH, and use --allow jvm.dll\n"));
+  // Java does not put its folders into PATH, and jvm.dll needs a DLL from bin. Tried in advice.ps1.
+  CHECK(has(report({{"jvm.dll", {"x"}}}), "\n  fix: Say in your README that users need Java and have to add its folders bin and bin\\server to PATH, and use --allow jvm.dll\n"));
 
   // the last D3DX may be shipped, the rest of the old DirectX may not
   CHECK(has(report({{"d3dx9_43.dll", {"x"}}}), "\n  fix: Put the copy from the NuGet package Microsoft.DXSDK.D3DX next to app.exe. Or say in your README that users need the DirectX End-User Runtime (June 2010), and use --allow d3dx9_43.dll\n"));

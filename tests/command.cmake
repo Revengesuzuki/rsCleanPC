@@ -78,7 +78,7 @@ expect_wrong("unknown Windows version 7\nknown: 1507 1511 .* 22H2 11-21H2 .* 11-
 foreach(newer 11-26H1 26h2 11-26H2 26300)
   expect_wrong("Windows ${newer} is newer than the list of its DLLs, which ends with 11-25H2. Use --windows 11-25H2" --windows ${newer} good)
 endforeach()
-foreach(never 11-99 11-24H9 19046 99 10-26H2 11-26H20 263000 11-26x2 "26h3" "a6h2")
+foreach(never 11-99 11-24H9 19046 99 10-26H2 11-26H20 263000 11-26x2 26h3 a6h2 24H2 25h2)
   expect_wrong("unknown Windows version ${never}\nknown: .* 11-25H2" --windows ${never} good)
 endforeach()
 expect_wrong("no such folder does not exist" "no such folder")
