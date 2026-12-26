@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.3.3 LANGUAGES CXX)
+project(rsCleanPC VERSION 0.3.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,11 @@ if(BUILD_TESTING)
   set_tests_properties(make_release zip_good zip_bad PROPERTIES FIXTURES_SETUP releases)
   add_test(NAME command COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:rscleanpc> -DRELEASES=${releases} -DVERSION=${PROJECT_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/command.cmake)
   set_tests_properties(command PROPERTIES FIXTURES_REQUIRED releases)
+  add_test(NAME documents COMMAND ${CMAKE_COMMAND} -DVERSION=${PROJECT_VERSION} -P tests/documents.cmake WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(UNIX)
+    add_test(NAME action COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/action.sh $<TARGET_FILE:rscleanpc> ${releases} ${CMAKE_CURRENT_SOURCE_DIR}/action.yml)
+    set_tests_properties(action PROPERTIES FIXTURES_REQUIRED releases)
+  endif()
 endif()
 
 if(RSCLEANPC_FUZZ)

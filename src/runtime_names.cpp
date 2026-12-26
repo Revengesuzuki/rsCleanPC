@@ -71,8 +71,8 @@ bool isStartupFunction(std::string_view function) {
 Installer installedBy(std::string_view dll) {
   if (!dll.ends_with(".dll")) return {};
   dll.remove_suffix(4);
-  if (dll == "vulkan-1") return {"a graphics driver"};
-  if (dll == "nvcuda") return {"an NVIDIA graphics driver"};
+  if (dll == "vulkan-1" || dll == "opencl") return {"a graphics driver"};
+  if (dll == "nvcuda" || dll == "nvencodeapi64" || dll == "nvencodeapi") return {"an NVIDIA graphics driver"};
   if (dll.starts_with("amdhip64")) return {"an AMD graphics driver"};
   if (dll == "jvm") return {"Java"};
   if (dll == "wpcap" || dll == "packet") return {"Npcap"};

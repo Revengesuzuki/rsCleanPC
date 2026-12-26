@@ -58,7 +58,7 @@ runs:
           code=0
           "$program" "${options[@]}" "$one" || code=$?
           if [ "$code" = 1 ] || [ "$result" = 0 ]; then result=$code; fi
-        done < <(if [ -e "$RELEASE" ]; then printf "%s\n" "$RELEASE"; else compgen -G "$RELEASE"; fi)  # a name can have [ ] in it
+        done < <(if [ -e "$RELEASE" ]; then printf "%s\n" "$RELEASE"; else compgen -G "${RELEASE//\[/\\[}"; fi)  # only * is special, a name can have [ ] in it
         if [ "$found" = 0 ]; then
           echo "::error title=rsCleanPC::there is no file or folder at the given path"
           result=2

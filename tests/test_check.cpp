@@ -529,6 +529,7 @@ static void installedBySomethingElse() {
   CHECK(installedBy("d3dx9_43.dll").who == installedBy("xinput1_3.dll").who && !installedBy("d3dx9_43.dll").who.empty());
   for (const char* n : {"xinput1_1.dll", "xinput1_2.dll", "xaudio2_0.dll", "xaudio2_7.dll", "d3dx10.dll", "d3dx10_43.dll", "d3dx11_43.dll", "x3daudio1_7.dll"}) CHECK(installedBy(n).who == installedBy("xinput1_3.dll").who);
   CHECK(installedBy("amdhip64_6.dll").who == "an AMD graphics driver" && installedBy("jvm.dll").who == "Java" && installedBy("packet.dll").who == "Npcap");
+  CHECK(installedBy("opencl.dll").who == "a graphics driver" && installedBy("nvencodeapi64.dll").who == "an NVIDIA graphics driver" && installedBy("nvencodeapi.dll").who == "an NVIDIA graphics driver");
   CHECK(installedBy("microsoft.windowsappruntime.dll").mayShip && installedBy("python3.dll").mayShip && !installedBy("jvm.dll").mayShip);
   for (const char* n : {"own.dll", "jvm.exe", "xinput1_4.dll", "xaudio2_8.dll", "xaudio2_10.dll", "xaudio2_9.dll", "python.dll", "python3_helper.dll", "jvm2.dll"}) CHECK(installedBy(n).who.empty());
 }
