@@ -268,8 +268,8 @@ static void whatIsReportedTogether() {
 
   // the same setup brings both
   Pack directX;
-  directX.with("app.exe", exe({{"d3dx9_43.dll", {"x"}}, {"xinput1_3.dll", {"x"}}}));
-  CHECK((groups(directX) == Groups{{"d3dx9_43.dll", "xinput1_3.dll"}}));
+  directX.with("app.exe", exe({{"d3dx9_42.dll", {"x"}}, {"d3dx9_43.dll", {"x"}}, {"d3dx11_43.dll", {"x"}}, {"xinput1_3.dll", {"x"}}}));
+  CHECK((groups(directX) == Groups{{"d3dx11_43.dll", "d3dx9_43.dll"}, {"d3dx9_42.dll", "xinput1_3.dll"}}));  // two of them may be shipped
   CHECK(text(directX).find("The DirectX End-User Runtime (June 2010) installs them.\n") != std::string::npos);
 
   // two folders are two problems, and one folder names everybody who looks for it
@@ -532,6 +532,74 @@ static void installedBySomethingElse() {
   CHECK(installedBy("opencl.dll").who == "a graphics driver" && installedBy("nvencodeapi64.dll").who == "an NVIDIA graphics driver" && installedBy("nvencodeapi.dll").who == "an NVIDIA graphics driver");
   CHECK(installedBy("microsoft.windowsappruntime.dll").mayShip && installedBy("python3.dll").mayShip && !installedBy("jvm.dll").mayShip);
   for (const char* n : {"own.dll", "jvm.exe", "xinput1_4.dll", "xaudio2_8.dll", "xaudio2_10.dll", "xaudio2_9.dll", "python.dll", "python3_helper.dll", "jvm2.dll"}) CHECK(installedBy(n).who.empty());
+}
+
+// What the makers of these DLLs say about them, see PLAN.md.
+static void adviceFollowsTheMakers() {
+  const auto report = [](std::vector<Dll> dlls, int oldest = kDefaultBuild) {
+    Options o;
+    o.oldestBuild = oldest;
+    return textReport(check(Pack().with("app.exe", exe(std::move(dlls))), o), o, false);
+  };
+  const auto has = [](const std::string& s, const std::string& part) {
+    if (s.find(part) != std::string::npos) return true;
+    fprintf(stderr, "not in the report: %s\n%s\n", part.c_str(), s.c_str());
+    return false;
+  };
+
+  // OpenMP, C++ AMP and C++/CLI only work with the DLLs of the runtime
+  CHECK(has(report({{"vcomp140.dll", {"x"}}}), "\n  fix: Put it next to app.exe. There is no static version of vcomp140.dll.\n"));
+  CHECK(has(report({{"vcamp140.dll", {"x"}}, {"vcomp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), "\n  fix: Put them next to app.exe. There is no static version of vcamp140.dll and vcomp140.dll.\n"));
+  CHECK(has(report({{"vcruntime140.dll", {"x"}}}), "\n  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.\n"));
+  PeBuilder cli;
+  cli.isDll = cli.dotNet = cli.mixed = true;
+  cli.exports = {{"x", ""}};
+  cli.dlls = {{"vcruntime140.dll", {"x"}}};
+  Pack p;
+  p.with("app.exe", exe({{"wrapper.dll", {"x"}}})).with("wrapper.dll", cli.build());
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and wrapper.dll is built with it.\n"));
+  Pack later;
+  later.with("app.exe", exe({{"vcruntime140.dll", {"x"}}})).with("wrapper.dll", cli.build());
+  CHECK(has(textReport(check(later), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and wrapper.dll is built with it.\n"));
+  p.with("other.dll", cli.build()).with("third.dll", cli.build());
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and other.dll and 2 more are built with it.\n"));
+  p.with("vc_redist.x64.exe", exe({}));
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Tell users to run it first, or put it next to app.exe. C++/CLI does not allow /MT"));
+  CHECK(has(report({{"msvcm90.dll", {"x"}}}), "\n  fix: Put it next to app.exe. There is no static version of msvcm90.dll.\n"));
+
+  PeBuilder old = cli;
+  old.manifest = "<assemblyIdentity name=\"Microsoft.VC90.CRT\"/>";
+  old.dlls = {{"msvcr90.dll", {"x"}}};
+  const std::string side = textReport(check(Pack().with("old.dll", old.build())), {}, false);
+  CHECK(has(side, "\n  fix: Ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler. C++/CLI does not allow /MT, and old.dll is built with it.\n"));
+  old.dotNet = old.mixed = false;
+  CHECK(has(textReport(check(Pack().with("old.dll", old.build())), {}, false), "\n  fix: Link the runtime into your program (/MT), or ship the folder "));
+
+  CHECK(hasNoStaticVersion("mfcm140u.dll") && !hasNoStaticVersion("mfc140u.dll") && !hasNoStaticVersion("vcompany.dll"));
+
+  // Microsoft does not let anybody ship the OpenMP runtime of LLVM
+  const std::string omp = report({{"libomp140.x86_64.dll", {"x"}}});
+  CHECK(has(omp, " Visual Studio installs it, and Microsoft does not allow giving it to users.\n  fix: Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.\n"));
+  CHECK(isDebugRuntime("libomp140d.x86_64.dll") && !isDebugRuntime("libomp140.x86_64.dll"));
+
+  // Java does not put its folder into PATH
+  CHECK(has(report({{"jvm.dll", {"x"}}}), "\n  fix: Say in your README that users need Java and have to add the folder of jvm.dll to PATH, and use --allow jvm.dll\n"));
+
+  // the last D3DX may be shipped, the rest of the old DirectX may not
+  CHECK(has(report({{"d3dx9_43.dll", {"x"}}}), "\n  fix: Put the copy from the NuGet package Microsoft.DXSDK.D3DX next to app.exe. Or say in your README that users need the DirectX End-User Runtime (June 2010), and use --allow d3dx9_43.dll\n"));
+  for (const char* n : {"d3dx9_42.dll", "d3dx10_42.dll", "d3dx11_42.dll", "d3dcompiler_33.dll", "d3dcompiler_43.dll", "d3dcsx_43.dll", "xapofx1_5.dll", "xinput1_3.dll"})
+    CHECK(has(report({{n, {"x"}}}), "\n  fix: Say in your README that users need the DirectX End-User Runtime (June 2010), and use --allow " + std::string(n) + "\n"));
+  for (const char* n : {"d3dx9d_43.dll", "d3dx10d_43.dll", "d3dx11d_43.dll", "d3dcompiler_32.dll", "d3dcompiler_44.dll", "d3dcompiler_46.dll", "d3dcompiler_5.dll", "d3dcompiler_430.dll"}) CHECK(installedBy(n).who.empty());
+  for (const char* n : {"d3dx9_43.dll", "d3dx10_43.dll", "d3dx11_43.dll"}) CHECK(installedBy(n).package == "Microsoft.DXSDK.D3DX" && installedBy(n).mayShip);
+  for (const char* n : {"nvcuvid.dll", "nvml.dll", "nvofapi.dll", "nvofapi64.dll"}) CHECK(installedBy(n).who == "an NVIDIA graphics driver");
+  for (const char* n : {"libgfortran-5.dll", "libquadmath-0.dll", "libssp-0.dll", "libatomic-1.dll"}) CHECK(has(report({{n, {"x"}}}), "\n  fix: Link with -static, or put it next to app.exe.\n"));
+
+  // a DLL of Windows is not for shipping, and a newer Windows does not always have it
+  CHECK(has(report({{"directsr.dll", {"x"}}}), "\n  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).\n"));
+  CHECK(has(report({{"p2p.dll", {"x"}}}), "\n  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or do without it. Windows 11 25H2 does not have it.\n"));
+  CHECK(has(report({{"directsr.dll", {"x"}, true}}), "\n  fix: If the program works without it, use --allow directsr.dll. If not, raise the oldest Windows you support (--windows).\n"));
+  CHECK(has(report({{"p2p.dll", {"x"}, true}}), "\n  fix: If the program works without it, use --allow p2p.dll. Windows 11 25H2 does not have it.\n"));
+  CHECK(has(report({{"directml.dll", {"x"}}}, 17134), "\n  fix: Ship the copy from the NuGet package Microsoft.AI.DirectML, or raise the oldest Windows you support (--windows).\n"));
 }
 
 // One folder that a program does not look into is one problem, however many DLLs are in it.
@@ -1316,6 +1384,14 @@ static void namesCannotAddLines() {
   for (const std::string& out : {textReport(check(c1), {}, false), githubReport(check(c1), {}, false, "word")})
     CHECK(out.find("\xC2\x9B") == std::string::npos && out.find("?2Japp\xC3\xB6.exe") != std::string::npos);
 
+  // the version in a settings file goes into the report as well
+  PeBuilder framework;
+  framework.dotNet = true;
+  Pack settings;
+  settings.with("app.exe", framework.build()).with("app.exe.config", bytes("<supportedRuntime version=\"v4.0\" sku=\".NETFramework,Version=v4.9\n::error::y\x1b[2J\"/>"));
+  const std::string named = textReport(check(settings), {}, false);
+  CHECK(named.find("needs .NET Framework 4.9") != std::string::npos && named.find("\n::error") == std::string::npos && named.find('\x1b') == std::string::npos);
+
   // Zip files can have names in an old code page, and half of such a character would garble the log. --skip takes the name from the report.
   Pack old;
   old.with("\xA4\xA4x/\xE4\xBD\xA0" "app\xF0\x9F\x8E.exe", exe({{"\xE0\x80\x80own.dll", {"f"}}}));
@@ -1408,6 +1484,7 @@ int main() {
   pluginForAnotherProgram();
   dllWithoutCode();
   installedBySomethingElse();
+  adviceFollowsTheMakers();
   otherFolderIsReportedOnce();
   onlyForAnotherProcessor();
   onlySomeWindows();

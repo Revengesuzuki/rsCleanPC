@@ -38,12 +38,18 @@ int visualCppRuntime(std::string_view dll) {
 }
 
 bool isDebugRuntime(std::string_view dll) {
-  if (dll == "ucrtbased.dll" || dll == "msvcrtd.dll" || dll == "msvcp60d.dll") return true;
+  if (dll == "ucrtbased.dll" || dll == "msvcrtd.dll" || dll == "msvcp60d.dll" || dll.starts_with("libomp140d.")) return true;
   std::string_view rest;
   if (!split(dll, rest)) return false;
   // vcruntime140d, msvcp140d_atomic_wait, mfc140ud, vcruntime140_1d, vcruntime140_threadsd, vcruntime140d_app
   static constexpr std::string_view kEndings[] = {"d", "ud", "d_atomic_wait", "d_codecvt_ids", "_1d", "_2d", "_threadsd", "d_app", "_1d_app", "_2d_app"};
   return std::find(std::begin(kEndings), std::end(kEndings), rest) != std::end(kEndings);
+}
+
+bool hasNoStaticVersion(std::string_view dll) {
+  // learn.microsoft.com: "OpenMP Library Reference", "Deploying apps built with C++ AMP" and "Library Support for Mixed (Native and Managed) Assemblies"
+  static constexpr std::string_view kStarts[] = {"vcomp", "vcamp", "msvcm", "mfcm"};
+  return visualCppRuntime(dll) && std::any_of(std::begin(kStarts), std::end(kStarts), [&](std::string_view start) { return dll.starts_with(start); });
 }
 
 bool isSideBySideRuntime(std::string_view dll) {
@@ -72,23 +78,32 @@ Installer installedBy(std::string_view dll) {
   if (!dll.ends_with(".dll")) return {};
   dll.remove_suffix(4);
   if (dll == "vulkan-1" || dll == "opencl") return {"a graphics driver"};
-  if (dll == "nvcuda" || dll == "nvencodeapi64" || dll == "nvencodeapi") return {"an NVIDIA graphics driver"};
+  for (std::string_view name : {"nvcuda", "nvcuvid", "nvencodeapi", "nvencodeapi64", "nvml", "nvofapi", "nvofapi64"})
+    if (dll == name) return {"an NVIDIA graphics driver"};
   if (dll.starts_with("amdhip64")) return {"an AMD graphics driver"};
   if (dll == "jvm") return {"Java"};
   if (dll == "wpcap" || dll == "packet") return {"Npcap"};
   if (dll == "microsoft.windowsappruntime") return {"the Windows App Runtime", true};
   // python3.dll, python312.dll
   if (dll.starts_with("python3") && std::all_of(dll.begin() + 6, dll.end(), isDigit)) return {"Python", true};
-  // The optional parts of old DirectX SDKs. XInput 1.4 and XAudio 2.8 and later belong to Windows.
-  for (std::string_view family : {"d3dx9_", "d3dx10", "d3dx11_", "x3daudio1_"})
-    if (dll.starts_with(family)) return {"the DirectX End-User Runtime (June 2010)"};
-  if (dll == "xinput1_1" || dll == "xinput1_2" || dll == "xinput1_3" || (dll.size() == 9 && dll.starts_with("xaudio2_") && dll[8] <= '7')) return {"the DirectX End-User Runtime (June 2010)"};
+  if (dll.starts_with("libomp140.")) return {"Visual Studio"};
+  if (dll == "directml") return {"", true, "Microsoft.AI.DirectML"};
+  // The optional parts of old DirectX SDKs. XInput 1.4, XAudio 2.8 and D3DCompiler_47 and later belong to Windows.
+  // learn.microsoft.com/gaming/gdk/docs/features/common/packaging/packaging-framework-packages has the names.
+  constexpr std::string_view kDirectX = "the DirectX End-User Runtime (June 2010)";
+  if (dll == "d3dx9_43" || dll == "d3dx10_43" || dll == "d3dx11_43") return {kDirectX, true, "Microsoft.DXSDK.D3DX"};
+  for (std::string_view family : {"d3dx9_", "d3dx10_", "d3dx11_", "d3dcsx_", "x3daudio1_", "xapofx1_"})
+    if (dll.starts_with(family)) return {kDirectX};
+  if (dll == "d3dx10" || dll == "xinput1_1" || dll == "xinput1_2" || dll == "xinput1_3" || (dll.size() == 9 && dll.starts_with("xaudio2_") && dll[8] <= '7')) return {kDirectX};
+  if (dll.size() == 14 && dll.starts_with("d3dcompiler_") && dll.substr(12) >= "33" && dll.substr(12) <= "43") return {kDirectX};
   return {};
 }
 
 bool isMinGwRuntime(std::string_view dll) {
-  return dll.starts_with("libgcc_s_") || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
+  return dll.starts_with("libgcc_s_") || dll.starts_with("libgfortran-") || dll == "libquadmath-0.dll" || dll == "libssp-0.dll" || dll == "libatomic-1.dll" || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
 }
+
+bool isLlvmOpenMp(std::string_view dll) { return dll.starts_with("libomp140."); }
 
 std::string_view runtimeInstallerIn(std::string_view text) {
   if (!text.ends_with(".exe") && !text.ends_with(".msi")) return {};

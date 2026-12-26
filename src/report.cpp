@@ -73,7 +73,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::missingDll: {
       const std::string they = many ? "they are" : "it is";
       const std::string s = f.has.empty() ? capital(they) + " not in the package and not part of " : "The package has " + them + " only for " + f.has + ", and " + they + " not part of ";
-      return s + windows + "." + (!source.empty() ? " " + capital(source) + " installs " + them + "." : f.error ? "" : " The program that loads " + theDll(f) + " would have to bring " + them + ".");
+      return s + windows + "." + (!source.empty() ? " " + capital(source) + " installs " + them + (isLlvmOpenMp(f.dlls.front()) ? ", and Microsoft does not allow giving " + them + " to users." : ".") : f.error ? "" : " The program that loads " + theDll(f) + " would have to bring " + them + ".");
     }
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
@@ -108,6 +108,16 @@ std::string reason(const Finding& f, const std::string& windows) {
   return {};
 }
 
+// Why the runtime cannot be linked into the program, or nothing when it can.
+std::string onlyAsDll(const Finding& f) {
+  std::vector<std::string> dlls, files;
+  for (const std::string& n : f.onlyAsDll) (hasNoStaticVersion(n) ? dlls : files).push_back(n);
+  std::string s;
+  if (!dlls.empty()) s += " There is no static version of " + listed(dlls) + ".";
+  if (!files.empty()) s += " C++/CLI does not allow /MT, and " + files.front() + (files.size() > 1 ? " and " + std::to_string(files.size() - 1) + " more are" : " is") + " built with it.";
+  return s;
+}
+
 std::string fix(const Finding& f, bool library, bool action) {
   const std::string it = f.dlls.size() > 1 ? "them" : "it", dll = f.dlls.front();
   const std::string beside = f.programs.size() > 1 ? std::string(library ? "next to each of these DLLs" : "next to each of these programs") : "next to " + f.chain.front();
@@ -116,11 +126,16 @@ std::string fix(const Finding& f, bool library, bool action) {
   // these are installed for the whole PC, so a copy in the package is the wrong advice
   const Installer installer = installedBy(dll);
   const std::string tell = installer.who.empty() || installer.mayShip ? "" : "Say in your README that users need " + std::string(installer.who) + ", and " + allow;
+  const std::string shared = onlyAsDll(f), copy = "the copy from the NuGet package " + std::string(installer.package);
   switch (f.rule) {
     case Rule::missingRuntime:
-      if (!f.detail.empty()) return "Tell users to run it first, or " + link + ".";
-      return "Either " + link + ", or put " + it + " " + beside + "." + (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
+      if (!f.detail.empty()) return "Tell users to run it first, or " + (shared.empty() ? link : "put " + it + " " + beside) + "." + shared;
+      return (shared.empty() ? "Either " + link + ", or put " : "Put ") + it + " " + beside + "." + shared + (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
     case Rule::missingDll:
+      if (isLlvmOpenMp(dll)) return "Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.";
+      // Windows looks into PATH, and Java does not put this folder there: www.oracle.com/java/technologies/jni-j2sdk-faq.html
+      if (dll == "jvm.dll" && f.error) return "Say in your README that users need Java and have to add the folder of jvm.dll to PATH, and " + allow;
+      if (!installer.package.empty() && !installer.who.empty()) return "Put " + copy + " " + beside + ". Or say in your README that users need " + std::string(installer.who) + ", and " + allow;
       if (!tell.empty()) return tell;
       if (isMinGwRuntime(dll)) return "Link with -static, or put " + it + " " + beside + ".";
       if (!f.error) return "Put " + it + " " + beside + ", unless that program brings " + it + ". Then " + allow;
@@ -131,13 +146,20 @@ std::string fix(const Finding& f, bool library, bool action) {
     case Rule::otherFolder:
       if (f.error) return "Put " + it + " " + beside + ". If a script sets PATH before it starts the program, " + allow;
       return (f.dlls.size() > 1 ? "Put copies " : "Put a copy ") + beside + ", or " + allow;
-    case Rule::someWindows:
+    case Rule::someWindows: {
       if (!tell.empty()) return tell;
-      return "Ship it, or raise the oldest Windows you support" + std::string(action ? " (windows)." : " (--windows).");
+      const std::string raise = std::string("raise the oldest Windows you support ") + (action ? "(windows)." : "(--windows).");
+      if (!installer.package.empty()) return "Ship " + copy + ", or " + raise;
+      // a DLL of Windows is not for shipping, and some are gone from newer versions
+      const std::string newest(kWindowsBuilds.back().name), without = ". " + newest + " does not have it.";
+      const bool gone = !f.detail.ends_with(newest);
+      if (f.programs.empty()) return "If the program works without " + it + ", " + allow + (gone ? without : ". If not, " + raise);
+      return "Load it only where Windows has it (/DELAYLOAD in Visual C++), or " + (gone ? "do without it" + without : raise);
+    }
     case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
-    case Rule::sideBySide: return "Link the runtime into your program (/MT), or ship the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler.";
+    case Rule::sideBySide: return std::string(shared.empty() ? "Link the runtime into your program (/MT), or ship" : "Ship") + " the folder Microsoft.VC80.CRT or Microsoft.VC90.CRT that comes with your compiler." + shared;
     case Rule::dotNetFile: return f.error || f.dlls.size() > 12 ? "Ship every file that dotnet publish writes." : "Ship every file that dotnet publish writes, or " + allow;
     case Rule::dotNetReference: return "Ship every DLL that the build puts next to the program. If users have to install " + it + " themselves, say so in your README and " + (f.dlls.size() > 12 ? "allow them." : allow);
     case Rule::dotNet: return (f.has.empty() ? "Publish with --self-contained" : "Build it for .NET Framework " + f.has) + ", or say in your README what users have to install and " + allow;

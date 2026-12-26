@@ -61,7 +61,7 @@ warning: app.exe may not start: x.dll is in another folder
 
 warning: app.exe may not start: some versions of Windows do not have x.dll
   why: It is only part of Windows 11 25H2.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 warning: app.exe may not start: some versions of Windows do not have vulkan-1.dll
   why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
@@ -69,7 +69,7 @@ warning: app.exe may not start: some versions of Windows do not have vulkan-1.dl
 
 warning: app.exe may not start: some versions of Windows do not have python3.dll
   why: It is only part of Windows 11 25H2. On other versions Python installs it.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 error: app.exe will not start: debug build, and x.dll is missing
   why: Only Visual Studio installs it. Users do not have it.
@@ -219,7 +219,7 @@ warning: app.exe and 1 more program may not start: x.dll and a.dll are in anothe
 
 warning: app.exe and 1 more program may not start: some versions of Windows do not have x.dll and a.dll
   why: It is only part of Windows 11 25H2.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
   same for: tool.exe
 
 warning: app.exe and 1 more program may not start: some versions of Windows do not have vulkan-1.dll and a.dll
@@ -229,7 +229,7 @@ warning: app.exe and 1 more program may not start: some versions of Windows do n
 
 warning: app.exe and 1 more program may not start: some versions of Windows do not have python3.dll and a.dll
   why: It is only part of Windows 11 25H2. On other versions Python installs it.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
   same for: tool.exe
 
 error: app.exe and 1 more program will not start: debug build, and x.dll and a.dll are missing
@@ -333,9 +333,9 @@ DLLs that a program loads by name while running cannot be seen here.
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in the folder lib, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::error title=rsCleanPC::app.exe and 3 more programs will not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put them next to each of these programs. If a script sets PATH before it starts the program, add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: x.dll and a.dll are in another folder%0Awhy: They are in the package in its top folder, but Windows does not look there. It works only if the program that starts or loads app.exe takes care of that.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Put copies next to each of these programs, or add x.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll%0Awhy: It is only part of Windows 11 25H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Ship it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll%0Awhy: It is only part of Windows 11 25H2.%0Ahow: app.exe -> lib/between.dll -> x.dll%0Afix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.%0Ahow: app.exe -> lib/between.dll -> vulkan-1.dll%0Afix: Say in your README that users need a graphics driver, and add vulkan-1.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions Python installs it.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Ship it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions Python installs it.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::3 DLLs that are needed later are not in the package and not part of Windows. The log has the names.
 ::stop-commands::token
 error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
@@ -431,7 +431,7 @@ warning: app.exe and 3 more programs may not start: x.dll and a.dll are in anoth
 warning: app.exe and 3 more programs may not start: some versions of Windows do not have x.dll and a.dll
   why: It is only part of Windows 11 25H2.
   how: app.exe -> lib/between.dll -> x.dll
-  fix: Ship it, or raise the oldest Windows you support (windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll
@@ -443,7 +443,7 @@ warning: app.exe and 3 more programs may not start: some versions of Windows do 
 warning: app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll
   why: It is only part of Windows 11 25H2. On other versions Python installs it.
   how: app.exe -> lib/between.dll -> python3.dll
-  fix: Ship it, or raise the oldest Windows you support (windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).
   same for: b.exe, c.exe and tool.exe
 
 warning: 3 DLLs are missing, but no program needs them to start
@@ -532,7 +532,7 @@ warning: own.dll may not load: x.dll is in another folder
 
 warning: own.dll may not load: some versions of Windows do not have x.dll
   why: It is only part of Windows 11 25H2.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 warning: own.dll may not load: some versions of Windows do not have vulkan-1.dll
   why: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.
@@ -540,7 +540,7 @@ warning: own.dll may not load: some versions of Windows do not have vulkan-1.dll
 
 warning: own.dll may not load: some versions of Windows do not have python3.dll
   why: It is only part of Windows 11 25H2. On other versions Python installs it.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 2 files checked for Windows 10 22H2 and later: 11 errors, 10 warnings
 DLLs that a program loads by name while running cannot be seen here.
@@ -638,7 +638,7 @@ warning: own.dll and 1 more DLL may not load: x.dll and a.dll are in another fol
 
 warning: own.dll and 1 more DLL may not load: some versions of Windows do not have x.dll and a.dll
   why: It is only part of Windows 11 25H2.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
   same for: tool.exe
 
 warning: own.dll and 1 more DLL may not load: some versions of Windows do not have vulkan-1.dll and a.dll
@@ -648,7 +648,7 @@ warning: own.dll and 1 more DLL may not load: some versions of Windows do not ha
 
 warning: own.dll and 1 more DLL may not load: some versions of Windows do not have python3.dll and a.dll
   why: It is only part of Windows 11 25H2. On other versions Python installs it.
-  fix: Ship it, or raise the oldest Windows you support (--windows).
+  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
   same for: tool.exe
 
 2 files checked for Windows 10 22H2 and later: 11 errors, 10 warnings

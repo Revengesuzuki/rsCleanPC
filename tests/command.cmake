@@ -82,6 +82,10 @@ expect_wrong("empty.zip: this is not a complete zip file.*" empty.zip)
 if(EXISTS /proc/self/mem)
   expect_wrong("/proc/self/mem: the file cannot be opened" /proc/self/mem)
 endif()
+# Linux says that this one has 4096 bytes, and gives a few
+if(EXISTS /sys/kernel/uevent_seqnum)
+  expect_wrong("/sys/kernel/uevent_seqnum: the file cannot be read" /sys/kernel/uevent_seqnum)
+endif()
 
 # a version of Windows can be written in several ways
 foreach(version "10=10 1507" "1507=10 1507" "10-1809=10 1809" "22h2=10 22H2" "11=11 21H2" "22000=11 21H2" "11-24h2=11 24H2" "26200=11 25H2")

@@ -15,6 +15,9 @@ int visualCppRuntime(std::string_view dll);
 // Debug runtimes may not be given to users and are only installed with Visual Studio.
 bool isDebugRuntime(std::string_view dll);
 
+// OpenMP, C++ AMP and the runtime for C++/CLI. The others can also be linked into the program with /MT.
+bool hasNoStaticVersion(std::string_view dll);
+
 // the C runtime of Visual C++ 2005 and 2008, which lives in WinSxS
 bool isSideBySideRuntime(std::string_view dll);
 
@@ -24,14 +27,18 @@ int runtimeForToolset(int minor);
 // Functions that the compiler's own startup code calls in every DLL, even one that only carries icons.
 bool isStartupFunction(std::string_view function);
 
-// Who brings a DLL that is not part of Windows, such as "a graphics driver". Empty when it is not known.
+// Who brings a DLL that is not part of every Windows, such as "a graphics driver". Empty when it is not known.
 struct Installer {
   std::string_view who;
   bool mayShip = false;  // a copy in the package can work as well
+  std::string_view package = {};  // the NuGet package with a copy that may be shipped
 };
 Installer installedBy(std::string_view dll);
 
 bool isMinGwRuntime(std::string_view dll);
+
+// What a program built with /openmp:llvm needs. It lies in a folder of Visual Studio named debug_nonredist.
+bool isLlvmOpenMp(std::string_view dll);
 
 // vc_redist.x64.exe and older names
 bool isRuntimeInstaller(std::string_view file);

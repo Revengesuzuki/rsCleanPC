@@ -2,6 +2,20 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.5, 26 December 2026
+
+The advice in the reports was compared with what the makers of the DLLs write. This was wrong or incomplete:
+
+- `vcomp140.dll` and `vcamp140.dll` have no static version, and C++/CLI does not allow `/MT`. The report recommended `/MT` for them too. It says now that the DLLs have to be shipped.
+- For a DLL that only some versions of Windows have, the advice was to ship it. It is now to load it only where Windows has it, or to raise the oldest Windows, and the report says when Windows 11 25H2 no longer has it. `directml.dll` may be shipped, and the report names its NuGet package.
+- Microsoft does not allow giving `libomp140.x86_64.dll` to users. The advice was to ship it.
+- A program that needs `jvm.dll` at its start does not find it only because Java is installed. The report mentions `PATH` now.
+- The report knows more DLLs of the old DirectX runtime (`d3dcompiler_33.dll` to `d3dcompiler_43.dll`, `d3dcsx`, `xapofx1`), of NVIDIA's driver (`nvcuvid.dll`, `nvml.dll`, `nvofapi64.dll`) and of GCC (`libgfortran`, `libquadmath`, `libssp`, `libatomic`). `d3dx9_43.dll`, `d3dx10_43.dll` and `d3dx11_43.dll` may be shipped since Microsoft has a NuGet package for that.
+
+Also fixed:
+
+- The version in an `.exe.config` file could send commands to a terminal or start a line of its own in the report.
+
 ## 0.3.4, 26 December 2026
 
 - The action found nothing when `path` had both a `*` and a `[`, as in `dist/app [x64] *.zip`. Only `*` is special there now, as the README says.
