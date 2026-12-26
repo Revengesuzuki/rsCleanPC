@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -663,6 +663,18 @@ Results, 26 December. 240 of the 3,000 releases have such a DLL and no program, 
 - So the rule goes, as written down above. In 403 releases it was used twice. What a library lacks is a warning again.
 - 0.3.0 and the new code gave the same report for all 930 releases with Windows files, to the last character. With 0 of 930 the share of such releases that they report differently could still be up to 0.3% (one-sided 95% limit).
 
+## Releases that were never looked at, 0.3.4
+
+Rule, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The questions are how often each kind of error and warning shows up, how many are wrong, and how often a path is too long for Windows, which made versions before 0.3.3 stop.
+- The list comes from GH Archive, all 720 hours of April 2026, which no earlier sample used. Only the newest release of each repository in that month counts. From it one zip of 5 KB to 300 MB is taken whose name mentions no other system, no source and no symbols. Names with "win" come first, then those with "64", then the first by name. Of several zips with the same name except for numbers only the first counts.
+- A repository is left out if it is in Scoop's Main or Extras or in winget at the commits named above, or if GH Archive has any release of it from 1 May to 24 December 2026. Every earlier sample came from one of these, so nothing can come back. The price is that projects with later releases are missing, and those are the ones that are still worked on.
+- The list is sorted by repository and shuffled by Python's `random` with seed 20270108. It has 16,555 addresses, and its SHA-256 is `cb8229b927e665dad03d4ed234fee8d6c05f1e15db0de5cfee8e76da412e4a10`.
+- The first 300 releases with a Windows program or DLL are the sample. pefile decides that. Zips that cannot be downloaded or read are counted and not replaced.
+- Every zip is checked without any option. What counts as wrong, and the second script with pefile and delvewheel's list, are as in the samples before. More than 1 in 50 releases with a wrong error is too many.
+- A path is too long if it has 260 characters or more. Two folders are looked at: `D:\a\NAME\NAME\dist\`, where a workflow on GitHub would have the release of the repository NAME, and `C:\Users\somebody\Downloads\`, with a folder that has the name of the zip.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -703,7 +715,19 @@ The last file, also on 26 December. Of 234 changed programs that could be built,
 
 One mistake came out of it, on Windows only. The test has a folder whose path is longer than 260 characters. Windows does not find such a path unless it starts with `\\?\`, so the check of the whole release ended with exit code 2 and "The system cannot find the path specified". The first run of the job `arm64` failed on that, and on nothing else in the test. Names with Japanese characters and an emoji worked. How many releases have such long paths was not counted. No earlier measurement could show it, because the releases were all checked on Linux.
 
+Later the same day `--help` got a test too. `tests/help.txt` has the text, so a change of any sentence shows up there. The options in it are compared with those in `main.cpp`, the versions of Windows that it names have to work, and the default has to be the one that is used without `--windows`. After that 8 of the 234 changes are not noticed, the ones above without the sentences.
+
 The test on Linux compiles with `-O1` now. With `-O3` and the sanitizers that took 144 of the 205 seconds of the job.
+
+### action.yml
+
+The script in the action had only been run by workflows, with a few inputs. `tests/action.sh` takes it out of `action.yml` and runs it as GitHub does, with a stand-in for cmake that copies the finished program. It tries every input, several releases at once in each order of results, names with spaces, backslashes and brackets, a build that fails and what is different on Windows.
+
+Then words, signs, numbers, quotes and whole lines were changed one at a time, 276 changes in all. 24 are not noticed. 8 are lines without which GitHub cannot load the action, so `test.yml` would fail. 16 make no difference, such as quotes around a number.
+
+One mistake came out of it. `dist/app [x64] *.zip` found nothing, because the shell reads `[x64]` as one of three letters. The action said so and failed, so nothing went unnoticed. The README names only `*` as special, and now that is true.
+
+`tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
 ## What is left for 1.0
 
@@ -711,7 +735,7 @@ The test on Linux compiles with `-O1` now. With `-O3` and the sanitizers that to
 - The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
 - Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
 
-How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
+How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. `tests/documents.cmake` fails if one is forgotten. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
 ## First run on .NET, arm64 and 32-bit releases
 

@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.3
+- uses: Revengesuzuki/rsCleanPC@v0.3.4
   with:
     path: dist/*.zip
 ```
@@ -36,7 +36,7 @@ Put it after the step that makes the release:
 | `path` | A folder or a zip file, not a single exe. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs that your users install themselves, or that the program brings which loads your plugin, separated by spaces. `dotnet` stands for every .NET runtime. |
-| `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`. |
+| `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`, and also for a space in a name. |
 | `fail-on-warnings` | `true` makes warnings fail too. The default is `false`. |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
