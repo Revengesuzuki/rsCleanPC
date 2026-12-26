@@ -28,16 +28,16 @@ I wrote the rules while looking at the first 142. The other 578 came in two roun
 
 The causes are fixed. The 19 were Unreal packages, where the small exe at the top finds out that the runtime is missing and offers to install it. Before the third round I had also run the program on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
 
-A last round was 40 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now.
+A last round was 100 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now. With 100 releases, up to 3 in 100 could still have a wrong error.
 
-I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
+I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs, and rsCleanPC was never tried on a clean Windows 10 or 11 desktop, only on the Windows Server described below. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 ## In a workflow
 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.8
+- uses: Revengesuzuki/rsCleanPC@v0.1.9
   with:
     path: dist/*.zip
 ```
@@ -77,12 +77,13 @@ A program in the package will not start because
 - the DLL is there but in a folder where Windows does not look
 - the DLL is there but lacks a function that is imported from it
 - the DLL is there but built for another processor
+- it is a .NET program without its own DLL, its `.runtimeconfig.json` or a part of the .NET that it brings
 
 One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
 You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program in the package contains its name and so probably runs it, as in Unreal packages. Problems of a program whose file does not end in `.exe`, `.com` or `.scr` are warnings, because such a file may only be data.
 
-A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`.
+A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`. A DLL that its `.deps.json` lists and that is nowhere in the package is a warning too.
 
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
 
@@ -92,18 +93,20 @@ If the package has no exe, it is treated as a library, and every DLL in it has t
 
 Eighteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eighteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor and a DLL without a needed function. rsCleanPC reported an error for each of the eight that did not run and for none of the ten that did.
 
-Five small .NET programs were started there as well. Three asked for a .NET that the container does not have, and they did not run. rsCleanPC warned about these three and not about the other two. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
+Thirteen small .NET programs were started there as well. Three asked for a .NET that the container does not have, and six lacked one of their own files. Those nine did not run, and rsCleanPC had a warning for the first three and an error for the six. The other four ran. One of them lacked a DLL that it only needs later, and that was a warning. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
 ## Broken on purpose
 
 To see what it misses, I took 58 programs from five packages on PyPI, each with the DLLs it needs, and broke one file at a time. A DLL was left out, moved to a subfolder, swapped for an x86 one, replaced by a text file, emptied or cut in half, lost a function, or needed the debug runtime. That made 3,887 broken packages. Version 0.1.1 missed 34 of them, all with a DLL cut in half. Version 0.1.2 finds all 3,887. It reports no errors for the 58 packages before they were broken. For 13 of them it warns that `qwindows.dll` is missing, which is true, because I had only copied the DLLs that the programs import.
+
+Then I took files out of 100 releases from GitHub that had come out clean, one file at a time. A second program decided which files matter. Version 0.1.8 noticed all 412 DLLs that Windows loads for a program or for another DLL. It noticed none of the 125 files without which .NET does not start a program. Version 0.1.9 notices all of those.
 
 These are the kinds of mistakes it was written for, and four of the five packages are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
 
 ## What it cannot tell you
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The one exception is `qwindows.dll`, which Qt programs need to open a window.
-- It does not look at the native DLLs that .NET files call. Files for arm64 are listed as not checked. So are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
+- It does not look at the native DLLs that .NET files call. When a program for .NET Framework lacks one of its .NET DLLs, it says nothing. It missed all 41 of them in the test above. Files for arm64 are listed as not checked. So are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
 - A zip file is read into memory as a whole, so a 2 GB one needs a little more than 2 GB.
