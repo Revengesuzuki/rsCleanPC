@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.0
+- uses: Revengesuzuki/rsCleanPC@v0.3.1
   with:
     path: dist/*.zip
 ```
@@ -78,7 +78,7 @@ A .NET program gets a warning when it needs a .NET runtime that is not in the pa
 
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
 
-If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that the plugin itself lacks is a warning, because the program that loads it may bring that DLL. It is an error if only a library in the package needs it, and so is a missing runtime of Visual C++ or MinGW. If you know that the program brings the runtime, use `--allow` for its DLLs.
+If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning, because the program that loads it may bring that DLL. A missing runtime of Visual C++ or MinGW is an error. If you know that the program brings the runtime, use `--allow` for its DLLs.
 
 ## How often it was wrong
 
@@ -103,11 +103,11 @@ If you get an error for a program that does start on a new Windows, please open 
 
 ## Checked on a real Windows
 
-Eighteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eighteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor and a DLL without a needed function. rsCleanPC reported an error for each of the eight that did not run and for none of the ten that did.
+Twenty-two small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor, a DLL without a needed function and a DLL that passes its functions on to a missing one. rsCleanPC reported an error for each of the eleven that did not run and for none of the eleven that did.
 
 Sixteen small .NET programs were started there as well. Three asked for a .NET that the container does not have, six lacked a file that .NET needs to start, and one for .NET Framework lacked its own DLL. Those ten did not run. rsCleanPC had an error for the six and a warning for the other four. The remaining six ran. Two of them lacked a DLL that they only need later, and that was a warning. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
-Ten small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Six did not run, and rsCleanPC reported an error for each of them and for none of the four that did.
+Fourteen small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Nine did not run, and rsCleanPC reported an error for each of them and for none of the five that did.
 
 ## Broken on purpose
 

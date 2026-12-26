@@ -2,6 +2,14 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.1, 26 December 2026
+
+- A DLL can pass a function on to a second DLL, and that one to a third. The third was not looked at. It is an error now if it is missing or lacks the function.
+- The line "how:" left out a DLL when only a function that was passed on led to the next one.
+- In a package without a program, a missing DLL is always a warning, unless it is a runtime. 0.3.0 made an exception for libraries, and that did not prove its worth.
+- A name in `.deps.json` could send commands to a terminal or start a line of its own in the report.
+- A package without a program in which hundreds of DLLs all load each other could take hours. The check stops after about half a minute, says so and ends with exit code 2.
+
 ## 0.3.0, 26 December 2026
 
 - In a package without a program, a missing DLL is a warning. The program that loads a plugin usually brings it. It is still an error if only a library in the package needs the DLL, or if it is a runtime of Visual C++ or MinGW.

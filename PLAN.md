@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -78,7 +78,7 @@ Warnings:
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
-A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point. Since 0.3.0 a DLL that such a plugin itself lacks is a warning.
+A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point. Since 0.3.0 a missing DLL is a warning there, unless it is a runtime.
 
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
@@ -145,6 +145,10 @@ Real Windows check, run once on 25 December (1 minute 26 seconds, started by han
 | the same without any manifest | 0xC0000135 | error |
 | own DLL for x86 next to an x64 program, since 0.1.8 | 0xC000007B | error |
 | an x86 `version.dll` next to an x64 program, since 0.1.8 | starts | no errors |
+| own DLL passes its functions on to a second one, and that one to a third, since 0.3.1 | starts | no errors |
+| the same without the third DLL | 0xC0000135 | error |
+| the same, and the third lacks one of the functions | 0xC0000139 | error |
+| the same, and the third is called `last.part.dll` | 0xC0000135 | error |
 
 None of the 142 trial releases has the subfolder case, so turning it into an error adds no false alarm there.
 
@@ -567,6 +571,11 @@ One more was found on the way: a program over 2 GB in a folder was read into mem
 
 4,000 programs that all load the same 400 DLLs were said to take 8 seconds, because each program is followed on its own. Measured again on 26 December, the time depends on how the DLLs are connected. When every program loads all 400 itself, it is 2 seconds. When each DLL loads the next one, it was 39. The way from the program to a DLL was written out for every DLL that was loaded, and is only needed for the few that are reported. Now it is written out only for those, and both cases take less than 2 seconds. 200 programs with a chain of 4,000 DLLs are in `tests/test_hostile.cpp`. That did not finish in a minute before and takes less than a second now. The reports of both versions are the same to the last character for 96,446 random packages from `tests/fuzz_package.cpp`.
 
+Tried again on 26 December with the code of 0.3.1:
+
+- 150,000 random packages from `tests/fuzz_package.cpp` and 60,000 more with the sanitizers, 0.7 million runs of libFuzzer on the zip reader with the check and the reports behind it, and 2.0 million on the program reader. Nothing crashed. One package had a name in its `.deps.json` with a character that no terminal should get. JSON can write any character as `\u001b`, and only the names in programs and zip files were cleaned. A name could also start a line of its own in the report. Both are fixed, and a test failed first.
+- Packages made by hand: names of 100,000 characters, thousands of files with the same name, DLLs that load each other in a circle, and functions that are passed on without an end. The slow ones were packages without a program, where each DLL is followed on its own. 200 DLLs that all load each other took 3 seconds, and the time grows with the third power of the number. The check stops after 200 million steps now, about half a minute, and names the DLL that it had reached under "could not be read". None of the 930 releases of the last sample got that far.
+
 ## What a newcomer runs into
 
 26 December. The README, `--help` and the description of the Action were compared with the code, and the mistakes that somebody makes on the first day were tried. Fixed in 0.1.11:
@@ -648,6 +657,23 @@ Rule, written down on 26 December and put into this repository before any of the
 - The rule stays if there are at least three releases of the *own* kind and fewer of the *host* kind. If not, it goes, because a wrong error stops a build, and without the rule the DLL is still named in a warning.
 - The same releases are used for a second question. 0.3.0 and the new code check every one that has Windows files. Every difference between the reports is read and explained from the files.
 
+Results, 26 December. 240 of the 3,000 releases have such a DLL and no program, 513 have a program, 177 have only .NET, and 2,070 have no Windows files or could not be opened.
+
+- In none of the 240 is there an error that comes from this rule alone. 21 lack DLLs other than a runtime, and in each of them a plugin itself needs these DLLs. In 12 of the 240 the package has a library that another DLL loads.
+- So the rule goes, as written down above. In 403 releases it was used twice. What a library lacks is a warning again.
+- 0.3.0 and the new code gave the same report for all 930 releases with Windows files, to the last character. With 0 of 930 the share of such releases that they report differently could still be up to 0.3% (one-sided 95% limit).
+
+## What the tests do not notice
+
+26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
+
+Two of the new tests failed on the code as it was:
+
+- A DLL can pass a function on to another DLL (a forwarder in its export table), and that one to a third. The third was never looked at, so nothing was said when it was missing or lacked the function. Windows does not start such a program. It was tried in the container, see "Order of work". Windows adds `.dll` to the name of the next DLL only if there is no dot in it, and so does rscleanpc.
+- When a function that was passed on was the only reason to load a DLL, the line "how:" said that the program loads that DLL itself.
+
+None of the 930 releases above has a DLL that is missing in this way.
+
 ## What is left for 1.0
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
@@ -713,7 +739,7 @@ Results, 26 December. The 60th was at place 145.
 - 4 releases have errors, all about the Visual C++ runtime or, for a plugin without its host program, about the DLLs of that program too. None is wrong. No release ended with exit code 2. With 0 of 60 the true rate of wrong errors could still be up to 4.9%.
 - 5 releases have warnings, and one of them was wrong. Microsoft's runtime for arm64 has a `vcruntime140_1.dll` that looks like an x64 file and uses a `vcruntime140.dll` for arm64. The second one is made for both ([Arm64X](https://learn.microsoft.com/windows/arm/arm64x-pe)), so they do fit. One release of the first round has the same pair. A test showed it, and now a file with this mark is accepted as a partner. The mark is `CHPEMetadataPointer` in the load configuration, which llvm-readobj shows too. None of the 2,104 x64 files in 40 of the .NET releases has it.
 - Windows 11 25H2 for arm64 on the runner has 3,272 of the 3,386 names in the list. 92 of the other 114 are not in any arm64 update either, for example `d3d8thk.dll` and `ntvdm64.dll`. They count as missing on arm64 now (`src/not_on_arm64.inc`). The other 22 were in updates, so they may be optional parts or belong to other versions, and nothing was changed for them. The largest group is iSCSI.
-- Ten small arm64 programs on that PC, after its Visual C++ runtime had been renamed and with only the folders of Windows in `PATH`:
+- Small arm64 programs on that PC, after its Visual C++ runtime had been renamed and with only the folders of Windows in `PATH`:
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -727,6 +753,10 @@ Results, 26 December. The 60th was at place 145.
 | own DLL for x86 | 0xC000007B | error |
 | own DLL in a subfolder | 0xC0000135 | error |
 | own DLL missing, but delay-loaded and never used | starts | warning |
+| own DLL passes its functions on to a second one, and that one to a third, since 0.3.1 | starts | no errors |
+| the same without the third DLL | 0xC0000135 | error |
+| the same, and the third lacks one of the functions | 0xC0000139 | error |
+| the same, and the third is called `last.part.dll` | 0xC0000135 | error |
 
 The first try showed why a developer's PC is no test: the program without its runtime started, because some other program had the DLL in a folder of `PATH`.
 
