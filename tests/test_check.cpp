@@ -70,6 +70,8 @@ static void missingRuntime() {
   allow.allowed = {"vcruntime140.dll", "msvcp140.dll", "never-needed.dll"};
   const Report a = check(p, allow);
   CHECK(a.findings.empty() && a.allowed.size() == 2 && a.exitCode(false) == 0);
+  // a name with a typing mistake must not go unnoticed
+  CHECK(textReport(a, allow, false).find("allowed: msvcp140.dll, vcruntime140.dll\nallowed: never-needed.dll (had no effect)\n") != std::string::npos);
 
   // an installer in the package may or may not run
   p.with("VC_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
@@ -280,6 +282,9 @@ static void dllWithoutCode() {
   p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("icons.dll", dll({}, startup));
   Report r = check(p);
   CHECK(r.findings.empty() && r.notChecked.size() == 1 && r.notChecked[0].find("icons.dll") != std::string::npos && r.notChecked[0].find("vcruntime140.dll") != std::string::npos);
+  Options o;
+  o.allowed = {"vcruntime140.dll"};
+  CHECK(check(p, o).notChecked.empty() && check(p, o).allowed == o.allowed);
   p.with("vcruntime140.dll", dll({{"__std_type_info_destroy_list", ""}, {"memset", ""}, {"_except_handler4_common", ""}}));
   CHECK(check(p).findings.empty() && check(p).notChecked.empty());
 
@@ -758,7 +763,7 @@ static void qtNeedsItsPlatformPlugin() {
   CHECK(f.rule == Rule::qtPlugin && !f.error && f.chain.size() == 3 && f.dlls[0] == "qwindows.dll");
   Options o;
   o.allowed = {"qwindows.dll"};
-  CHECK(check(p, o).findings.empty());
+  CHECK(check(p, o).findings.empty() && check(p, o).allowed == o.allowed);
   p.with("plugins/platforms/qwindows.dll", dll({}));
   CHECK(check(p).findings.empty());
 
@@ -793,6 +798,7 @@ static void separateDotNetRuntime() {
   Pack tool;
   tool.with("other.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("tool.runtimeconfig.json", bytes(R"({"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"9.0.0"}}})"));
   CHECK(check(tool).findings.empty() && check(tool).notChecked.size() == 1 && check(tool).notChecked[0].starts_with("tool.runtimeconfig.json asks for the .NET 9.0 Runtime"));
+  CHECK(check(tool, o).notChecked.empty() && check(tool, o).allowed.contains("dotnet"));
 
   CHECK(separateRuntime(R"({"runtimeOptions": {"includedFrameworks": [{"name": "Microsoft.NETCore.App", "version": "8.0.1"}]}})").empty());
   CHECK(separateRuntime(R"({"framework": {"name": "Microsoft.AspNetCore.App", "version": "10.0.1"}})") == "ASP.NET Core 10.0 Runtime");

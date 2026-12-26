@@ -29,8 +29,8 @@ constexpr const char* kUsage =
     "  --version\n"
     "  --help\n"
     "\n"
-    "exit code: 0 no errors, 1 errors, 2 a file could not be read or there was nothing\n"
-    "to check\n";
+    "exit code: 0 no errors, 1 errors, 2 a file could not be read, there was nothing to\n"
+    "check, or the command was wrong\n";
 
 int wrong(const std::string& what) {
   fprintf(stderr, "rscleanpc: %s\ntry rscleanpc --help\n", what.c_str());

@@ -42,7 +42,11 @@ runs:
         options=(--github --windows "$WINDOWS")
         for dll in $ALLOW; do options+=(--allow "$dll"); done
         for path in $SKIP; do options+=(--skip "$path"); done
-        if [ "$STRICT" = true ]; then options+=(--fail-on-warnings); fi
+        case "$STRICT" in
+          true) options+=(--fail-on-warnings) ;;
+          false | "") ;;
+          *) echo "::error title=rsCleanPC::fail-on-warnings has to be true or false"; exit 2 ;;
+        esac
         set +f
         if [ "$RUNNER_OS" = Windows ]; then RELEASE="${RELEASE//\\//}"; fi
 

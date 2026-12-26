@@ -19,42 +19,31 @@ DLLs that a program loads by name while running cannot be seen here.
 
 I tried it on 720 Windows zip releases from GitHub, picked at random: 430 from Scoop's lists and 290 from winget's. In 148 of them a program needs the Visual C++ runtime, and the package has neither the runtime nor its installer. For 134 of those, neither the README nor the files in the package mention it. Both lists have many command line tools, so other kinds of software may do better or worse.
 
-I wrote the rules while looking at the first 142. The other 578 came in two rounds that the program had never seen. A third round was 325 releases made with Unity, Godot, Unreal and small game engines, and in 15 of those a program lacks the runtime.
-
-| | 288 from Scoop | 290 from winget | 325 with a game engine |
-|---|---|---|---|
-| releases with a wrong error | 2 | 0 | 0 |
-| releases with a wrong warning | 4 | 0 | 19 |
-
-The causes are fixed. The 19 were Unreal packages, where the small exe at the top finds out that the runtime is missing and offers to install it. Before the third round I had also run the program on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
-
-A last round was 100 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now. With 100 releases, up to 3 in 100 could still have a wrong error.
-
-I compared the errors with a second list of Windows DLLs and a second program that reads the files. I did not start the programs, and rsCleanPC was never tried on a clean Windows 10 or 11 desktop, only on the Windows Server described below. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
+I did not start those programs. rsCleanPC was never tried on a clean Windows 10 or 11 desktop, only on [Windows Server](#checked-on-a-real-windows). Of the 578 releases that it had not seen while I wrote the rules, 2 got a wrong error. The causes are fixed, see [How often it was wrong](#how-often-it-was-wrong).
 
 ## In a workflow
 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.1.10
+- uses: Revengesuzuki/rsCleanPC@v0.1.11
   with:
     path: dist/*.zip
 ```
 
 | Input | Meaning |
 |---|---|
-| `path` | A folder or a zip file. With `*` it can match several, and each one is checked. |
+| `path` | A folder or a zip file, not a single exe. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs your users install themselves, separated by spaces. `dotnet` stands for every .NET runtime. |
 | `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`. |
-| `fail-on-warnings` | `true` makes warnings fail too |
+| `fail-on-warnings` | `true` makes warnings fail too. The default is `false`. |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
 
 ## On your own computer
 
-Download a release and unpack it. The folder has one program, `rscleanpc.exe` or `rscleanpc`, and there is nothing to install. On Linux, write `./rscleanpc` when you are in that folder.
+Download a release and unpack it. The folder has one program, `rscleanpc.exe` or `rscleanpc`, and there is nothing to install. The programs are not signed, so Windows may show a warning when you start the exe. On Linux, write `./rscleanpc` when you are in that folder.
 
 To build it yourself, run `cmake -S . -B build` and `cmake --build build --config Release`. The program is then in `build`, or in `build\Release` with Visual Studio.
 
@@ -66,7 +55,9 @@ rscleanpc --skip "*/setuptools/*" app.zip
 
 A package can contain programs that nobody starts, such as the launcher templates of setuptools in a bundled Python. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program.
 
-It exits with 1 when it found an error. 2 means that something could not be read, or that there was nothing to check, and a build should stop for that as well. 0 means no errors were found in what it could check.
+It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
+
+Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file".
 
 ## What counts as an error
 
@@ -89,6 +80,23 @@ Some DLLs belong to something else that users install, such as a graphics driver
 
 If the package has no exe, it is treated as a library, and every DLL in it has to load.
 
+## How often it was wrong
+
+I wrote the rules while looking at the first 142 of the 720 releases. The other 578 came in two rounds that the program had never seen. A third round was 325 releases made with Unity, Godot, Unreal and small game engines, and in 15 of those a program lacks the runtime.
+
+| | 288 from Scoop | 290 from winget | 325 with a game engine |
+|---|---|---|---|
+| releases with a wrong error | 2 | 0 | 0 |
+| releases with a wrong warning | 4 | 0 | 19 |
+
+The causes are fixed. The 19 were Unreal packages, where the small exe at the top finds out that the runtime is missing and offers to install it. Before the third round I had also run the program on 447 Scoop releases to see that nothing had changed, and one that was not in the rounds above got more than a hundred wrong errors. It was made with Godot, which had put the program's data inside the exe. That is fixed too, in 0.1.6.
+
+A last round was 100 zips over 500 MB. No error was wrong, but one was about old game files that only lie in a data folder, so those are warnings now. With 100 releases, up to 3 in 100 could still have a wrong error.
+
+I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
+
+If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
+
 ## Checked on a real Windows
 
 Eighteen small programs were started in a Windows Server container that has no Visual C++ runtime, and rsCleanPC looked at the same eighteen folders. They included a missing runtime, an old one, a debug build, a DLL in the wrong folder, a DLL for another processor and a DLL without a needed function. rsCleanPC reported an error for each of the eight that did not run and for none of the ten that did.
@@ -105,7 +113,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 
 ## What it cannot tell you
 
-- A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The one exception is `qwindows.dll`, which Qt programs need to open a window.
+- A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The exceptions are `qwindows.dll`, which Qt programs need to open a window, and the files of .NET programs described above.
 - It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Files for arm64 are listed as not checked. So are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list does not cover Windows Server or the N editions of Windows.
