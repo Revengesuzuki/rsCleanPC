@@ -143,8 +143,9 @@ class Checker {
       r_.notChecked.push_back(settings.first + " asks for the " + runtime + ", which is not in the package and not part of Windows");
       break;
     }
-    for (const auto& [starter, installer] : installerStarters_)
-      r_.notChecked.push_back("whether users get the Visual C++ runtime. The package only has its installer, " + installer + ", and " + starter + " names that file and probably runs it");
+    for (const auto& [files, brings] : installerStarters_)
+      r_.notChecked.push_back("whether users get " + std::string(brings.first ? "the Visual C++ runtime" : "") + (brings.first && brings.second ? " and " : "") + (brings.second ? "the old DirectX" : "") + ". The package only has " + (brings.first && brings.second ? "their" : "its") +
+                              " installer, " + files.second + ", and " + files.first + " names that file and probably runs it");
     for (const std::string& host : hosts_) r_.notChecked.push_back("whether the plugins fit " + host + ", which loads them and is not in the package");
     if (!unknownApiSets_.empty()) {
       std::string s = "API set names this version does not know:";
@@ -342,8 +343,8 @@ class Checker {
     Folders where{file(i).folder};
     for (const auto& [folder, machines] : exeFolders_)
       if (machines.contains(0) || machines.contains(file(i).pe.machine)) where.push_back(folder);
-    const auto above = [&](const std::string& folder) { return folder.empty() ? 1 : own.starts_with(folder + "/") ? folder.size() + 1 : 0; };
-    std::stable_sort(where.begin() + 1, where.end(), [&](const std::string& a, const std::string& b) { return above(a) > above(b); });
+    const auto above = [&](const std::string& folder) { return own.starts_with(folder + "/") ? folder.size() + 1 : 0; };
+    std::stable_sort(where.begin(), where.end(), [&](const std::string& a, const std::string& b) { return above(a) > above(b); });
     return searchFolders(where, i);
   }
 
@@ -430,7 +431,7 @@ class Checker {
           const bool found = installer != all.end();
           if (found) {
             if (const PackagedFile* starter = startsInstaller(installer->path)) {
-              installerStarters_.emplace(starter->path, installer->path);
+              installerStarters_[{starter->path, installer->path}].first = true;
               return;
             }
           }
@@ -438,6 +439,12 @@ class Checker {
           howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, folders, from);
           return;
         }
+        if (isInUnreal4Installer(dll))
+          for (const RuntimeInstaller& r : p_.runtimeInstallers)
+            if (const PackagedFile* starter = r.directX ? startsInstaller(r.path) : nullptr) {
+              installerStarters_[{starter->path, r.path}].second = true;
+              return;
+            }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
@@ -769,7 +776,7 @@ class Checker {
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
-  std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer
+  std::map<std::pair<std::string, std::string>, std::pair<bool, bool>> installerStarters_;  // programs that seem to run an installer, and that installer. Do users need its Visual C++ runtime, and its DirectX?
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::set<size_t> started_;
   std::map<std::string, std::string> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL

@@ -152,6 +152,14 @@ std::string_view runtimeInstallerIn(std::string_view text) {
   return {};
 }
 
+bool isUnreal4Installer(std::string_view file) { return file.starts_with("ue4prereqsetup"); }
+
+// read from the installer in two games, see "Is the reason right?" in PLAN.md
+bool isInUnreal4Installer(std::string_view dll) {
+  static constexpr std::string_view kNames[] = {"d3dcompiler_43.dll", "d3dcsx_43.dll", "d3dx10_43.dll", "d3dx11_43.dll", "d3dx9_43.dll", "x3daudio1_7.dll", "xapofx1_5.dll", "xaudio2_7.dll", "xinput1_3.dll"};
+  return std::binary_search(std::begin(kNames), std::end(kNames), dll);
+}
+
 bool isRuntimeInstaller(std::string_view file) { return !file.empty() && runtimeInstallerIn(file) == file; }
 
 }  // namespace cleanpc
