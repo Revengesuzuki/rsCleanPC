@@ -777,8 +777,8 @@ The changed lines were changed on purpose again, 124 changes. One was not notice
 Rule, written down on 26 December and put into this repository before any of these releases was opened:
 
 - The list comes from GH Archive, all 2,160 hours from January to March 2026, which no earlier sample used. Only the newest release of each repository in that time counts. One zip of 5 KB to 300 MB is taken from it whose name mentions no other system, no server, no source and no symbols. Names with "win" come first, then those with "64", then the first by name. Of several zips with the same name except for numbers only the first counts.
-- Repositories in Scoop's Main or Extras or in winget at the commits named above are left out. Going through the list, a repository is also left out if its page of releases on GitHub has one from after 31 March 2026. Every earlier sample came from one of these. The price is again that these projects are no longer worked on.
-- The list is sorted by repository and shuffled by Python's `random` with seed 20270109. It has 53,238 addresses, and its SHA-256 is `096f1969dfcbed3be52797ef93b40ba96a6cfcc902d1197bf3275b685649160e`.
+- A repository is left out if it is in Scoop's Main or Extras or in winget at the commits named above, or if GH Archive has any release of it from 1 April to 24 December 2026. Every earlier sample came from one of these. The price is again that these projects are no longer worked on.
+- The list is sorted by repository and shuffled by Python's `random` with seed 20270109. It has 43,035 addresses, and its SHA-256 is `33f8766b9c2ef97282cc90db3d05060a9d6af2c77d85d26a5b8de9398a2762b3`.
 - The names of the files in each zip decide its group, as in the fourth sample: Unity, Unreal, Godot (a `.pck` file) and small engines, which include SDL here. The first 40 of each of the three and the first 100 with a small engine are taken, and the first 80 others with a Windows program or DLL. The sample ends at place 6,000 if a group is not full by then. A zip that cannot be downloaded or read is counted and not replaced.
 - What counts as a wrong error or a wrong warning, and the second script with pefile and delvewheel's list, are as in the samples before. More than 1 in 50 releases with a wrong error is too many.
 - A "fix:" line is split into the ways that it offers. Each way is followed to the letter for each finding:
@@ -788,11 +788,13 @@ Rule, written down on 26 December and put into this repository before any of the
   - What it says about other installers and packages is compared with the pages of their makers.
 - If more than 1 in 50 findings have wrong or incomplete advice, it is corrected, with a failing test first.
 
-Three mistakes were found while this was prepared, before the first download. They stay in 0.3.6 for the measurement and are counted like the others:
+Five mistakes were found while this was prepared, before the first download. They stay in 0.3.6 for the measurement and are counted like the others:
 
-- Microsoft's `msvcp140.dll` needs `vcruntime140_1.dll`. A program that imports only `msvcp140.dll` and `vcruntime140.dll` still does not start with those two next to it.
+- Microsoft's `msvcp140.dll` needs `vcruntime140_1.dll`. An x64 program that imports only `msvcp140.dll` and `vcruntime140.dll` still does not start with those two next to it.
+- In the same way `libstdc++-6.dll` and `libgcc_s_seh-1.dll` of MSYS2 need `libwinpthread-1.dll`.
 - `d3dcompiler_43.dll` may be shipped. It is in the same NuGet package as `d3dx9_43.dll`.
 - When a finished DLL such as one of Qt needs the runtime, `/MT` for the program does not help.
+- What a plugin in a folder of its own lacks was to go next to the plugin. Windows [looks in the folder of the program](https://learn.microsoft.com/windows/win32/dlls/dynamic-link-library-search-order) and in that of the plugin only if the program asks for it.
 
 ## What the tests do not notice
 
