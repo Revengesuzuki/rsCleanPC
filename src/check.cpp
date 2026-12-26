@@ -463,7 +463,10 @@ class Checker {
       const size_t dot = e->forwardedTo.rfind('.');
       if (dot == std::string::npos) continue;
       // the function lives in yet another DLL, which can pass it on as well
-      ImportedDll& next = passedOn[lower(e->forwardedTo.substr(0, dot))];
+      std::string dll = lower(e->forwardedTo.substr(0, dot));
+      // the ending is left out here, so windows.storage is windows.storage.dll
+      if (!dll.ends_with(".dll") && !byName_.contains(dll) && inWindows(dll, arch(target.pe.machine), o_.oldestBuild).state == Presence::never) dll += ".dll";
+      ImportedDll& next = passedOn[dll];
       const std::string function = e->forwardedTo.substr(dot + 1);
       if (function.starts_with('#'))
         next.functions.push_back({"", uint16_t(strtoul(function.c_str() + 1, nullptr, 10))});
