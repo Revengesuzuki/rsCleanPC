@@ -199,6 +199,15 @@ static void theWayToAMissingDll() {
   lacks.with("second.dll", dll({{"f", ""}}));
   const Finding l = only(check(lacks));
   CHECK(l.rule == Rule::missingFunction && l.error && l.detail == "number 8, number 9, none" && (l.chain == Names{"app.exe", "first.dll", "second.dll"}));
+  // the name of the next DLL has no ending, but it can have a dot
+  Pack dots;
+  dots.with("app.exe", exe({{"a.dll", {"f", "g", "h", "i", "j"}}})).with("last.part.dll", dll({{"f", ""}})).with("some.ocx", dll({{"f", ""}}));
+  dots.with("a.dll", dll({{"f", "last.part.f"}, {"g", "windows.storage.f"}, {"h", "winspool.drv.f"}, {"i", "some.ocx.f"}, {"j", "last.part.dll.f"}}));
+  CHECK(check(dots).findings.empty());
+  Pack none;
+  none.with("app.exe", exe({{"a.dll", {"f", "g"}}})).with("a.dll", dll({{"f", "gone.part.f"}, {"g", "none.dll.f"}}));
+  CHECK((only(check(none)).dlls == Names{"gone.part.dll", "none.dll"}));
+
   // it can be passed on more often than anybody would do it
   Pack often;
   often.with("app.exe", exe({{"0.dll", {"f"}}}));
