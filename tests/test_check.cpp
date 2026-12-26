@@ -602,6 +602,20 @@ static void arm64Programs() {
   Pack right;
   right.with("app.exe", arm({{"own.dll", {"run"}}})).with("own.dll", arm({}, {{"run", ""}}));
   CHECK(check(right).findings.empty() && check(right).exitCode(false) == 0);
+
+  // Microsoft's runtime for arm64 has such a pair. The first one looks like x64, and the second is for both.
+  for (bool hybrid : {true, false}) {
+    PeBuilder one, both;
+    one.isDll = both.isDll = true;
+    one.hybrid = both.hybrid = hybrid;
+    one.dlls = {{"VCRUNTIME140.dll", {"memcpy"}}};
+    one.exports = {{"__CxxFrameHandler4", ""}};
+    both.machine = 0xAA64;
+    both.exports = {{"memcpy", ""}};
+    Pack runtime;
+    runtime.with("app.exe", arm({{"VCRUNTIME140.dll", {"memcpy"}}})).with("vcruntime140.dll", both.build()).with("vcruntime140_1.dll", one.build());
+    CHECK(check(runtime).findings.empty() == hybrid);
+  }
 }
 
 // Tools that add exports to a .NET DLL can leave a wrong place for the version block. Windows loads the DLL all the same.

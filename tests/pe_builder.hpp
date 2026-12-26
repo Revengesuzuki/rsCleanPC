@@ -16,6 +16,7 @@ struct PeBuilder {
     std::string forwardedTo;
   };
 
+  bool hybrid = false;  // code for both arm64 and x64, or x64 code that works together with arm64
   bool is64 = true, isDll = false, dotNet = false, mixed = false;  // mixed: .NET with native code
   int linkerMajor = 14, linkerMinor = 44;
   uint16_t subsystem = 3, machine = 0;  // machine 0 follows is64
@@ -51,6 +52,13 @@ struct PeBuilder {
       const uint32_t metadata = here();
       metadataTables();
       set32(body, o + 8, metadata);
+    }
+    if (hybrid) {
+      align(8);
+      dirs[10][0] = here(), dirs[10][1] = 0xD0;
+      const size_t o = body.size();
+      body.resize(o + 0xD0);
+      set32(body, o, 0xD0), set32(body, o + 0xC8, 0x401000);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
     body.resize(body.size() + code);
