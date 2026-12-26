@@ -2,6 +2,22 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.8, 27 December 2026
+
+Every "why:" line was checked on 237 releases that had never been opened, and 11 of 151 were wrong. This is corrected:
+
+- A .NET program whose settings allow a newer version "needs the .NET 6.0 Runtime or a newer one" now. The templates of MonoGame have that setting. Before, the report named only the old version.
+- A DLL that no program needs at its start was listed as "not in the package" when the package had it for another processor. The list says "only there for x64" now.
+- Debug DLLs come with the Windows SDK too, and not only with Visual Studio.
+- The report no longer says more than it looked at. For example, it said that nothing shows that users run the installer of the runtime, but it only looks at the programs and not at a README.
+
+Wrong warnings and errors:
+
+- In a package with several programs, a plugin was compared with the DLLs of the first one. Now it is the nearest one above the plugin.
+- A game made with Unreal Engine 4 got an error for `xinput1_3.dll` and other DLLs of the old DirectX, though its installer brings them.
+- A .NET library that is built like a program, such as `MonoMod.RuntimeDetour.HookGen.dll`, got a warning about .NET Framework 3.5.
+- An arm64 program can use a DLL for x86 or x64 that has only data. That was an error.
+
 ## 0.3.7, 26 December 2026
 
 Every "fix:" line was followed on 205 releases that had never been looked at. In 37 of 93 cases it did not help, or only a part of it did:

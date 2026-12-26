@@ -26,7 +26,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.7
+- uses: Revengesuzuki/rsCleanPC@v0.3.8
   with:
     path: dist/*.zip
 ```
@@ -101,6 +101,8 @@ For version 0.3.4 I took 300 releases from April 2026, none of which had been in
 
 For version 0.3.6 I took 205 releases from January to March 2026, 125 of them made with a game engine, and followed every "fix:" line as well. No error was wrong. One warning was, about a DLL for x86 that holds only data, because Windows does load that into an x64 program. In 37 of 93 cases the advice did not help, or only a part of it did. Most often it was to build the program in another way when a DLL from somebody else needs the runtime. 0.3.7 corrects all of that, and on 128 more releases two of 65 pieces of advice were wrong, which is corrected too. In three releases the only errors were about launchers of setuptools that nobody starts, and those are left out now.
 
+For version 0.3.8 I checked every sentence after "why:" in the reports for 237 releases from October to December 2025. 11 of 151 were wrong. Six games made with MonoGame were said to need .NET 6 or 8, though their settings allow any newer version. The other mistakes were smaller ones about DLLs for another processor and about debug DLLs. Two more turned up in other releases of the list: a plugin was compared with the DLL of the wrong program, and a library was taken for a program. After that I took 167 more releases. All 107 reasons were right, but two games made with Unreal Engine 4 got a wrong error, because their installer also brings the old DirectX. All of this is fixed.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
@@ -111,7 +113,7 @@ Twenty-four small programs were started in a Windows Server container that has n
 
 Seventeen small .NET programs were started there as well. Three asked for a .NET that the container does not have, six lacked a file that .NET needs to start, and one for .NET Framework lacked its own DLL. Those ten did not run. rsCleanPC had an error for the six and a warning for the other four. The remaining seven ran. Two of them lacked a DLL that they only need later, and that was a warning. Twenty-one more programs showed whether the advice in the reports helps, for OpenMP, C++/CLI, C++/CX, Java, a DLL that not every Windows has, the DLLs that the C++ runtime needs itself, and plugins in a folder of their own. The eight that follow it ran, and the other thirteen did not. For the plugins the report names two folders, because the right one depends on the program, and it does not notice when the runtime lies in the wrong one. Three programs for x64 used a DLL for x86. The one whose DLL has only data ran, the other two did not, and rsCleanPC says the same. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
-Fourteen small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Nine did not run, and rsCleanPC reported an error for each of them and for none of the five that did.
+Eighteen small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Eleven did not run, and rsCleanPC reported an error for each of them and for none of the seven that did.
 
 ## Broken on purpose
 
