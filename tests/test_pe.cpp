@@ -283,6 +283,11 @@ static void oldDelayLoads() {
   bad = v;
   PeBuilder::set32(bad, place(get32(v, row + 16) - base), base - 8);
   complains(bad, "the functions imported from a.dll cannot all be read");
+  // there are no such 64-bit programs
+  b.is64 = true;
+  bad = b.build();
+  PeBuilder::set32(bad, startOf(bad, 13), 0);
+  complains(bad, "the delay-load table has a wrong address");
 }
 
 static void exportsByNumber() {
