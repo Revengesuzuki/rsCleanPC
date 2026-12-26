@@ -1,8 +1,10 @@
 // Names of the Visual C++ and MinGW runtime DLLs, and of DLLs that other installers bring.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace cleanpc {
 
@@ -39,6 +41,9 @@ struct Installer {
 Installer installedBy(std::string_view dll);
 
 bool isMinGwRuntime(std::string_view dll);
+
+// The DLLs of the same runtime that this one needs itself, so that a copy of it alone is no help. machine is that of the PE header.
+std::vector<std::string> runtimeNeeds(std::string_view dll, uint16_t machine);
 
 // What a program built with /openmp:llvm needs. It lies in a folder of Visual Studio named debug_nonredist.
 bool isLlvmOpenMp(std::string_view dll);

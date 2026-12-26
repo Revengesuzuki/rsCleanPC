@@ -103,16 +103,43 @@ Installer installedBy(std::string_view dll) {
   // The optional parts of old DirectX SDKs. XInput 1.4, XAudio 2.8 and D3DCompiler_47 and later belong to Windows.
   // learn.microsoft.com/gaming/gdk/docs/features/common/packaging/packaging-framework-packages has the names.
   constexpr std::string_view kDirectX = "the DirectX End-User Runtime (June 2010)";
-  if (dll == "d3dx9_43" || dll == "d3dx10_43" || dll == "d3dx11_43") return {kDirectX, true, "Microsoft.DXSDK.D3DX"};
+  if (dll == "d3dx9_43" || dll == "d3dx10_43" || dll == "d3dx11_43" || dll == "d3dcompiler_43") return {kDirectX, true, "Microsoft.DXSDK.D3DX"};
   for (std::string_view family : {"d3dx9_", "d3dx10_", "d3dx11_", "d3dcsx_", "x3daudio1_", "xapofx1_"})
     if (dll.starts_with(family)) return {kDirectX};
   if (dll == "d3dx10" || dll == "xinput1_1" || dll == "xinput1_2" || dll == "xinput1_3" || (dll.size() == 9 && dll.starts_with("xaudio2_") && dll[8] <= '7')) return {kDirectX};
-  if (dll.size() == 14 && dll.starts_with("d3dcompiler_") && dll.substr(12) >= "33" && dll.substr(12) <= "43") return {kDirectX};
+  if (dll.size() == 14 && dll.starts_with("d3dcompiler_") && dll.substr(12) >= "33" && dll.substr(12) <= "42") return {kDirectX};
   return {};
 }
 
 bool isMinGwRuntime(std::string_view dll) {
   return dll.starts_with("libgcc_s_") || dll.starts_with("libgfortran-") || dll == "libquadmath-0.dll" || dll == "libssp-0.dll" || dll == "libatomic-1.dll" || dll == "libstdc++-6.dll" || dll == "libwinpthread-1.dll" || dll == "libc++.dll" || dll == "libunwind.dll" || dll == "libgomp-1.dll";
+}
+
+std::vector<std::string> runtimeNeeds(std::string_view dll, uint16_t machine) {
+  std::vector<std::string> needs;
+  const bool x64 = machine == 0x8664;
+  // read from the DLLs of MSYS2 with GCC 16.2. Other builds of MinGW may need fewer.
+  if (dll == "libstdc++-6.dll" || dll == "libquadmath-0.dll" || dll.starts_with("libgfortran-")) needs.push_back(x64 ? "libgcc_s_seh-1.dll" : "libgcc_s_dw2-1.dll");
+  if (dll.starts_with("libgfortran-")) needs.push_back("libquadmath-0.dll");
+  if (isMinGwRuntime(dll) && dll != "libwinpthread-1.dll" && dll != "libssp-0.dll" && !dll.starts_with("libc++") && dll != "libunwind.dll") needs.push_back("libwinpthread-1.dll");
+  std::string_view rest;
+  const int version = split(dll, rest);
+  if (dll.starts_with("mfc") && rest.size() == 3) return needs;  // mfc140deu.dll has only texts
+  if (version < 100 || dll.starts_with("vcomp") || dll.starts_with("atl")) return needs;
+  // read from Microsoft's installers for 2010, 2012, 2013 and 2022 (14.44)
+  const std::string end = std::to_string(version) + ".dll";
+  const bool mfc = dll.starts_with("mfc");
+  if (version < 140) {
+    if (!dll.starts_with("msvcr")) needs.push_back("msvcr" + end);
+    if (dll.starts_with("vc")) needs.push_back("msvcp" + end);
+  } else if (dll != "vcruntime140.dll") {
+    needs.push_back("vcruntime140.dll");
+    if (!mfc && dll != "msvcp140.dll" && dll != "msvcp140_codecvt_ids.dll" && !dll.starts_with("vcruntime")) needs.push_back("msvcp140.dll");
+    if (x64 && dll != "msvcp140_1.dll" && dll != "msvcp140_codecvt_ids.dll" && !dll.starts_with("vcruntime")) needs.push_back("vcruntime140_1.dll");
+  }
+  if (dll.starts_with("vcamp") && version == 140) needs.push_back("concrt140.dll");
+  if (dll.starts_with("mfcm")) needs.push_back("mfc" + std::string(dll.substr(4)));
+  return needs;
 }
 
 bool isLlvmOpenMp(std::string_view dll) { return dll.starts_with("libomp140."); }
