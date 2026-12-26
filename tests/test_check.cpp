@@ -461,7 +461,7 @@ static void wrongProcessor() {
 // The DLL with the data of ICU for x64 was built for x86 for years. Windows loads one like that, see advice.ps1.
 static void dataForAnyProcessor() {
   PeBuilder data;
-  data.is64 = false, data.startCode = 0, data.isDll = true, data.exports = {{"value", ""}};
+  data.is64 = false, data.sizeOfCode = data.startCode = 0, data.isDll = true, data.exports = {{"value", ""}};
   const auto rule = [](const PeBuilder& b, uint16_t machine = 0) {
     PeBuilder app;
     app.machine = machine, app.dlls = {{"data.dll", {"value"}}};
@@ -471,10 +471,14 @@ static void dataForAnyProcessor() {
   CHECK(rule(data) == std::string("none"));
   CHECK(rule(data, 0xAA64) == std::string("wrong"));  // not tried
   PeBuilder code = data, imports = data, program = data, arm = data, lacks = data;
-  code.startCode = 1, imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
-  CHECK(rule(code) == std::string("wrong"));
-  code.startCode = 0x80000000;
-  CHECK(rule(code) == std::string("wrong") && rule(imports) == std::string("wrong") && rule(program) == std::string("wrong") && rule(arm) == std::string("wrong") && rule(lacks) == std::string("other"));
+  imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
+  for (uint32_t n : {1u, 0x80000000u}) {
+    code.startCode = n, code.sizeOfCode = 0;
+    CHECK(rule(code) == std::string("wrong"));
+    code.startCode = 0, code.sizeOfCode = n;
+    CHECK(rule(code) == std::string("wrong"));
+  }
+  CHECK( rule(imports) == std::string("wrong") && rule(program) == std::string("wrong") && rule(arm) == std::string("wrong") && rule(lacks) == std::string("other"));
   PeBuilder app;
   app.is64 = false, app.dlls = {{"data.dll", {"value"}}}, data.is64 = true;
   CHECK(only(check(Pack().with("app.exe", app.build()).with("data.dll", data.build()))).rule == Rule::wrongProcessor);

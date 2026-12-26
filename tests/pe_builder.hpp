@@ -19,7 +19,7 @@ struct PeBuilder {
   };
 
   bool hybrid = false;  // code for both arm64 and x64, or x64 code that works together with arm64
-  uint32_t startCode = 0x1000;  // the address of a function that Windows calls when it loads the file, or 0
+  uint32_t sizeOfCode = 0x200, startCode = 0x1000;  // the second is the address of a function that Windows calls when it loads the file
   bool is64 = true, isDll = false, dotNet = false, mixed = false;  // mixed: .NET with native code
   int linkerMajor = 14, linkerMinor = 44;
   uint16_t subsystem = 3, machine = 0;  // machine 0 follows is64
@@ -79,7 +79,7 @@ struct PeBuilder {
     set16(f, opt, is64 ? 0x20B : 0x10B);
     f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
     set32(f, opt + (is64 ? 24 : 28), 0x400000);
-    set32(f, opt + 16, startCode);
+    set32(f, opt + 4, sizeOfCode), set32(f, opt + 16, startCode);
     set32(f, opt + 32, packed ? 0x80 : 0x1000), set32(f, opt + 36, packed ? 0x80 : 0x200);
     set16(f, opt + 48, 6);  // the oldest Windows, a number that every real file has
     set32(f, opt + 60, raw);
