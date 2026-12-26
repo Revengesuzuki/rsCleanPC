@@ -68,8 +68,9 @@ std::string reason(const Finding& f, const std::string& windows) {
       if (!f.has.empty()) return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package has " + them + " only for " + f.has + ", and a new Windows does not have " + them + ".";
       return std::string(many ? "They belong" : "It belongs") + " to the Visual C++ runtime. The package does not have " + them + ", and neither does a new Windows.";
     case Rule::missingDll: {
-      const std::string s = f.has.empty() ? "It is not in the package and not part of " : "The package has it only for " + f.has + ", and it is not part of ";
-      return s + windows + "." + (source.empty() ? "" : " " + capital(source) + " installs it.");
+      const std::string they = many ? "they are" : "it is";
+      const std::string s = f.has.empty() ? capital(they) + " not in the package and not part of " : "The package has " + them + " only for " + f.has + ", and " + they + " not part of ";
+      return s + windows + "." + (source.empty() ? "" : " " + capital(source) + " installs " + them + ".");
     }
     case Rule::debugRuntime:
       if (!f.error && !f.detail.empty()) return std::string(many ? "They belong" : "It belongs") + " to Visual Studio, and Microsoft does not allow giving " + (many ? "them" : "it") + " to users.";
@@ -118,8 +119,8 @@ std::string fix(const Finding& f, bool library, bool action) {
       return "Either " + link + ", or put " + it + " " + beside + ".";
     case Rule::missingDll:
       if (!tell.empty()) return tell;
-      if (isMinGwRuntime(dll)) return "Link with -static, or put it " + beside + ".";
-      return "Put it " + beside + ". If users have to install it themselves, say so in your README and " + allow;
+      if (isMinGwRuntime(dll)) return "Link with -static, or put " + it + " " + beside + ".";
+      return "Put " + it + " " + beside + (library ? ". If the program that loads this DLL brings " + it + ", " : ". If users have to install " + it + " themselves, say so in your README and ") + allow;
     case Rule::debugRuntime: return "Build the Release configuration and ship that.";
     case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
     case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
