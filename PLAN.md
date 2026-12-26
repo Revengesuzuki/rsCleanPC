@@ -691,6 +691,8 @@ Two mistakes in the code came out of it:
 - Visual C++ 6 wrote full addresses into the table of the DLLs that are loaded later, and the reader knew that for the table, but not for the list of functions behind it. Such a program ended with "the functions imported from x.dll cannot all be read" and exit code 2. A test failed before it was fixed. The new reading was compared with pefile on the file that the test makes, not on a real program from that time.
 - With more than one file for another processor, the report said "2 file for another processors". That was seen when `reports.txt` was read for the first time.
 
+0.3.1 and the new code were also compared on 40,000 packages from `tests/fuzz_package.cpp`. Apart from the corrected line, and "drivers or boot programs" instead of "driver or boot programs", three reports differ, and only in the reasons for a damaged file that both name as not read.
+
 The size of a row in the tables of a .NET file depends on how many rows other tables have. `test_dotnet.cpp` has these sizes from dnfile, a second program for such files. They were compared for 687 combinations. The two differ when one of two tables is large: ECMA-335 counts table 0x2B among those that attributes can belong to, and dnfile does not, and the first table never has more than one row, which rscleanpc relies on. dnfile also switches to the larger size one row later than ECMA-335 says.
 
 ## What is left for 1.0
