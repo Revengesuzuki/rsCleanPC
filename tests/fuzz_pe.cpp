@@ -11,6 +11,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const cleanpc::PeResult r = cleanpc::readPe(exact);
   size_t used = r.file.problems.size();
   for (auto& d : r.file.imports) used += d.functions.size();
+  for (auto& n : r.file.dotNetReferences) used += n.size();
   return used == SIZE_MAX;
 }
 
@@ -22,6 +23,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
 int main() {
   PeBuilder b;
   b.dotNet = true;
+  b.references = {"mscorlib", "Lib"};
+  b.packedFiles = {"lib.dll"};
+  b.event = "AssemblyResolve";
   b.dlls = {{"kernel32.dll", {"Sleep", "#7"}, false}, {"extra.dll", {"open", "#300"}, true}};
   b.exports = {{"first", ""}, {"second", "OTHER.target"}};
   b.version = {1, 2, 3, 4};

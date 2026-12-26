@@ -23,6 +23,10 @@ struct PeBuilder {
   std::vector<Exported> exports;
   std::vector<uint16_t> version;  // four numbers
   std::string manifest, dotNetVersion = "v4.0.30319";
+  std::vector<std::string> references, packedFiles;  // for .NET: the DLLs it refers to, and the names of its resources
+  std::vector<std::string> calls;  // for .NET: native DLLs that it calls
+  bool onlyForwards = false;       // for .NET: no types of its own, like netstandard.dll
+  std::string event;                                 // for .NET: an event that it handles
   size_t code = 0;  // bytes after the tables, which the reader has no use for
 
   static constexpr uint32_t kBase = 0x1000, kRaw = 0x400;
@@ -45,8 +49,7 @@ struct PeBuilder {
       body.resize(o + 72);
       set32(body, o + 16, mixed ? 0 : 1);
       const uint32_t metadata = here();
-      for (int i = 0; i < 4; i++) word(0);
-      text(dotNetVersion);
+      metadataTables();
       set32(body, o + 8, metadata);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
@@ -105,6 +108,47 @@ struct PeBuilder {
   void word(uint32_t v) {
     body.resize(body.size() + 4);
     set32(body, body.size() - 4, v);
+  }
+
+  // The parts of ECMA-335 II.24 that say which other files a .NET program needs.
+  void metadataTables() {
+    std::vector<uint8_t> names{0}, tables(24);
+    auto add16 = [&](size_t v) { tables.push_back(uint8_t(v)), tables.push_back(uint8_t(v >> 8)); };
+    auto add32 = [&](size_t v) { add16(v), add16(v >> 16); };
+    auto name = [&](const std::string& s) {
+      const size_t at = names.size();
+      names.insert(names.end(), s.begin(), s.end());
+      names.push_back(0);
+      return at;
+    };
+    const uint64_t present = 1 | 1 << 2 | uint64_t(calls.empty() ? 0 : 1) << 0x1A | uint64_t(event.empty() ? 0 : 1) << 0x0A | uint64_t(references.empty() ? 0 : 1) << 0x23 | uint64_t(packedFiles.empty() ? 0 : 1) << 0x28;
+    tables[4] = 2;
+    set32(tables, 8, uint32_t(present)), set32(tables, 12, uint32_t(present >> 32));
+    add32(1), add32(onlyForwards ? 1 : 2);
+    for (size_t n : {size_t(event.empty() ? 0 : 1), calls.size(), references.size(), packedFiles.size()})
+      if (n) add32(n);
+    add16(0), add16(name("app")), add16(0), add16(0), add16(0);           // Module
+    for (int i = onlyForwards ? 1 : 0; i < 2; i++) add32(0), add16(name("Type")), add16(0), add16(0), add16(1), add16(1);  // TypeDef
+    if (!event.empty()) add16(0), add16(name("add_" + event)), add16(0);  // MemberRef
+    for (const std::string& s : calls) add16(name(s));                    // ModuleRef
+    for (const std::string& s : references) {                             // AssemblyRef
+      const bool windowsRuntime = s == "Windows";
+      add32(4), add32(0), add32(windowsRuntime ? 0x200 : 0), add16(0), add16(name(s)), add16(0), add16(0);
+    }
+    for (const std::string& s : packedFiles) add32(0), add32(1), add16(name(s)), add16(0);  // ManifestResource
+
+    std::string runtime = dotNetVersion + '\0';
+    while (runtime.size() % 4) runtime += '\0';
+    while (tables.size() % 4) tables.push_back(0);
+    while (names.size() % 4) names.push_back(0);
+    const size_t head = 16 + runtime.size() + 4 + 12 + 20;
+    word(0x424A5342), word(0x00010001), word(0), word(uint32_t(runtime.size()));
+    body.insert(body.end(), runtime.begin(), runtime.end());
+    word(2u << 16);
+    word(uint32_t(head)), word(uint32_t(tables.size())), word(0x7E23);  // #~
+    word(uint32_t(head + tables.size())), word(uint32_t(names.size())), word(0x72745323), word(0x73676E69), word(0);  // #Strings
+    body.insert(body.end(), tables.begin(), tables.end());
+    body.insert(body.end(), names.begin(), names.end());
   }
 
   uint32_t thunks(const Dll& d) {
