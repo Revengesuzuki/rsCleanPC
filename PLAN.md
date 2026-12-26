@@ -636,6 +636,18 @@ Results, 26 December. The 60th was at place 1,598. The zips up to place 936 had 
 
 In all three rounds 80 of the 163 releases lack the Visual C++ runtime.
 
+### Is the rule about libraries worth it?
+
+Since 0.3.0 a missing DLL is an error in a package without a program if only a library in the package needs it. In 163 releases this happened twice. Both times it was right, and one of the two builds would have passed without it. In the 31 releases that lack DLLs of the host, no library needed one of those. That is too little to decide, and a mistake is easy to imagine: `Qt6WebSockets.dll` needs `Qt6Network.dll`, which OBS Studio has and a plugin that ships the first one may not ask for.
+
+Rule, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The list is made as above from October and November 2026, with seed 20270107. It has 3,689 addresses, and its SHA-256 is `b1c31280aa209f631fa1681f07ce3c58e70cdf1b43ab1e449166864083bb0141`. Repositories of the earlier lists can be in it again, with a newer release.
+- The first 3,000 places are looked at, or all if there are fewer. Every release counts in which this rule alone makes an error. pefile finds them, not rscleanpc.
+- *Host* and *own* are decided as in the first round.
+- The rule stays if there are at least three releases of the *own* kind and fewer of the *host* kind. If not, it goes, because a wrong error stops a build, and without the rule the DLL is still named in a warning.
+- The same releases are used for a second question. 0.3.0 and the new code check every one that has Windows files. Every difference between the reports is read and explained from the files.
+
 ## What is left for 1.0
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
