@@ -927,6 +927,46 @@ Results, 27 December. 1,337 of the 6,000 addresses no longer exist. There were o
 - `UEPrereqSetup_x64.exe` of Unreal Engine 5 was in none of these packages, so nobody has looked into it. A game that needs one of those DLLs and has that installer still gets an error.
 - `DXSETUP.exe`, which some games bring along, is not known either. Of the five releases in all rounds that lack a DLL of the old DirectX, the other three have no installer at all.
 
+## Are the notes right? 0.3.8 on new releases
+
+The errors, the "why:" lines and the "fix:" lines have each had a round of their own. The lines under "not checked" never had one. They matter when a report has no error, because they say what a clean result does not cover.
+
+### The installer of Unreal Engine 5
+
+27 December, before the round. `UEPrereqSetup_x64.exe` was fetched from four releases made with Unreal Engine 5.3, 5.4, 5.5 and 5.5, and unpacked with 7-Zip and msitools. Nothing was run. In all four a step named `InstallDirectX` carries nine DLLs of the old DirectX for x64 and x86. They are the same files in all four, and the same names as in the installer of Unreal Engine 4. Visual C++ is in it for both processors too. The small exe at the top of these games names the installer and asks "Would you like to install them now?". The one of 5.3 looks for `XINPUT1_3.DLL` and `vcruntime140_1.dll`. In those of 5.4 and 5.5 only `vcruntime140_1.dll` is left, but a new Windows does not have that one either, so the question comes there too.
+
+So a game with this installer gets a note about the old DirectX and no error now, like one made with Unreal Engine 4. The engine itself no longer needs those DLLs in 5.4 and 5.5: the two games that were read load `XINPUT1_4.dll`. A plugin may still need them. Versions 5.0 to 5.2 and those after 5.5 were not looked at.
+
+### The rule
+
+Written down on 27 December and put into this repository before any of these releases was opened, apart from what is said at the end of this list:
+
+- The list comes from GH Archive, April to June 2025, which no earlier sample used. That is 2,182 hours, because two of 12 June are not in the archive. Only the newest release of each repository in that time counts. One zip of 5 KB to 2 GB is taken from it whose name mentions no other system, no server, no source and no symbols. Names with "win" come first, then those with "64", then the first by name. Of several zips with the same size and the same name except for numbers only the first counts. Earlier lists did not look at the size, so of all games in a `Windows.zip` they had one.
+- No repository is left out. An older release of a project from an earlier sample can come back, and that does no harm, because no sample looked at these lines or for the installers of DirectX.
+- The list is sorted by repository and shuffled by Python's `random` with seed 20270111. It has 45,623 addresses, and the SHA-256 of the addresses is `7e50e0d12ec3ba484db578c1124966c38ae952215a25d07759b30cb8280048b7`.
+- The names of the files in each zip decide its group, as in the last samples. The first 40 Unity, 40 Unreal, 40 Godot and 100 small-engine releases are taken, and the first 80 others with a Windows program or DLL. Zips over 300 MB only count for Unreal. The sample ends at place 8,000 if a group is not full by then. A zip that cannot be downloaded or read is counted and not replaced.
+
+For the lines under "not checked":
+
+- Every zip is checked with the code of this commit and without any option. A script with pefile and dnfile, which knows nothing of rscleanpc except its two lists of names, works out each line again: the numbers, the example and the reason. It also says when a line should be there and is not. Where the two differ, the files are read.
+- A line is *wrong* if a number, a name or a reason in it is not true. It is *missing* if the files give a reason for it and the report says nothing.
+- If more than 1 in 50 lines are wrong or missing, a second round follows with releases that nobody has opened. Every cause is corrected, with a failing test first.
+- A line that has fewer than five cases in the sample is only as well tested as that, and the results say so.
+
+For `DXSETUP.exe` and `dxwebsetup.exe`, Microsoft's installers of the old DirectX:
+
+- The names of the files are read for every zip in the whole list, not only up to place 8,000. Every release with one of the two is downloaded, up to 2 GB, and checked. The sample above shows how many games need such a DLL at all.
+- What counts is a release in which the report names a missing DLL of the old DirectX and one of the two installers is in the package. Copies of one program count once.
+- With three or more of them the installer is treated like `vc_redist`: a warning in place of the error, and a note if a program names the installer. With fewer the result is written down here and nothing changes.
+- `DXSETUP.exe` installs what is in the `.cab` files next to it, and Microsoft [tells developers to leave out those that they do not need](https://learn.microsoft.com/windows/win32/dxtecharts/directx-setup-for-game-developers). So it only counts for a DLL whose `.cab` is there. `dxwebsetup.exe` downloads all of them.
+
+Two doubts came up while the script was written. They stay in the code for the measurement:
+
+- "625 .NET files: rscleanpc does not look at the native DLLs they call" counts only files without native code. The package behind that number, which is not in the sample, has 135 more .NET files that were compiled in advance, and nobody looks at what those call either.
+- "Drivers or boot programs" goes by one field in the header of a file. A normal DLL can have the same value there.
+
+While Unreal Engine 5 was searched for, the names of the files in 957 zips over 60 MB from the first six days of April had been read. Two of them have `dxwebsetup.exe`, both visual novels with the same engine, and five have `UEPrereqSetup_x64.exe`. None of the 957 was checked with rscleanpc.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
