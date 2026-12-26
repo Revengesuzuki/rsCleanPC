@@ -791,6 +791,8 @@ Results, 26 December. The 60th was at place 145.
 
 The first try showed why a developer's PC is no test: the program without its runtime started, because some other program had the DLL in a folder of `PATH`.
 
+The job was run again for 0.3.3 on 26 December. All 14 programs gave the results in the table.
+
 After these changes the 120 arm64 releases have the same 14 with errors, and warnings in 9.
 
 ## .NET programs
