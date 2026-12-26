@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.2
+      - uses: Revengesuzuki/rsCleanPC@v0.3.3
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.2
+      - uses: Revengesuzuki/rsCleanPC@v0.3.3
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.2
+      - uses: Revengesuzuki/rsCleanPC@v0.3.3
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.2
+      - uses: Revengesuzuki/rsCleanPC@v0.3.3
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.2
+      - uses: Revengesuzuki/rsCleanPC@v0.3.3
         id: nothing
         continue-on-error: true
         with:
@@ -171,7 +171,14 @@ jobs:
           # its DLL needs the missing runtime, and that is worth a note but not a warning
           & build/Release/rscleanpc.exe --fail-on-warnings start/cases/dataonly
           if ($LASTEXITCODE) { $bad++ }
-          if ($bad) { exit $bad }
+          foreach ($path in "\\?\$PWD\start\cases\shipped", "\\localhost\$("$PWD".Replace(":", "$"))\start\cases\shipped") {
+            $text = & build/Release/rscleanpc.exe $path 2>&1 | Out-String
+            if ($LASTEXITCODE) { $bad++; "${path}: $LASTEXITCODE $text" }
+          }
+          # half of a character, which Windows allows in an argument
+          $text = & build/Release/rscleanpc.exe ([string][char]0xD83C) 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 2 -or $text -notmatch "an argument is not valid text") { $bad++; "half of a character: $LASTEXITCODE $text" }
+          exit $bad
       # The container has .NET Framework 4.8 and no other .NET. All programs that do not start get a warning or an error.
       - shell: pwsh
         run: |

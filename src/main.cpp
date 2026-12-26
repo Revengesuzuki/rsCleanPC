@@ -59,6 +59,17 @@ std::vector<uint8_t> readFile(const std::filesystem::path& path) {
   return bytes;
 }
 
+// Windows finds nothing behind a path of 260 characters or more, unless it starts with these signs.
+std::filesystem::path longPath(const std::filesystem::path& path) {
+#ifdef _WIN32
+  const std::wstring full = std::filesystem::absolute(path).wstring();
+  if (full.starts_with(L"\\\\?\\") || full.starts_with(L"\\\\.\\")) return full;
+  return full.starts_with(L"\\\\") ? L"\\\\?\\UNC" + full.substr(1) : L"\\\\?\\" + full;
+#else
+  return path;
+#endif
+}
+
 std::string token() {
   std::random_device random;
   return "rscleanpc-" + std::to_string(random()) + std::to_string(random());
@@ -111,7 +122,7 @@ int run(const std::vector<std::string>& args) {
   }
   if (input.empty()) return wrong("no folder or zip file given");
   try {
-    const std::filesystem::path path(std::u8string(input.begin(), input.end()));
+    const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
     if (!std::filesystem::exists(path)) return wrong(input + " does not exist");
     const Package package = std::filesystem::is_directory(path) ? readFolder(path) : readZip(readFile(path));
     const Report report = check(package, options);

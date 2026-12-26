@@ -2,6 +2,10 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.3, 26 December 2026
+
+- On Windows, a release with a path of 260 characters or more ended with exit code 2. The message said that the system cannot find the path, or that the folder does not exist.
+
 ## 0.3.2, 26 December 2026
 
 - A 32-bit program from Visual C++ 6 that loads a DLL later ended with exit code 2. The names of the functions that it takes from that DLL could not be read.

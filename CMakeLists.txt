@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.3.2 LANGUAGES CXX)
+project(rsCleanPC VERSION 0.3.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,35 +45,19 @@ if(BUILD_TESTING)
     add_test(NAME ${name} COMMAND ${name})
   endforeach()
   set_tests_properties(test_hostile PROPERTIES TIMEOUT 60)
-  add_test(NAME bad_option COMMAND rscleanpc --windows 7 .)
-  set_tests_properties(bad_option PROPERTIES PASS_REGULAR_EXPRESSION "unknown Windows version 7")
-  add_test(NAME nothing_to_check COMMAND rscleanpc ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-  set_tests_properties(nothing_to_check PROPERTIES PASS_REGULAR_EXPRESSION "nothing was checked")
-
-  add_test(NAME single_program COMMAND rscleanpc ${CMAKE_CURRENT_BINARY_DIR}/releases/bad/app.exe)
-  set_tests_properties(single_program PROPERTIES FIXTURES_REQUIRED releases PASS_REGULAR_EXPRESSION "not a complete zip file. A single program can only be checked together with its folder")
-
-  add_test(NAME allow_without_extension COMMAND rscleanpc --allow vcruntime140 --windows 11 ${CMAKE_CURRENT_BINARY_DIR}/releases/bad)
-  set_tests_properties(allow_without_extension PROPERTIES FIXTURES_REQUIRED releases PASS_REGULAR_EXPRESSION "allowed: vcruntime140.dll.*Windows 11 21H2 and later: 0 errors")
-
-  add_test(NAME skip COMMAND rscleanpc --skip own.dll --skip "a*.EXE" ${CMAKE_CURRENT_BINARY_DIR}/releases/bad)
-  set_tests_properties(skip PROPERTIES FIXTURES_REQUIRED releases PASS_REGULAR_EXPRESSION "skipped: own.dll .1 file.\nskipped: a.*EXE .1 file.\nnothing was checked")
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)
   set(releases ${CMAKE_CURRENT_BINARY_DIR}/releases)
   file(MAKE_DIRECTORY ${releases})
   add_test(NAME make_release COMMAND make_release ${releases})
-  set_tests_properties(make_release PROPERTIES FIXTURES_SETUP releases)
   foreach(name good bad)
     add_test(NAME zip_${name} COMMAND ${CMAKE_COMMAND} -E tar cf ${name}.zip --format=zip ${name} WORKING_DIRECTORY ${releases})
-    set_tests_properties(zip_${name} PROPERTIES DEPENDS make_release FIXTURES_SETUP releases)
-    add_test(NAME ${name}_folder COMMAND rscleanpc ${releases}/${name})
-    add_test(NAME ${name}_zip COMMAND rscleanpc ${releases}/${name}.zip)
-    set_tests_properties(${name}_folder ${name}_zip PROPERTIES FIXTURES_REQUIRED releases)
+    set_tests_properties(zip_${name} PROPERTIES DEPENDS make_release)
   endforeach()
-  set_tests_properties(good_folder good_zip PROPERTIES PASS_REGULAR_EXPRESSION "2 files checked .*: 0 errors, 0 warnings\n")
-  set_tests_properties(bad_folder bad_zip PROPERTIES PASS_REGULAR_EXPRESSION "app.exe -> (bad/)?own.dll -> vcruntime140.dll.*: 1 error, 0 warnings\n")
+  set_tests_properties(make_release zip_good zip_bad PROPERTIES FIXTURES_SETUP releases)
+  add_test(NAME command COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:rscleanpc> -DRELEASES=${releases} -DVERSION=${PROJECT_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/command.cmake)
+  set_tests_properties(command PROPERTIES FIXTURES_REQUIRED releases)
 endif()
 
 if(RSCLEANPC_FUZZ)

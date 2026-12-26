@@ -18,7 +18,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cmake -S . -B build -DRSCLEANPC_SANITIZE=ON
+      # -O1, because -O3 with the sanitizers takes a minute longer to compile. The action below is built with -O3.
+      - run: cmake -S . -B build -DRSCLEANPC_SANITIZE=ON -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
       - uses: ./
