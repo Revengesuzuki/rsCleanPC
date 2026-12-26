@@ -96,6 +96,8 @@ if(got_out STREQUAL first)
 endif()
 expect(1 "::error title=rsCleanPC::app.exe will not start: .*${github}" "" --github bad)
 
+expect(0 "${clean}" "" ./skip/../good/)
+
 # names that are not in the system's old code page, and a path that is longer than 260 characters
 copy(bad "${odd}/${odd}" "${odd}/${odd}")
 expect(1 "error: ${odd}/app.exe will not start: .*" "" "${odd}")
