@@ -113,6 +113,33 @@ static void missingDll() {
   }
 }
 
+// A plugin without its program lacks every DLL of that program. That is one problem and not fifteen.
+static void manyMissingDlls() {
+  std::vector<Dll> needs;
+  for (char c = 'a'; c < 'a' + 15; c++) needs.push_back({std::string("host_") + c + ".dll", {"x"}});
+  Pack p;
+  p.with("plugin.dll", dll({{"run", ""}}, needs));
+  const Report r = check(p);
+  CHECK(only(r).error && only(r).dlls.size() == 15 && only(r).dlls.front() == "host_a.dll" && only(r).dlls.back() == "host_o.dll");
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.starts_with("error: plugin.dll will not load: host_a.dll, host_b.dll, "));
+  CHECK(s.find(" and 5 more are missing\n  why: They are not in the package and not part of Windows 10 22H2.\n  fix: Put them next to plugin.dll. If the program that loads this DLL brings them, use --allow host_a.dll ") != std::string::npos);
+  CHECK(s.find(" --allow host_n.dll --allow host_o.dll\n") != std::string::npos);  // no name gets lost
+  CHECK(s.find("1 error, 0 warnings") != std::string::npos && std::count(s.begin(), s.end(), '\n') == 6);
+
+  // those with another advice, another way or other programs stay on their own
+  Pack q;
+  q.with("app.exe", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}, {"libgcc_s_seh-1.dll", {"x"}}, {"nvcuda.dll", {"x"}}, {"own.dll", {"run"}}, {"both.dll", {"x"}}}));
+  q.with("own.dll", dll({{"run", ""}}, {{"three.dll", {"x"}}})).with("tool.exe", exe({{"both.dll", {"x"}}}));
+  std::vector<std::vector<std::string>> groups;
+  for (const Finding& f : check(q).findings) groups.push_back(f.dlls);
+  std::sort(groups.begin(), groups.end());
+  CHECK((groups == std::vector<std::vector<std::string>>{{"both.dll"}, {"libgcc_s_seh-1.dll", "libstdc++-6.dll"}, {"nvcuda.dll"}, {"one.dll", "two.dll"}, {"three.dll"}}));
+  const std::string t = textReport(check(q), {}, false);
+  CHECK(t.find("libgcc_s_seh-1.dll and libstdc++-6.dll are missing\n") != std::string::npos && t.find("\n  fix: Link with -static, or put them next to app.exe.\n") != std::string::npos);
+  CHECK(t.find("\n  how: app.exe -> own.dll -> three.dll\n") != std::string::npos);
+}
+
 static void pluginProblemsAreWarnings() {
   Pack p;
   p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}}));
@@ -1081,6 +1108,7 @@ int main() {
   missingRuntime();
   runtimeOfAPlugin();
   missingDll();
+  manyMissingDlls();
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
   aPluginMayUseItsProgram();
