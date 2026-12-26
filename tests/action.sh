@@ -79,6 +79,9 @@ expect 0 "${built}  app${n}${clean}" "path=  app"
 put good "square/app [x64] 1.2"
 expect 0 "${built}square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] 1.2"
 expect 0 "${built}square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] *"
+put good "twice/app [x64] [beta] 1.2"
+put good "twice/app _x64] _beta] 1.2"
+expect 0 "${built}twice/app \[x64\] \[beta\] 1.2${n}${clean}" "path=twice/app [x64] [beta] *"
 
 # the other inputs. The files next to the script must not take the place of a *.
 touch "$work/other.exe" "$work/other.dll"

@@ -32,9 +32,10 @@ Report everyKind(size_t count, bool library, size_t programs, bool all = true) {
   r.checked = 2, r.programs = library ? 0 : programs;
   const auto finding = [&](Rule rule, bool error, const std::string& detail = "", const std::string& has = "", const std::string& first = "x.dll") {
     Finding f;
-    f.rule = rule, f.error = error, f.detail = detail, f.has = has, f.wants = "x64", f.dlls = dlls(count, first);
+    f.rule = rule, f.error = error, f.detail = detail, f.has = has, f.wants = rule == Rule::olderRuntime || rule == Rule::mutexCrash ? "14.44" : "x64", f.dlls = dlls(count, first);
     f.chain = library ? Names{"own.dll", first} : Names{"app.exe", first};
     f.programs = f.neededBy = {f.chain[0]};
+    if (library) f.dllUsers = f.neededBy;
     if (programs > 1) f.programs.insert("tool.exe");
     if (programs > 2) {
       f.chain.insert(f.chain.begin() + 1, "lib/between.dll");
@@ -49,12 +50,29 @@ Report everyKind(size_t count, bool library, size_t programs, bool all = true) {
   finding(Rule::missingFunction, true, "f, g"), finding(Rule::missingFunction, false, "f", "Windows");
   finding(Rule::wrongProcessor, true, "lib/x.dll", "x86");
   for (const char* where : {"lib/x.dll", "x.dll"}) finding(Rule::otherFolder, true, where), finding(Rule::otherFolder, false, where);
+  // the same when DLLs need them, and in a folder of their own
+  for (bool two : {false, true})
+    for (const char* dll : {"vcruntime140.dll", "msvcr120.dll", "libgcc_s_seh-1.dll"})
+      for (bool installer : {false, true}) {
+        const bool visual = dll[0] != 'l';
+        if (installer && !visual) continue;
+        finding(visual ? Rule::missingRuntime : Rule::missingDll, visual ? !installer : true, installer ? "vc_redist.x64.exe" : "", "", dll);
+        Finding& f = r.findings.back();
+        f.dllUsers = {"lib/own.dll"}, f.twoFolders = two;
+        if (two) f.programs.clear();
+        if (count > 1) f.neededBy.insert("lib/own.dll"), f.together = {{"n1.dll", f.dlls[0]}, {"n2.dll", two ? f.dlls[1] : f.dlls[0]}};
+      }
   finding(Rule::someWindows, false, "Windows 11 25H2"), finding(Rule::someWindows, false, "Windows 11 25H2", "", "vulkan-1.dll"), finding(Rule::someWindows, false, "Windows 11 25H2", "", "python3.dll");
   if (!all) return r;
   finding(Rule::debugRuntime, true), finding(Rule::debugRuntime, false), finding(Rule::debugRuntime, false, "shipped");
   finding(Rule::olderRuntime, false, "14.36 but 14.44"), finding(Rule::mutexCrash, true, "14.34"), finding(Rule::mutexCrash, false, "14.34");
   finding(Rule::qtPlugin, false), finding(Rule::sideBySide, false, "", "", "msvcr90.dll");
   finding(Rule::dotNetReference, false);
+  for (const char* dll : {"msvcr90.dll", "vcruntime140d.dll"}) {
+    finding(dll[0] == 'm' ? Rule::sideBySide : Rule::debugRuntime, false, "", "", dll);
+    r.findings.back().dllUsers = {"lib/own.dll"};
+    if (count > 1) r.findings.back().dllUsers.insert("lib/more.dll"), r.findings.back().twoFolders = true;
+  }
   for (const char* why : {"program", "settings", "runtime"}) finding(Rule::dotNetFile, true, why);
   finding(Rule::dotNetFile, false, "app.deps.json");
   finding(Rule::dotNet, false, ".NET 8.0 Runtime"), finding(Rule::dotNet, false, ".NET Framework 4.8.1", "4.8"), finding(Rule::dotNet, false, ".NET Framework 3.5", "4.8");

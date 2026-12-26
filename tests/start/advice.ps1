@@ -38,6 +38,38 @@ Build java "/MT", "/DUSE_JVM", "/I$java\include", "/I$java\include\win32" "$java
 Copy-Item "$cases/java" "$cases/java_server" -Recurse
 Copy-Item "$cases/java" "$cases/java_both" -Recurse
 
+# the program asks for two DLLs of the runtime, and one of them for a third
+Build cpp "/MD", "/EHsc", "/d2FH4-", "/DUSE_CPP"
+$crt = "$redist/Microsoft.VC143.CRT"
+Ship cpp cpp_two "$crt/msvcp140.dll", "$crt/vcruntime140.dll"
+Ship cpp cpp_three "$crt/msvcp140.dll", "$crt/vcruntime140.dll", "$crt/vcruntime140_1.dll"
+
+# in which folder Windows looks for what a plugin needs
+$text = & cl /nologo /LD /MD /O1 /DPLUGIN tests/start/advice.cpp /Foadvice/plugin.obj /Feadvice/plugin.dll 2>&1 | Out-String
+if ($LASTEXITCODE) { $bad++; $text }
+foreach ($kind in "plain", "altered") {
+  Build $kind "/MT", "/DUSE_PLUGIN", $(if ($kind -eq "altered") { "/DALTERED" } else { "/DPLAIN" })
+  New-Item -ItemType Directory "$cases/$kind/plugins" | Out-Null
+  Copy-Item advice/plugin.dll "$cases/$kind/plugins"
+  Ship $kind "${kind}_program" "$crt/vcruntime140.dll"
+  Copy-Item "$cases/$kind" "$cases/${kind}_beside" -Recurse
+  Copy-Item "$crt/vcruntime140.dll" "$cases/${kind}_beside/plugins"
+}
+
+# a DLL for x86 that has only data, which an x64 program imports from. Then with a function, and with one that Windows calls first.
+$x86 = "$($env:VCToolsInstallDir)bin/Hostx64/x86/cl.exe"
+& $x86 /nologo /c /DDATA tests/start/advice.cpp /Foadvice/data.obj
+& $x86 /nologo /c /DDATA /DCODE tests/start/advice.cpp /Foadvice/code.obj
+"data", "data_code", "data_start" | ForEach-Object { New-Item -ItemType Directory "advice/$_" -Force | Out-Null }
+link /nologo /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data/data.dll advice/data.obj
+link /nologo /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data_code/data.dll advice/code.obj
+link /nologo /DLL /ENTRY:start /NODEFAULTLIB /MACHINE:X86 /OUT:advice/data_start/data.dll advice/code.obj
+"LIBRARY data.dll`nEXPORTS`n value DATA" | Set-Content advice/value.def
+lib /nologo /machine:x64 /def:advice/value.def /out:advice/value.lib | Out-Null
+Build data "/MT", "/DUSE_DATA" "advice/value.lib"
+"data_code", "data_start" | ForEach-Object { Ship data $_ "advice/$_/data.dll" }
+Copy-Item advice/data/data.dll "$cases/data"
+
 # is there a way to /MT that the reports leave out?
 foreach ($option in "/clr", "/ZW") {
   $text = & cl /nologo /c /MT $option "/AI$winmd" "/AI$($env:VCToolsInstallDir)lib\x86\store\references" "/D$(if ($option -eq "/ZW") { "USE_CX" } else { "USE_CLI" })" tests/start/advice.cpp /Foadvice/refused.obj 2>&1 | Out-String
@@ -54,6 +86,10 @@ $expected = [ordered]@{
   cx = "fails 1", "There is no static version of vccorlib140.dll"; cx_ship = "starts 0", "0 errors, 0 warnings"
   p2p = "fails 0", "/DELAYLOAD"; p2p_later = "starts 0", "--allow p2p.dll"
   java = "fails 1", "PATH"; java_server = "fails 1", "PATH"; java_both = "starts 1", "PATH"
+  cpp = "fails 1", "together with vcruntime140_1.dll, which msvcp140.dll needs"; cpp_two = "fails 1", "msvcp140.dll -> vcruntime140_1.dll"; cpp_three = "starts 0", "0 errors, 0 warnings"
+  plain = "fails 0", "next to the program and next to plugins/plugin.dll"; plain_program = "starts 0", "0 errors, 0 warnings"; plain_beside = "fails 0", "0 errors, 0 warnings"
+  altered = "fails 0", "next to the program and next to plugins/plugin.dll"; altered_program = "fails 0", "0 errors, 0 warnings"; altered_beside = "starts 0", "0 errors, 0 warnings"
+  data = "starts 0", "0 errors, 0 warnings"; data_code = "fails 1", "data.dll is for x86, not for x64"; data_start = "fails 1", "data.dll is for x86, not for x64"
 }
 @'
 @echo off

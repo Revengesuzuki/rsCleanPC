@@ -138,7 +138,7 @@ static void manyMissingDlls() {
   more.with("a.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"rare.dll", {"x"}, true}, {"rarer.dll", {"x"}, true}, {"vcruntime140.dll", {"memcpy"}}})).with("b.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}}));
   const std::string m = textReport(check(more), {}, false);
   CHECK(check(more).errors() == 2 && m.find("error: a.dll will not load: vcruntime140.dll is missing\n") != std::string::npos && m.find("error: b.dll will not load: libstdc++-6.dll is missing\n") != std::string::npos);
-  CHECK(m.find("put it next to a.dll. If the program that loads this DLL brings it, use --allow vcruntime140.dll\n") != std::string::npos);
+  CHECK(m.find("Put it next to a.dll. Or link the runtime into a.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust). If the program that loads this DLL brings it, use --allow vcruntime140.dll\n") != std::string::npos);
   CHECK(m.find("warning: a.dll and 1 more DLL may not load: host.dll is missing\n") != std::string::npos && m.find("The program that loads these DLLs would have to bring it.\n") != std::string::npos);
   CHECK(m.find("warning: 2 DLLs are missing, but no program needs them to start\n  rare.dll, needed by a.dll\n  rarer.dll, needed by a.dll\n") != std::string::npos);
   CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
@@ -167,7 +167,7 @@ static void manyMissingDlls() {
   std::sort(groups.begin(), groups.end());
   CHECK((groups == std::vector<std::vector<std::string>>{{"both.dll"}, {"libgcc_s_seh-1.dll", "libstdc++-6.dll"}, {"nvcuda.dll"}, {"one.dll", "two.dll"}, {"three.dll"}}));
   const std::string t = textReport(check(q), {}, false);
-  CHECK(t.find("libgcc_s_seh-1.dll and libstdc++-6.dll are missing\n") != std::string::npos && t.find("\n  fix: Link with -static, or put them next to app.exe.\n") != std::string::npos);
+  CHECK(t.find("libgcc_s_seh-1.dll and libstdc++-6.dll are missing\n") != std::string::npos && t.find("\n  fix: Link with -static, or put them next to app.exe, together with libwinpthread-1.dll, which libgcc_s_seh-1.dll needs in MSYS2.\n") != std::string::npos);
   CHECK(t.find("\n  how: app.exe -> own.dll -> three.dll\n") != std::string::npos);
 }
 
@@ -458,6 +458,32 @@ static void wrongProcessor() {
   for (const Finding& f : r.findings) CHECK(f.detail == (f.chain.front() == "a/app.exe" ? "lib32/own.dll" : "lib64/own.dll") && f.programs.size() == 1);
 }
 
+// The DLL with the data of ICU for x64 was built for x86 for years. Windows loads one like that, see advice.ps1.
+static void dataForAnyProcessor() {
+  PeBuilder data;
+  data.is64 = false, data.sizeOfCode = data.startCode = 0, data.isDll = true, data.exports = {{"value", ""}};
+  const auto rule = [](const PeBuilder& b, uint16_t machine = 0) {
+    PeBuilder app;
+    app.machine = machine, app.dlls = {{"data.dll", {"value"}}};
+    const Report r = check(Pack().with("app.exe", app.build()).with("data.dll", PeBuilder(b).build()));
+    return r.findings.empty() ? "none" : r.findings[0].rule == Rule::wrongProcessor ? "wrong" : "other";
+  };
+  CHECK(rule(data) == std::string("none"));
+  CHECK(rule(data, 0xAA64) == std::string("wrong"));  // not tried
+  PeBuilder code = data, imports = data, program = data, arm = data, lacks = data;
+  imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
+  for (uint32_t n : {1u, 0x80000000u}) {
+    code.startCode = n, code.sizeOfCode = 0;
+    CHECK(rule(code) == std::string("wrong"));
+    code.startCode = 0, code.sizeOfCode = n;
+    CHECK(rule(code) == std::string("wrong"));
+  }
+  CHECK( rule(imports) == std::string("wrong") && rule(program) == std::string("wrong") && rule(arm) == std::string("wrong") && rule(lacks) == std::string("other"));
+  PeBuilder app;
+  app.is64 = false, app.dlls = {{"data.dll", {"value"}}}, data.is64 = true;
+  CHECK(only(check(Pack().with("app.exe", app.build()).with("data.dll", data.build()))).rule == Rule::wrongProcessor);
+}
+
 // An x64 plugin is not loaded by an x86 program, so the DLLs next to that program say nothing.
 static void pluginForAnotherProgram() {
   PeBuilder x86;
@@ -550,7 +576,7 @@ static void adviceFollowsTheMakers() {
 
   // OpenMP, C++ AMP and C++/CLI only work with the DLLs of the runtime
   CHECK(has(report({{"vcomp140.dll", {"x"}}}), "\n  fix: Put it next to app.exe. There is no static version of vcomp140.dll.\n"));
-  CHECK(has(report({{"vcamp140.dll", {"x"}}, {"vcomp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), "\n  fix: Put them next to app.exe. There is no static version of vcamp140.dll and vcomp140.dll.\n"));
+  CHECK(has(report({{"vcamp140.dll", {"x"}}, {"vcomp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), " There is no static version of vcamp140.dll and vcomp140.dll.\n"));
   CHECK(has(report({{"vcruntime140.dll", {"x"}}}), "\n  fix: Either link the runtime into your program (/MT in Visual C++, crt-static in Rust), or put it next to app.exe.\n"));
   PeBuilder cli;
   cli.isDll = cli.dotNet = cli.mixed = true;
@@ -562,7 +588,9 @@ static void adviceFollowsTheMakers() {
   Pack later;
   later.with("app.exe", exe({{"vcruntime140.dll", {"x"}}})).with("wrapper.dll", cli.build());
   CHECK(has(textReport(check(later), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and wrapper.dll is built with it.\n"));
-  p.with("other.dll", cli.build()).with("third.dll", cli.build());
+  p.with("other.dll", cli.build());
+  CHECK(has(textReport(check(p), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and other.dll and 1 more are built with it.\n"));
+  p.with("third.dll", cli.build());
   CHECK(has(textReport(check(p), {}, false), "\n  fix: Put it next to app.exe. C++/CLI does not allow /MT, and other.dll and 2 more are built with it.\n"));
   p.with("vc_redist.x64.exe", exe({}));
   CHECK(has(textReport(check(p), {}, false), "\n  fix: Tell users to run it first, or put it next to app.exe. C++/CLI does not allow /MT"));
@@ -574,7 +602,7 @@ static void adviceFollowsTheMakers() {
   const std::string side = textReport(check(Pack().with("old.dll", old.build())), {}, false);
   CHECK(has(side, "\n  fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to old.dll. C++/CLI does not allow /MT, and old.dll is built with it.\n"));
   old.dotNet = old.mixed = false;
-  CHECK(has(textReport(check(Pack().with("old.dll", old.build())), {}, false), "\n  fix: Link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to old.dll.\n"));
+  CHECK(has(textReport(check(Pack().with("old.dll", old.build())), {}, false), "\n  fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to old.dll. Or link the runtime into old.dll, if you build it yourself (/MT).\n"));
 
   // Next to the program these DLLs do not work, and without a manifest not at all. Tried in windows.yml as nomanifest, beside90 and folder90.
   CHECK(has(report({{"msvcr90.dll", {"x"}}}), "\n  fix: Either link the runtime into your program (/MT), or put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. A manifest in the program has to name it.\n"));
@@ -588,7 +616,7 @@ static void adviceFollowsTheMakers() {
   CHECK(sideBySideAssembly("msvcm90.dll") == "Microsoft.VC90.CRT" && sideBySideAssembly("mfcm80u.dll") == "Microsoft.VC80.MFC" && sideBySideAssembly("msvcr100.dll").empty() && sideBySideAssembly("app.dll").empty());
 
   // the compiler refuses /MT with /ZW, see advice.ps1
-  CHECK(has(report({{"vccorlib140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), "\n  fix: Put them next to app.exe. There is no static version of vccorlib140.dll.\n"));
+  CHECK(has(report({{"vccorlib140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}), "\n  fix: Put them next to app.exe, together with msvcp140.dll and vcruntime140_1.dll, which vccorlib140.dll needs. There is no static version of vccorlib140.dll.\n"));
 
   CHECK(hasNoStaticVersion("mfcm140u.dll") && !hasNoStaticVersion("mfc140u.dll") && !hasNoStaticVersion("vcompany.dll"));
 
@@ -602,19 +630,157 @@ static void adviceFollowsTheMakers() {
 
   // the last D3DX may be shipped, the rest of the old DirectX may not
   CHECK(has(report({{"d3dx9_43.dll", {"x"}}}), "\n  fix: Put the copy from the NuGet package Microsoft.DXSDK.D3DX next to app.exe. Or say in your README that users need the DirectX End-User Runtime (June 2010), and use --allow d3dx9_43.dll\n"));
-  for (const char* n : {"d3dx9_42.dll", "d3dx10_42.dll", "d3dx11_42.dll", "d3dcompiler_33.dll", "d3dcompiler_43.dll", "d3dcsx_43.dll", "xapofx1_5.dll", "xinput1_3.dll"})
+  for (const char* n : {"d3dx9_42.dll", "d3dx10_42.dll", "d3dx11_42.dll", "d3dcompiler_33.dll", "d3dcompiler_42.dll", "d3dcsx_43.dll", "xapofx1_5.dll", "xinput1_3.dll"})
     CHECK(has(report({{n, {"x"}}}), "\n  fix: Say in your README that users need the DirectX End-User Runtime (June 2010), and use --allow " + std::string(n) + "\n"));
-  for (const char* n : {"d3dx9d_43.dll", "d3dx10d_43.dll", "d3dx11d_43.dll", "d3dcompiler_32.dll", "d3dcompiler_44.dll", "d3dcompiler_46.dll", "d3dcompiler_5.dll", "d3dcompiler_430.dll"}) CHECK(installedBy(n).who.empty());
+  for (const char* n : {"d3dx9d_43.dll", "d3dx10d_43.dll", "d3dx11d_43.dll", "d3dcompiler_32.dll", "d3dcompiler_44.dll", "d3dcompiler_46.dll", "d3dcompiler_5.dll", "d3dcompiler_430.dll", "videodecoder40.dll"}) CHECK(installedBy(n).who.empty());
   for (const char* n : {"d3dx9_43.dll", "d3dx10_43.dll", "d3dx11_43.dll"}) CHECK(installedBy(n).package == "Microsoft.DXSDK.D3DX" && installedBy(n).mayShip);
   for (const char* n : {"nvcuvid.dll", "nvml.dll", "nvofapi.dll", "nvofapi64.dll"}) CHECK(installedBy(n).who == "an NVIDIA graphics driver");
-  for (const char* n : {"libgfortran-5.dll", "libquadmath-0.dll", "libssp-0.dll", "libatomic-1.dll"}) CHECK(has(report({{n, {"x"}}}), "\n  fix: Link with -static, or put it next to app.exe.\n"));
+  for (const char* n : {"libgfortran-5.dll", "libquadmath-0.dll", "libssp-0.dll", "libatomic-1.dll"}) CHECK(has(report({{n, {"x"}}}), "\n  fix: Link with -static, or put it next to app.exe"));
 
   // a DLL of Windows is not for shipping, and a newer Windows does not always have it
   CHECK(has(report({{"directsr.dll", {"x"}}}), "\n  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).\n"));
   CHECK(has(report({{"p2p.dll", {"x"}}}), "\n  fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or do without it. Windows 11 25H2 does not have it.\n"));
   CHECK(has(report({{"directsr.dll", {"x"}, true}}), "\n  fix: If the program works without it, use --allow directsr.dll. If not, raise the oldest Windows you support (--windows).\n"));
   CHECK(has(report({{"p2p.dll", {"x"}, true}}), "\n  fix: If the program works without it, use --allow p2p.dll. Windows 11 25H2 does not have it.\n"));
-  CHECK(has(report({{"directml.dll", {"x"}}}, 17134), "\n  fix: Ship the copy from the NuGet package Microsoft.AI.DirectML, or raise the oldest Windows you support (--windows).\n"));
+  CHECK(has(report({{"directml.dll", {"x"}}}, 17134), " 25H2.\n  fix: Ship the copy from the NuGet package Microsoft.AI.DirectML, or raise the oldest Windows you support (--windows).\n"));
+}
+
+// Following each "fix:" to the letter on 205 releases showed that these did not help.
+static void adviceThatWorks() {
+  const auto text = [](const Package& p) { return textReport(check(p), {}, false); };
+  const std::string msvc = " (/MT in Visual C++, crt-static in Rust)";
+
+  // Microsoft's msvcp140.dll for x64 needs vcruntime140_1.dll, and a program that uses the first need not ask for the second
+  const std::vector<Dll> cpp{{"msvcp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}};
+  Pack p;
+  p.with("app.exe", exe(cpp));
+  CHECK(has(text(p), "\n  fix: Either link the runtime into your program" + msvc + ", or put them next to app.exe, together with vcruntime140_1.dll, which msvcp140.dll needs.\n"));
+  p.with("vc_redist.x86.exe", exe({}));
+  CHECK(has(text(p), ", which msvcp140.dll needs.\n"));
+  // a copy that Windows would not find is no help
+  p.with("lib/vcruntime140_1.dll", dll({}));
+  CHECK(has(text(p), ", which msvcp140.dll needs.\n"));
+  Options one;
+  one.allowed = {"vcruntime140_1.dll"};
+  CHECK(has(textReport(check(p, one), one, false), ", or put them next to app.exe.\n\nallowed: vcruntime140_1.dll\n"));
+  p.with("vcruntime140_1.dll", dll({}));
+  CHECK(has(text(p), ", or put them next to app.exe.\n"));
+  std::vector<Dll> all = cpp;
+  all.push_back({"vcruntime140_1.dll", {"x"}});
+  CHECK(has(text(Pack().with("app.exe", exe(all))), ", or put them next to app.exe.\n"));
+  PeBuilder x86;
+  x86.is64 = false, x86.dlls = cpp;
+  CHECK(has(text(Pack().with("app.exe", x86.build())), ", or put them next to app.exe.\n"));
+  x86.is64 = true, x86.machine = 0xAA64;
+  CHECK(has(text(Pack().with("app.exe", x86.build())), ", or put them next to app.exe.\n"));
+  CHECK(has(text(Pack().with("app.exe", exe({{"mfc120u.dll", {"x"}}}))), " (/MT), or put it next to app.exe, together with msvcr120.dll, which mfc120u.dll needs.\n"));
+  CHECK(has(text(Pack().with("app.exe", exe({{"vcamp140.dll", {"x"}}}))),
+            "\n  fix: Put it next to app.exe, together with concrt140.dll, msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll, which vcamp140.dll needs. There is no static version of vcamp140.dll.\n"));
+
+  using Names = std::vector<std::string>;
+  CHECK((runtimeNeeds("mfc140deu.dll", 0x8664).empty() && runtimeNeeds("msvcr120.dll", 0x8664).empty() && runtimeNeeds("vcomp140.dll", 0x8664).empty() && runtimeNeeds("vcruntime140.dll", 0x8664).empty()));
+  CHECK((runtimeNeeds("atl110.dll", 0x14C).empty() && runtimeNeeds("msvcp90.dll", 0x14C).empty() && runtimeNeeds("vcomp120.dll", 0x14C).empty() && runtimeNeeds("own.dll", 0x14C).empty()));
+  CHECK((runtimeNeeds("vccorlib120.dll", 0x14C) == Names{"msvcr120.dll", "msvcp120.dll"} && runtimeNeeds("mfcm100u.dll", 0x14C) == Names{"msvcr100.dll", "mfc100u.dll"} && runtimeNeeds("msvcp110.dll", 0x8664) == Names{"msvcr110.dll"}));
+  CHECK((runtimeNeeds("msvcp140_1.dll", 0x8664) == Names{"vcruntime140.dll", "msvcp140.dll"} && runtimeNeeds("msvcp140_2.dll", 0x8664) == Names{"vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll"}));
+  CHECK((runtimeNeeds("msvcp140_codecvt_ids.dll", 0x8664) == Names{"vcruntime140.dll"} && runtimeNeeds("vcruntime140_threads.dll", 0x8664) == Names{"vcruntime140.dll"}));
+  CHECK((runtimeNeeds("concrt140.dll", 0x14C) == Names{"vcruntime140.dll", "msvcp140.dll"} && runtimeNeeds("mfcm140u.dll", 0x8664) == Names{"vcruntime140.dll", "vcruntime140_1.dll", "mfc140u.dll"}));
+  CHECK((runtimeNeeds("libwinpthread-1.dll", 0x8664).empty() && runtimeNeeds("libssp-0.dll", 0x8664).empty() && runtimeNeeds("libc++.dll", 0x8664).empty() && runtimeNeeds("libunwind.dll", 0x8664).empty()));
+  CHECK((runtimeNeeds("msvcp140.dll", 0x8664) == Names{"vcruntime140.dll", "vcruntime140_1.dll"} && runtimeNeeds("libquadmath-0.dll", 0x8664) == Names{"libgcc_s_seh-1.dll", "libwinpthread-1.dll"}));
+  CHECK((runtimeNeeds("libgomp-1.dll", 0x8664) == Names{"libwinpthread-1.dll"} && runtimeNeeds("libgfortran-5.dll", 0x14C) == Names{"libgcc_s_dw2-1.dll", "libquadmath-0.dll", "libwinpthread-1.dll"}));
+
+  // the same for MinGW, as MSYS2 builds these DLLs
+  const std::vector<Dll> gcc{{"libstdc++-6.dll", {"x"}}, {"libgcc_s_seh-1.dll", {"x"}}};
+  CHECK(has(text(Pack().with("app.exe", exe(gcc))), "\n  fix: Link with -static, or put them next to app.exe, together with libwinpthread-1.dll, which libgcc_s_seh-1.dll needs in MSYS2.\n"));
+  x86.is64 = false, x86.machine = 0, x86.dlls = {{"libstdc++-6.dll", {"x"}}};
+  CHECK(has(text(Pack().with("app.exe", x86.build())), ", together with libgcc_s_dw2-1.dll and libwinpthread-1.dll, which libstdc++-6.dll needs in MSYS2.\n"));
+  CHECK(has(text(Pack().with("app.exe", exe({{"libatomic-1.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}}))), "\n  fix: Link with -static, or put them next to app.exe, together with libgcc_s_seh-1.dll and libwinpthread-1.dll, which these need in MSYS2.\n"));
+  // another error already names it
+  Pack threads;
+  threads.with("app.exe", exe({gcc[0], gcc[1], {"libwinpthread-1.dll", {"x"}}, {"own.dll", {"x"}}})).with("own.dll", dll({{"x", ""}}, gcc));
+  CHECK(text(threads).find("together") == std::string::npos && has(text(threads), "\n  fix: Put them next to app.exe. Or link with -static, if you build every file that needs them yourself.\n"));
+
+  // /MT for the program is no use for a DLL that comes finished, such as one of Qt
+  Pack qt;
+  qt.with("app.exe", exe({{"own.dll", {"x"}}})).with("own.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"x"}}}));
+  CHECK(has(text(qt), "\n  fix: Put it next to app.exe. Or link the runtime into own.dll, if you build it yourself" + msvc + ".\n"));
+  qt.with("app.exe", exe({{"own.dll", {"x"}}, {"other.dll", {"x"}}, {"vcruntime140.dll", {"x"}}})).with("other.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"x"}}}));
+  CHECK(has(text(qt), "\n  fix: Put it next to app.exe. Or link the runtime into every file that needs it, if you build them all yourself" + msvc + ".\n"));
+  qt.with("vc_redist.x64.exe", exe({}));
+  CHECK(has(text(qt), "\n  fix: Tell users to run it first, or put it next to app.exe.\n"));
+  // what a plugin lacks is part of the same error
+  Pack later;
+  later.with("app.exe", exe({{"vcruntime140.dll", {"x"}}})).with("plugins/a.dll", dll({{"x", ""}}, cpp));
+  CHECK(has(text(later), "\n  fix: Put it next to app.exe, together with vcruntime140_1.dll, which msvcp140.dll needs. Or link the runtime into every file that needs it, if you build them all yourself" + msvc +
+                             ".\n  also: msvcp140.dll is missing too. It is not needed at the start, but plugins/a.dll needs it.\n"));
+  PeBuilder old;
+  old.isDll = true, old.exports = {{"x", ""}}, old.dlls = {{"msvcr90.dll", {"x"}}};
+  CHECK(has(text(Pack().with("app.exe", exe({{"own.dll", {"x"}}})).with("own.dll", old.build())),
+            "\n  fix: Put the folder Microsoft.VC90.CRT that comes with your compiler next to app.exe. A manifest in the program has to name it. Or link the runtime into own.dll, if you build it yourself (/MT).\n"));
+
+  // Windows looks in the folder of the program, and the other one is only used when the program asks for that. Tried in advice.ps1.
+  const std::string where = " next to the program and next to plugins/a.dll. How the program loads that file decides in which of the two Windows looks";
+  Pack plugin;
+  plugin.with("app.exe", exe({})).with("plugins/a.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"x"}}}));
+  CHECK(has(text(plugin), "\n  fix: Put it" + where + ". Or link the runtime into plugins/a.dll, if you build it yourself" + msvc + ".\n"));
+  // no program here can load this one, and a runtime for x86 next to an x64 program could even be the wrong one for it
+  PeBuilder other;
+  other.isDll = true, other.is64 = false, other.exports = {{"x", ""}}, other.dlls = {{"vcruntime140.dll", {"x"}}};
+  CHECK(has(text(Pack().with("app.exe", exe({})).with("plugins/a.dll", other.build())), "\n  fix: Put it next to plugins/a.dll. Or link"));
+  CHECK(has(text(Pack().with("app.exe", exe({})).with("x86/app.exe", PeBuilder(x86).build()).with("plugins/a.dll", other.build())), "\n  fix: Put it next to the program and next to plugins/a.dll. "));
+  PeBuilder any;
+  any.dotNet = true;
+  CHECK(has(text(Pack().with("app.exe", any.build()).with("plugins/a.dll", other.build())), "\n  fix: Put it next to the program and next to plugins/a.dll. "));
+  Pack beside;
+  beside.with("app.exe", exe({})).with("a.dll", dll({{"x", ""}}, cpp));
+  CHECK(has(text(beside), "\n  fix: Put them next to a.dll, together with vcruntime140_1.dll, which msvcp140.dll needs. Or link"));
+
+  // of two copies of a plugin the one that a program here can load is the example
+  PeBuilder arm;
+  arm.isDll = true, arm.machine = 0xAA64, arm.exports = {{"x", ""}}, arm.dlls = {{"vcruntime140.dll", {"x"}}};
+  Pack both;
+  both.with("app.exe", exe({})).with("data/arm64/a.dll", arm.build()).with("data/x86_64/a.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"x"}}}));
+  CHECK(text(both).starts_with("warning: data/x86_64/a.dll will not work: ") && has(text(both), "\n  same for: data/arm64/a.dll\n"));
+
+  // a finished debug DLL
+  Pack debug;
+  debug.with("app.exe", exe({})).with("SDL2d.dll", dll({{"x", ""}}, {{"vcruntime140d.dll", {"x"}}}));
+  CHECK(has(text(debug), "\n  fix: Ship the Release build of SDL2d.dll, or leave the file out if nothing needs it.\n"));
+  debug.with("app.exe", exe({{"SDL2d.dll", {"x"}}}));
+  CHECK(has(text(debug), "\n  how: app.exe -> SDL2d.dll -> vcruntime140d.dll\n  fix: Ship the Release build of SDL2d.dll, or leave"));
+  debug.with("app.exe", exe({{"SDL2d.dll", {"x"}}, {"vcruntime140d.dll", {"x"}}}));
+  CHECK(has(text(debug), "\n  fix: Build the Release configuration and ship that.\n"));
+
+  // the runtime of the compiler can still be too old for a DLL that comes finished
+  PeBuilder runtime;
+  runtime.isDll = true, runtime.exports = {{"x", ""}}, runtime.version = {14, 29, 30139, 0};
+  Pack python;
+  python.with("app.exe", exe({{"vcruntime140.dll", {"x"}}}, 41)).with("vcruntime140.dll", runtime.build());
+  CHECK(has(text(python), "\n  fix: Replace the runtime DLLs in the package with version 14.40 or later. It is in the folder VC\\Redist of Visual Studio and in the newest Visual C++ Redistributable.\n"));
+
+  runtime.exports = {{"_Mtx_lock", ""}};
+  for (const char* n : {"app.exe", "a.dll"}) {
+    PeBuilder user;
+    user.isDll = n[0] == 'a' && n[1] == '.', user.linkerMinor = 41, user.dlls = {{"msvcp140.dll", {"_Mtx_lock"}}};
+    Pack crash;
+    crash.with("msvcp140.dll", runtime.build()).with("app.exe", exe({})).with(n, user.build());
+    CHECK(only(check(crash)).rule == Rule::mutexCrash && has(text(crash), " will crash: ") && has(text(crash), " in the package with version 14.40 or later. "));
+  }
+
+  // the package with the D3DX DLLs has this one as well, and its license names all four
+  CHECK(installedBy("d3dcompiler_43.dll").package == "Microsoft.DXSDK.D3DX" && installedBy("d3dcompiler_43.dll").mayShip && installedBy("d3dcompiler_42.dll").package.empty());
+}
+
+// Python's setuptools copies these when it installs something. Nobody starts them where they are.
+static void launcherTemplates() {
+  const auto template_ = exe({{"vcruntime140.dll", {"x"}}});
+  Pack p;
+  p.with("app.exe", exe({}));
+  for (const char* n : {"cli.exe", "cli-32.exe", "cli-64.exe", "cli-arm64.exe", "gui.exe", "gui-32.exe", "gui-64.exe", "gui-arm64.exe"}) p.with("lib/site-packages/setuptools/" + std::string(n), template_);
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.exitCode(false) == 0 && r.checked == 1);
+  CHECK(has(textReport(r, {}, false), "\n  8 launcher templates of Python's setuptools, which nobody starts from here\n"));
+  CHECK(check(Pack().with("app.exe", exe({})).with("setuptools/gui.exe", template_)).notChecked == std::vector<std::string>{"1 launcher template of Python's setuptools, which nobody starts from here"});
+  for (const char* n : {"setuptools/clip.exe", "setuptools/sub/cli.exe", "mysetuptools/cli.exe", "setuptools/cli-65.exe", "setuptools/cli.dll"}) CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).findings.size() == 1);
 }
 
 // One folder that a program does not look into is one problem, however many DLLs are in it.
@@ -1243,6 +1409,11 @@ static void separateDotNetRuntime() {
   Pack p;
   p.with("App.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("App.runtimeconfig.json", bytes(desktop));
   CHECK(has(textReport(check(p), {}, false), "\n  fix: Publish with -r win-x64 --self-contained, or say in your README what users have to install and use --allow dotnet\n"));
+  PeBuilder x86;
+  x86.is64 = false;
+  Pack two = p;
+  two.with("Old.exe", x86.build()).with("Old.runtimeconfig.json", bytes(desktop));
+  CHECK(only(check(two)).chain[0] == "App.exe" && has(textReport(check(two), {}, false), "\n  fix: Publish with -r win-x64 "));
   const Report r = check(p);
   CHECK(only(r).rule == Rule::dotNet && !only(r).error && only(r).detail == ".NET 8.0 Desktop Runtime" && r.notChecked.empty() && r.exitCode(false) == 0);
   CHECK(textReport(r, {}, false).starts_with("warning: App.exe needs the .NET 8.0 Desktop Runtime, which is not in the package\n"));
@@ -1426,7 +1597,7 @@ static void everyFindingExplainsItself() {
   p.with("app.exe", exe({{"own.dll", {"run"}}})).with("tool.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"msvcp140.dll", {"x"}}, {"vcruntime140.dll", {"x"}}}));
   std::string s = textReport(check(p), {}, false);
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
-  CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
+  CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Put them next to each of these programs, together with vcruntime140_1.dll, which msvcp140.dll needs. Or link the runtime into own.dll, if") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
   for (int rule = 0; rule <= int(Rule::dotNetReference); rule++)
     for (bool error : {true, false})
@@ -1500,10 +1671,13 @@ int main() {
   forwardedFunction();
   notWhereWindowsLooks();
   wrongProcessor();
+  dataForAnyProcessor();
   pluginForAnotherProgram();
   dllWithoutCode();
   installedBySomethingElse();
   adviceFollowsTheMakers();
+  adviceThatWorks();
+  launcherTemplates();
   otherFolderIsReportedOnce();
   onlyForAnotherProcessor();
   onlySomeWindows();

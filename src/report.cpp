@@ -119,11 +119,22 @@ std::string onlyAsDll(const Finding& f) {
   return s;
 }
 
+// The rest of the runtime that has to go with it, which the program itself does not ask for.
+std::string with(const Finding& f) {
+  if (f.together.empty()) return {};
+  std::vector<std::string> names;
+  std::set<std::string> users;
+  for (const auto& [name, user] : f.together) names.push_back(name), users.insert(user);
+  return ", together with " + listed(names) + ", which " + (users.size() > 1 ? "these need" : *users.begin() + " needs") + (isMinGwRuntime(names[0]) ? " in MSYS2" : "");
+}
+
 std::string fix(const Finding& f, bool library, bool action) {
   const std::string it = f.dlls.size() > 1 ? "them" : "it", dll = f.dlls.front();
   const std::string beside = f.programs.size() > 1 ? std::string(library ? "next to each of these DLLs" : "next to each of these programs") : "next to " + f.chain.front();
   const std::string allow = action ? "add " + join(f.dlls, " ") + " to allow" : "use --allow " + join(f.dlls, " --allow ");
-  const std::string link = "link the runtime into your program (/MT in Visual C++, crt-static in Rust)";
+  const std::string how = visualCppRuntime(dll) && visualCppRuntime(dll) < 140 ? " (/MT)" : " (/MT in Visual C++, crt-static in Rust)";
+  // a DLL can come finished from somebody else, and then only its maker can build it in another way
+  const std::string link = "link the runtime into " + std::string(f.dllUsers.empty() ? "your program" : f.neededBy.size() > 1 ? "every file that needs it, if you build them all yourself" : *f.dllUsers.begin() + ", if you build it yourself") + how;
   // these are installed for the whole PC, so a copy in the package is the wrong advice
   const Installer installer = installedBy(dll);
   const std::string tell = installer.who.empty() || installer.mayShip ? "" : "Say in your README that users need " + std::string(installer.who) + ", and " + allow;
@@ -135,12 +146,17 @@ std::string fix(const Finding& f, bool library, bool action) {
   const std::string named = listed({assemblies.begin(), assemblies.end()});
   const std::string runtime = assemblies.empty() ? it : (folders ? "the folders " : "the folder ") + named + (folders ? " that come" : " that comes") + " with your compiler";
   const std::string shared = onlyAsDll(f), copy = "the copy from the NuGet package " + std::string(installer.package);
+  const std::string place = (f.twoFolders ? "next to the program and " : "") + beside + with(f);
+  const std::string manifest = assemblies.empty() ? "" : " A manifest in the program has to name " + (f.detail.empty() ? folders ? "them" : "it" : named) + ".";
+  const std::string where = f.twoFolders ? " How the program loads that file decides in which of the two Windows looks." : "";
+  const bool own = f.dllUsers.empty();
   switch (f.rule) {
     case Rule::missingRuntime: {
-      const std::string linked = assemblies.empty() ? link : "link the runtime into your program (/MT)";
-      if (!f.detail.empty()) return "Tell users to run it first, or " + (shared.empty() ? linked : "put " + runtime + " " + beside) + "." + (assemblies.empty() ? "" : " A manifest in the program has to name " + named + ".") + shared;
-      return (shared.empty() ? "Either " + linked + ", or put " : "Put ") + runtime + " " + beside + "." + (assemblies.empty() ? "" : " A manifest in the program has to name " + std::string(folders ? "them." : "it.")) + shared +
-             (library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "");
+      const std::string bring = library ? " If the program that loads " + theDll(f) + " brings " + it + ", " + allow : "";
+      if (!f.detail.empty()) return "Tell users to run it first, or " + (own && shared.empty() ? link : "put " + runtime + " " + place) + "." + manifest + shared;
+      if (!shared.empty()) return "Put " + runtime + " " + place + "." + where + manifest + shared + bring;
+      if (own) return "Either " + link + ", or put " + runtime + " " + place + "." + manifest;
+      return "Put " + runtime + " " + place + "." + where + manifest + " Or " + link + "." + bring;
     }
     case Rule::missingDll:
       if (isLlvmOpenMp(dll)) return "Build with /openmp instead of /openmp:llvm, and ship vcomp140.dll.";
@@ -148,10 +164,13 @@ std::string fix(const Finding& f, bool library, bool action) {
       if (dll == "jvm.dll" && f.error) return "Say in your README that users need Java and have to add its folders bin and bin\\server to PATH, and " + allow;
       if (!installer.package.empty() && !installer.who.empty()) return "Put " + copy + " " + beside + ". Or say in your README that users need " + std::string(installer.who) + ", and " + allow;
       if (!tell.empty()) return tell;
-      if (isMinGwRuntime(dll)) return "Link with -static, or put " + it + " " + beside + ".";
+      if (isMinGwRuntime(dll) && own) return "Link with -static, or put " + it + " " + place + ".";
+      if (isMinGwRuntime(dll)) return "Put " + it + " " + place + ". Or link with -static, if you build every file that needs " + it + " yourself.";
       if (!f.error) return "Put " + it + " " + beside + ", unless that program brings " + it + ". Then " + allow;
       return "Put " + it + " " + beside + ". If users have to install " + it + " themselves, say so in your README and " + allow;
-    case Rule::debugRuntime: return "Build the Release configuration and ship that.";
+    case Rule::debugRuntime:
+      if (f.programs.contains(f.chain[f.chain.size() - 2])) return "Build the Release configuration and ship that.";
+      return "Ship the Release build of " + f.chain[f.chain.size() - 2] + ", or leave the file out if nothing needs it.";
     case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
     case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
     case Rule::otherFolder:
@@ -167,10 +186,12 @@ std::string fix(const Finding& f, bool library, bool action) {
       if (f.programs.empty()) return "If the program works without " + it + ", " + allow + (gone ? without : ". If not, " + raise);
       return "Load it only where Windows has it (/DELAYLOAD in Visual C++), or " + (gone ? "do without it" + without : raise);
     }
-    case Rule::olderRuntime: return "Replace the runtime DLLs in the package with the ones that come with your newest compiler.";
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
-    case Rule::mutexCrash: return "Replace the runtime DLLs in the package with the ones that come with your compiler.";
-    case Rule::sideBySide: return (shared.empty() ? "Link the runtime into your program (/MT), or put " : "Put ") + runtime + " " + beside + "." + shared;
+    case Rule::olderRuntime:
+    case Rule::mutexCrash: return "Replace the runtime DLLs in the package with version " + f.wants + " or later. It is in the folder VC\\Redist of Visual Studio and in the newest Visual C++ Redistributable.";
+    case Rule::sideBySide:
+      if (own && shared.empty()) return capital(link) + ", or put " + runtime + " " + place + ".";
+      return "Put " + runtime + " " + place + "." + where + shared + (shared.empty() ? " Or " + link + "." : "");
     case Rule::dotNetFile: return f.error || f.dlls.size() > 12 ? "Ship every file that dotnet publish writes." : "Ship every file that dotnet publish writes, or " + allow;
     case Rule::dotNetReference: return "Ship every DLL that the build puts next to the program. If users have to install " + it + " themselves, say so in your README and " + (f.dlls.size() > 12 ? "allow them." : allow);
     case Rule::dotNet: {

@@ -19,6 +19,12 @@ constexpr const char* kQtPlugin = "qwindows.dll";
 // Ends the group of a warning about DLLs that nothing needs at start, when there may be a warning about those that are needed.
 const std::string kLater = " later";
 
+// Python's setuptools copies these launchers when it installs another package. They are programs, but nobody starts them where they are.
+bool isLauncherTemplate(const PackagedFile& f) {
+  static constexpr std::string_view kNames[] = {"cli-32.exe", "cli-64.exe", "cli-arm64.exe", "cli.exe", "gui-32.exe", "gui-64.exe", "gui-arm64.exe", "gui.exe"};
+  return ("/" + lower(f.folder)).ends_with("/setuptools") && std::binary_search(std::begin(kNames), std::end(kNames), f.name);
+}
+
 using Folders = std::vector<std::string>;
 
 struct Exports {
@@ -56,7 +62,7 @@ class Checker {
         r_.unread.push_back(u);
     }
     std::vector<size_t> programs, dlls, dotNetPrograms;
-    size_t drivers = 0, dotNet = 0, others = 0;
+    size_t drivers = 0, dotNet = 0, others = 0, templates = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
@@ -69,6 +75,10 @@ class Checker {
       // a .NET program without native code can run as any of them
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
       if (skipped) continue;
+      if (isLauncherTemplate(p_.files[i])) {
+        templates++;
+        continue;
+      }
       if (pe.isPureDotNet) {
         dotNet++;
         if (!pe.isDll && isSupported(pe.machine)) dotNetPrograms.push_back(i);
@@ -92,6 +102,8 @@ class Checker {
       break;
     }
     root_.reset();
+    // the first one is the example in the report, so those that a program of the package can load come first
+    std::stable_partition(dlls.begin(), dlls.end(), [&](size_t i) { return canBeLoaded(i); });
     for (size_t i : dlls)
       if (!started_.contains(i)) later(i);
     for (size_t i : programs) delayed(i);
@@ -118,6 +130,7 @@ class Checker {
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
     if (const auto& all = p_.containers; !all.empty())
       note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
+    note(templates, "launcher template of Python's setuptools, which nobody starts from here", "launcher templates of Python's setuptools, which nobody starts from here");
     note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
          "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
@@ -315,6 +328,11 @@ class Checker {
     return chain;
   }
 
+  // Whether the package has a program for the same processor.
+  bool canBeLoaded(size_t dll) const {
+    return std::any_of(exeFolders_.begin(), exeFolders_.end(), [&](const auto& f) { return f.second.contains(0) || f.second.contains(file(dll).pe.machine); });
+  }
+
   // The folders in which a DLL finds others when a program loads it later: its own and that of the program.
   Folders laterFolders(size_t i) const {
     Folders where{file(i).folder};
@@ -397,7 +415,7 @@ class Checker {
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
           if (isSideBySideRuntime(dll) && wantsSideBySide(from, v)) {
-            linkable(report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from), dll, from);
+            howToShip(report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from), dll, folders, from);
             return;
           }
           // the installer may put it there, but nothing shows that it runs
@@ -411,7 +429,7 @@ class Checker {
             }
           }
           const std::string group = std::to_string(v) + (found ? " " + installer->path + (atStart ? "" : kLater) : "");
-          linkable(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, from);
+          howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, folders, from);
           return;
         }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
@@ -419,7 +437,7 @@ class Checker {
           return;
         }
         // the program that loads a plugin nearly always brings what the plugin lacks, except for a runtime of its compiler
-        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll)), dll, dll, "", way, from, f.detail);
+        howToShip(report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll)), dll, dll, "", way, from, f.detail), dll, folders, from);
         return;
     }
     // a runtime next to some other program says nothing about this file
@@ -428,9 +446,12 @@ class Checker {
     functions(from, d, f.file, folders, atStart, way, follow);
   }
 
-  void linkable(Finding& f, const std::string& dll, size_t from) {
+  // What the advice depends on: whether the runtime can be linked into the files that need it, and what else has to be shipped with it.
+  void howToShip(Finding& f, const std::string& dll, const Folders& folders, size_t from) {
     if (hasNoStaticVersion(dll)) f.onlyAsDll.insert(dll);
-    else if (file(from).pe.isDotNet) f.onlyAsDll.insert(file(from).path);
+    else if (visualCppRuntime(dll) && file(from).pe.isDotNet) f.onlyAsDll.insert(file(from).path);
+    for (const std::string& n : runtimeNeeds(dll, file(from).pe.machine))
+      if (const Place at = find(n, folders, from).place; at != Place::package && at != Place::windows && !allowed(n)) f.together.emplace(n, dll);
   }
 
   // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
@@ -528,8 +549,10 @@ class Checker {
 
   // An x64 DLL with a hybrid part belongs to arm64, and there it can use DLLs that are made for both.
   // https://learn.microsoft.com/windows/arm/arm64x-pe
+  // An x64 program can also load a DLL for x86 that has only data, like older versions of icudt.dll. It was tried, see advice.ps1.
   bool fits(size_t from, size_t dll) const {
     const PeFile &a = file(from).pe, &b = file(dll).pe;
+    if (a.machine == 0x8664 && b.machine == 0x14C && b.isDll && !b.hasCode && b.imports.empty()) return true;
     return a.machine == b.machine || (a.isHybrid && b.isHybrid && a.machine == 0x8664 && b.machine == 0xAA64);
   }
 
@@ -621,12 +644,16 @@ class Checker {
         if (!newest || u.pe.linkerMinor > newest->pe.linkerMinor) newest = &u;
       }
       if (!newest) continue;
+      const std::string enough = "14." + std::to_string(runtimeForToolset(newest->pe.linkerMinor));
+      for (bool atStart : {false, true})
+        if (const auto crash = findings_.find({Rule::mutexCrash, atStart, folder}); crash != findings_.end()) crash->second.wants = enough;
       const std::string detail = "14." + std::to_string(v->minor) + " but 14." + std::to_string(newest->pe.linkerMinor);
       // one finding for all runtime DLLs of the same version in a folder
       Finding& f = findings_[{Rule::olderRuntime, false, folder + " " + detail}];
       f.rule = Rule::olderRuntime;
       f.dlls.push_back(file(runtime).name);
       f.detail = detail;
+      f.wants = enough;
       if (f.chain.empty()) f.chain = {newest->path, file(runtime).path};
       f.neededBy.insert(newer.begin(), newer.end());
     }
@@ -638,7 +665,10 @@ class Checker {
     if (root_ && !canBeStarted(*root_)) error = false;
     if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
     Finding& f = findings_[{rule, error, group}];
-    if (f.chain.empty() || f.chain.size() > lengthOf(way)) f.chain = chainOf(way);
+    if (f.chain.empty() || f.chain.size() > lengthOf(way)) {
+      f.chain = chainOf(way);
+      f.twoFolders = !root_ && !exeFolders_.contains(file(from).folder) && canBeLoaded(from);
+    }
     f.rule = rule;
     f.error = error;
     f.detail = detail;
@@ -646,6 +676,7 @@ class Checker {
     // only worth saying when it is true for all of them
     f.has = f.dlls.size() == 1 || f.has == onlyFor ? onlyFor : "";
     f.neededBy.insert(file(from).path);
+    if (file(from).pe.isDll) f.dllUsers.insert(file(from).path);
     if (root_) f.programs.insert(file(*root_).path);
     return f;
   }
@@ -659,6 +690,8 @@ class Checker {
         if (same != findings_.end()) {
           Finding& e = same->second;
           e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+          e.dllUsers.insert(f.dllUsers.begin(), f.dllUsers.end());
+          e.together.insert(f.together.begin(), f.together.end());
           e.programs.insert(f.programs.begin(), f.programs.end());
           e.onlyAsDll.insert(f.onlyAsDll.begin(), f.onlyAsDll.end());
           for (const std::string& d : f.dlls)
@@ -685,8 +718,13 @@ class Checker {
       } else {
         same->dlls.push_back(f.dlls.front());
         same->neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+        same->together.insert(f.together.begin(), f.together.end());
       }
     }
+    // what is named as missing anyway need not be named again
+    std::set<std::string> named;
+    for (const Finding& f : r_.findings) named.insert(f.dlls.begin(), f.dlls.end());
+    for (Finding& f : r_.findings) std::erase_if(f.together, [&](const auto& t) { return named.contains(t.first); });
     std::stable_partition(r_.findings.begin(), r_.findings.end(), [](const Finding& f) { return f.error; });
   }
 

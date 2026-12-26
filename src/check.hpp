@@ -40,11 +40,14 @@ struct Finding {
   std::vector<std::string> dlls;
   std::string detail;              // depends on the rule
   // For dotNet, detail is the runtime, and has is the version that Windows comes with when it is a .NET Framework.
-  std::string wants, has;          // processors, for wrongProcessor. For dotNet, wants is that of the first program. For a missing DLL, has is set when the package has it for that one only, for a missing function when Windows has the DLL too.
+  std::string wants, has;          // processors, for wrongProcessor. For dotNet, wants is that of the first program, and for olderRuntime and mutexCrash the version that is new enough. For a missing DLL, has is set when the package has it for that one only, for a missing function when Windows has the DLL too.
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it
   std::set<std::string> onlyAsDll;  // why /MT is no way out for a runtime: DLLs without a static version, and files that are C++/CLI
+  std::map<std::string, std::string> together;  // DLLs that the missing ones need themselves, each with the one that needs it
+  std::set<std::string> dllUsers;  // those of neededBy that are DLLs, which may come finished from somebody else
+  bool twoFolders = false;         // Windows may look for the DLLs of chain.front() next to it or next to the program
   std::set<std::string> programs;  // what does not start because of it, empty when the DLL is only needed later
 
   // Missing DLLs that no program needs to start. There can be dozens, so the report has one list for all of them.

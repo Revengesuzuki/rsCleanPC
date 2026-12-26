@@ -2,6 +2,22 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.7, 26 December 2026
+
+Every "fix:" line was followed on 205 releases that had never been looked at. In 37 of 93 cases it did not help, or only a part of it did:
+
+- When a DLL needs the runtime, the advice was to build the program with `/MT`. That is no use for a DLL that comes finished, such as those of Qt or SDL. The report now says first to ship the runtime, and names the files that would have to be built again. The same goes for `-static` with MinGW and for debug builds.
+- A copy of `msvcp140.dll` is not enough for an x64 program, because that DLL needs `vcruntime140_1.dll`. The report names what else has to be shipped, for other versions of Visual C++ and for MinGW too.
+- For a plugin in a folder of its own, the runtime was to go next to the plugin. Whether Windows looks there depends on the program, so the report names both folders.
+- For a runtime that is too old, the report says which version is new enough. Before, it was "the ones that come with your newest compiler", and somebody who packs a Python program has none.
+- `d3dcompiler_43.dll` may be shipped. It is in the same NuGet package as `d3dx9_43.dll`.
+
+Also changed:
+
+- A DLL for x86 that has only data, such as `icudt64.dll` of older versions of ICU, was "for x86, not for x64". Windows loads it into an x64 program, so nothing is said now.
+- The launcher templates of setuptools in a bundled Python are no longer errors. Nobody starts them where they are. The report says how many were left out.
+- When a package has a plugin for x64 and for arm64, the example in the report is the one that a program in the package can load.
+
 ## 0.3.6, 26 December 2026
 
 The advice of 0.3.5 was followed on a real Windows, and the rest of it was compared with what Microsoft writes. This was wrong or incomplete:
