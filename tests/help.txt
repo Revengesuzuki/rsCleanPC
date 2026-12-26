@@ -1,0 +1,19 @@
+usage: rscleanpc [options] FOLDER-OR-ZIP
+
+Checks whether the Windows programs of a release will start on a PC that has
+no developer tools. It reads the files and never runs them.
+
+  --windows VERSION    oldest Windows to support, such as 1809, 22H2 (default),
+                       11, 11-24H2 or a build number
+  --allow DLL          accept that users install this DLL themselves, or that the program
+                       which loads your plugin brings it, repeatable.
+                       dotnet stands for every .NET runtime
+  --skip PATH          leave out a program or DLL that does not have to work, as named
+                       in the report, repeatable. * stands for any text
+  --fail-on-warnings   exit with 1 for warnings too
+  --github             also print annotations for GitHub Actions
+  --version
+  --help
+
+exit code: 0 no errors, 1 errors, 2 a file could not be read, there was nothing to
+check, or the command was wrong
