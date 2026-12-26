@@ -63,6 +63,24 @@ int main() {
   p.add("a.exe", names);
   CHECK(p.files.size() == 1 && !p.files[0].runtimeInstallers.empty());
 
+  // many programs, and every DLL needs another one. Only the last one is missing.
+  Package chain;
+  const auto link = [](size_t i) { return "link" + std::to_string(i) + ".dll"; };
+  PeBuilder first;
+  first.dlls = {{link(0), {"run"}}};
+  for (size_t i = 0; i < 200; i++) chain.add("tool" + std::to_string(i) + ".exe", first.build());
+  for (size_t i = 0; i < 4000; i++) {
+    PeBuilder d;
+    d.isDll = true;
+    d.exports = {{"run", ""}};
+    d.dlls = {{link(i + 1), {"run"}}};
+    chain.add(link(i), d.build());
+  }
+  const Report followed = check(chain);
+  CHECK(followed.findings.size() == 1 && followed.findings[0].programs.size() == 200);
+  const std::vector<std::string>& how = followed.findings[0].chain;
+  CHECK(how.size() == 4002 && how.front() == "tool0.exe" && how[1] == link(0) && how.back() == link(4000));
+
   // settings with elements that never end
   PeBuilder net;
   net.dotNet = true;

@@ -113,6 +113,50 @@ static void missingDll() {
   }
 }
 
+// A plugin without its program lacks every DLL of that program. That is one warning and not fifteen errors.
+static void manyMissingDlls() {
+  std::vector<Dll> needs;
+  for (char c = 'a'; c < 'a' + 15; c++) needs.push_back({std::string("host_") + c + ".dll", {"x"}});
+  Pack p;
+  p.with("plugin.dll", dll({{"run", ""}}, needs));
+  const Report r = check(p);
+  CHECK(!only(r).error && r.exitCode(false) == 0 && r.exitCode(true) == 1 && only(r).dlls.size() == 15 && only(r).dlls.front() == "host_a.dll" && only(r).dlls.back() == "host_o.dll");
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.starts_with("warning: plugin.dll may not load: host_a.dll, host_b.dll, "));
+  CHECK(s.find(" and 5 more are missing\n  why: They are not in the package and not part of Windows 10 22H2. The program that loads this DLL would have to bring them.\n  fix: Put them next to plugin.dll, unless that program brings them. Then use --allow host_a.dll ") != std::string::npos);
+  CHECK(s.find(" --allow host_n.dll --allow host_o.dll\n") != std::string::npos);  // no name gets lost
+  CHECK(s.find("0 errors, 1 warning\n") != std::string::npos && std::count(s.begin(), s.end(), '\n') == 6);
+
+  // what a plugin loads only later is in the other list, and a runtime is still an error
+  Pack more;
+  more.with("a.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"rare.dll", {"x"}, true}, {"vcruntime140.dll", {"memcpy"}}})).with("b.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}}));
+  const std::string m = textReport(check(more), {}, false);
+  CHECK(check(more).errors() == 2 && m.find("error: a.dll will not load: vcruntime140.dll is missing\n") != std::string::npos && m.find("error: b.dll will not load: libstdc++-6.dll is missing\n") != std::string::npos);
+  CHECK(m.find("put it next to a.dll. If the program that loads this DLL brings it, use --allow vcruntime140.dll\n") != std::string::npos);
+  CHECK(m.find("warning: a.dll and 1 more DLL may not load: host.dll is missing\n") != std::string::npos && m.find("The program that loads these DLLs would have to bring it.\n") != std::string::npos);
+  CHECK(m.find("warning: 1 DLL is missing, but no program needs it to start\n  rare.dll, needed by a.dll\n") != std::string::npos);
+  CHECK(githubReport(check(more), {}, false, "t").starts_with("::error title=rsCleanPC::"));
+
+  // The program does not know of a library that the plugin brings, so nobody else has what that library lacks.
+  Pack helped;
+  helped.with("plugin.dll", dll({{"run", ""}}, {{"host.dll", {"x"}}, {"libcurl.dll", {"get"}}})).with("libcurl.dll", dll({{"get", ""}}, {{"z.dll", {"x"}}, {"host.dll", {"x"}}}));
+  const Report h = check(helped);
+  CHECK(h.findings.size() == 2 && h.errors() == 1 && h.findings[0].dlls == std::vector<std::string>{"z.dll"} && h.findings[1].dlls == std::vector<std::string>{"host.dll"});
+  CHECK(textReport(h, {}, false).starts_with("error: libcurl.dll and 1 more DLL will not load: z.dll is missing\n  why: It is not in the package and not part of Windows 10 22H2.\n  fix: "));
+
+  // those with another advice, another way or other programs stay on their own
+  Pack q;
+  q.with("app.exe", exe({{"one.dll", {"x"}}, {"two.dll", {"x"}}, {"libstdc++-6.dll", {"x"}}, {"libgcc_s_seh-1.dll", {"x"}}, {"nvcuda.dll", {"x"}}, {"own.dll", {"run"}}, {"both.dll", {"x"}}}));
+  q.with("own.dll", dll({{"run", ""}}, {{"three.dll", {"x"}}})).with("tool.exe", exe({{"both.dll", {"x"}}}));
+  std::vector<std::vector<std::string>> groups;
+  for (const Finding& f : check(q).findings) groups.push_back(f.dlls);
+  std::sort(groups.begin(), groups.end());
+  CHECK((groups == std::vector<std::vector<std::string>>{{"both.dll"}, {"libgcc_s_seh-1.dll", "libstdc++-6.dll"}, {"nvcuda.dll"}, {"one.dll", "two.dll"}, {"three.dll"}}));
+  const std::string t = textReport(check(q), {}, false);
+  CHECK(t.find("libgcc_s_seh-1.dll and libstdc++-6.dll are missing\n") != std::string::npos && t.find("\n  fix: Link with -static, or put them next to app.exe.\n") != std::string::npos);
+  CHECK(t.find("\n  how: app.exe -> own.dll -> three.dll\n") != std::string::npos);
+}
+
 static void pluginProblemsAreWarnings() {
   Pack p;
   p.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}}));
@@ -821,7 +865,7 @@ static void anInstallerIsNoProgram() {
   Pack p;
   p.with("effect.dll", dll({{"run", ""}}, {{"gone.dll", {"x"}}})).with("vc_redist.x64.exe", exe({{"kernel32.dll", {"Sleep"}}}));
   const Report r = check(p);
-  CHECK(only(r).rule == Rule::missingDll && only(r).error && r.programs == 0 && r.checked == 1);
+  CHECK(only(r).rule == Rule::missingDll && !only(r).programs.empty() && r.programs == 0 && r.checked == 1);
 
   // and Windows does not look for a program's DLLs in the folder of the installer
   Pack app;
@@ -1081,6 +1125,7 @@ int main() {
   missingRuntime();
   runtimeOfAPlugin();
   missingDll();
+  manyMissingDlls();
   pluginProblemsAreWarnings();
   aLibraryHasNoProgram();
   aPluginMayUseItsProgram();

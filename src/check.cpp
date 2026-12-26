@@ -27,6 +27,13 @@ struct Exports {
 
 enum class Place { windows, someWindows, package, otherFolder, wrongProcessor, nowhere };
 
+// How a DLL is reached: over the files that lead to this one, and then over these names. Every imported DLL has
+// such a way, but it is only written out for the ones that are reported.
+struct Way {
+  size_t file;
+  std::vector<std::string> names;
+};
+
 struct Found {
   Place place = Place::nowhere;
   size_t file = 0;     // for package, otherFolder and wrongProcessor
@@ -76,6 +83,7 @@ class Checker {
 
     // A plugin or library has no program of its own, so each DLL is a starting point.
     const bool library = exeFolders_.empty();
+    if (library) findHostDlls(dlls);
     for (size_t i : library ? dlls : programs)
       if (!hasNoCode(i)) start(i);
     root_.reset();
@@ -172,7 +180,7 @@ class Checker {
     }
     if (need.empty()) return;
     if (allowed("dotnet")) return;
-    Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {f.path}, i);
+    Finding& found = report(Rule::dotNet, false, need, "dotnet", need, {i, {}}, i);
     found.has = has;
     found.programs.insert(f.path);
   }
@@ -197,7 +205,7 @@ class Checker {
     };
     auto missing = [&](const std::string& dll) { return !has(dll) && !allowed(dll); };
     auto add = [&](bool error, const std::string& dll, const std::string& why) {
-      Finding& found = report(Rule::dotNetFile, error, path + " " + why, dll, why, {f.path}, i);
+      Finding& found = report(Rule::dotNetFile, error, path + " " + why, dll, why, {i, {}}, i);
       found.programs.insert(f.path);
     };
     if (missing(name + ".dll")) add(true, name + ".dll", "program");
@@ -262,36 +270,55 @@ class Checker {
         if (at)
           usedByLibraries_.emplace(dll, f.path);
         else
-          report(Rule::dotNetReference, false, lower(f.path), dll, "", {f.path}, root).programs.insert(f.path);
+          report(Rule::dotNetReference, false, lower(f.path), dll, "", {root, {}}, root).programs.insert(f.path);
       }
     }
+  }
+
+  // The program that loads a plugin nearly always brings what the plugin itself lacks. It does not do that for a
+  // library that only the plugin uses. Measured on 103 releases, see "Plugins without their program" in PLAN.md.
+  void findHostDlls(const std::vector<size_t>& dlls) {
+    std::set<std::string> libraries;
+    for (size_t i : dlls)
+      for (const ImportedDll& d : file(i).pe.imports)
+        if (withExtension(d.name) != file(i).name) libraries.insert(withExtension(d.name));
+    for (size_t i : dlls)
+      if (!libraries.contains(file(i).name))
+        for (const ImportedDll& d : file(i).pe.imports) maybeFromHost_.insert(withExtension(d.name));
   }
 
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
     forwards_.clear();
     root_ = root;
+    parents_ = {{root, {root, 1}}};
     const Folders folders = searchFolders({file(root).folder}, root);
-    std::map<size_t, size_t> parent{{root, root}};
     std::vector<size_t> queue{root};
     for (size_t at = 0; at < queue.size(); at++) {
       const size_t i = queue[at];
       started_.insert(i);
-      auto chain = [&](const std::string& dll) {
-        std::vector<std::string> c{dll};
-        for (size_t f = i;; f = parent.at(f)) {
-          c.push_back(file(f).path);
-          if (f == root) break;
-        }
-        std::reverse(c.begin(), c.end());
-        return c;
-      };
+      const size_t length = parents_.at(i).second + 1;
       auto follow = [&](size_t next) {
-        if (parent.emplace(next, i).second) queue.push_back(next);
+        if (parents_.try_emplace(next, i, length).second) queue.push_back(next);
       };
       for (const ImportedDll& d : file(i).pe.imports)
-        if (!d.delayed) resolve(i, d, folders, true, chain(withExtension(d.name)), follow);
+        if (!d.delayed) resolve(i, d, folders, true, {i, {withExtension(d.name)}}, follow);
     }
+    parents_.clear();
+  }
+
+  // Nothing leads to a file that start() is not looking at.
+  size_t lengthOf(const Way& way) const {
+    const auto it = parents_.find(way.file);
+    return (it == parents_.end() ? 1 : it->second.second) + way.names.size();
+  }
+
+  std::vector<std::string> chainOf(const Way& way) const {
+    std::vector<std::string> chain{file(way.file).path};
+    for (auto it = parents_.find(way.file); it != parents_.end() && it->second.first != it->first; it = parents_.find(it->second.first)) chain.push_back(file(it->second.first).path);
+    std::reverse(chain.begin(), chain.end());
+    chain.insert(chain.end(), way.names.begin(), way.names.end());
+    return chain;
   }
 
   // The folders in which a DLL finds others when a program loads it later: its own and that of the program.
@@ -323,7 +350,7 @@ class Checker {
       return;
     }
     for (const ImportedDll& d : file(i).pe.imports)
-      if (!d.delayed) resolve(i, d, where, false, {file(i).path, withExtension(d.name)}, [](size_t) {});
+      if (!d.delayed) resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t) {});
   }
 
   void delayed(size_t i) {
@@ -333,12 +360,12 @@ class Checker {
       if (!d.delayed || d.name.ends_with(".exe")) continue;
       // older msvcp140.dll files name concrt140.dll for a few rarely used functions
       if (visualCppRuntime(file(i).name) && visualCppRuntime(withExtension(d.name))) continue;
-      resolve(i, d, where, false, {file(i).path, withExtension(d.name)}, [](size_t) {});
+      resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t) {});
     }
   }
 
   template <class Follow>
-  void resolve(size_t from, const ImportedDll& d, const Folders& folders, bool atStart, const std::vector<std::string>& chain, Follow follow) {
+  void resolve(size_t from, const ImportedDll& d, const Folders& folders, bool atStart, const Way& way, Follow follow) {
     const std::string dll = withExtension(d.name);
     if (isApiSet(dll)) {
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
@@ -348,26 +375,26 @@ class Checker {
     const Found f = find(dll, folders, from);
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
-      report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", chain, from);
+      report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
       return;
     }
     switch (f.place) {
       case Place::windows: return;
       case Place::package:
         if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !byName_.contains(kQtPlugin) && !allowed(kQtPlugin))
-          report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", chain, *root_);
+          report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", way, *root_);
         break;
-      case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, chain, from); return;
+      case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, way, from); return;
       case Place::otherFolder:
         // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
         if (!atStart) {
           fromOtherFolders_.insert(file(from).path);
           return;
         }
-        report(Rule::otherFolder, !mayStillStart(f.file), dll + " " + file(f.file).path, dll, file(f.file).path, chain, from);
+        report(Rule::otherFolder, !mayStillStart(f.file), dll + " " + file(f.file).path, dll, file(f.file).path, way, from);
         return;
       case Place::wrongProcessor: {
-        Finding& w = report(Rule::wrongProcessor, atStart, dll + " " + file(f.file).path, dll, file(f.file).path, chain, from);
+        Finding& w = report(Rule::wrongProcessor, atStart, dll + " " + file(f.file).path, dll, file(f.file).path, way, from);
         w.wants = machineName(file(from).pe.machine);
         w.has = machineName(file(f.file).pe.machine);
         return;
@@ -375,7 +402,7 @@ class Checker {
       case Place::nowhere:
         if (const int v = visualCppRuntime(dll)) {
           if (isSideBySideRuntime(dll) && wantsSideBySide(from, v)) {
-            report(Rule::sideBySide, false, std::to_string(v), dll, "", chain, from);
+            report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from);
             return;
           }
           // the installer may put it there, but nothing shows that it runs
@@ -389,25 +416,25 @@ class Checker {
             }
           }
           const std::string group = std::to_string(v) + (found ? " " + installer->path + (atStart ? "" : kLater) : "");
-          report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", chain, from, f.detail);
+          report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail);
           return;
         }
         if (dll.ends_with(".exe") && file(from).pe.isDll) {
           hosts_.insert(dll);  // a plugin that uses functions of its program
           return;
         }
-        report(Rule::missingDll, atStart, dll, dll, "", chain, from, f.detail);
+        report(Rule::missingDll, atStart && (!file(*root_).pe.isDll || isMinGwRuntime(dll) || !maybeFromHost_.contains(dll)), dll, dll, "", way, from, f.detail);
         return;
     }
     // a runtime next to some other program says nothing about this file
     if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
     follow(f.file);
-    functions(from, d, f.file, folders, atStart, chain, follow);
+    functions(from, d, f.file, folders, atStart, way, follow);
   }
 
   // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
   template <class Follow>
-  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const std::vector<std::string>& chain, Follow follow) {
+  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const Way& way, Follow follow) {
     const PackagedFile& target = file(to);
     if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
     const Exports& known = exportsOf(to);
@@ -432,16 +459,16 @@ class Checker {
       ImportedDll next;
       next.name = lower(e->forwardedTo.substr(0, dot));
       if (!forwards_.emplace(to, next.name, atStart).second) continue;
-      std::vector<std::string> longer = chain;
-      longer.back() = target.path;
-      longer.push_back(withExtension(next.name));
+      Way longer = way;
+      longer.names.back() = target.path;
+      longer.names.push_back(withExtension(next.name));
       resolve(to, next, folders, atStart, longer, follow);
     }
     if (!count) return;
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
     const bool alsoWindows = inWindows(target.name, arch(target.pe.machine), o_.oldestBuild).state == Presence::always;
-    report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, chain, from, alsoWindows ? "Windows" : "");
+    report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, way, from, alsoWindows ? "Windows" : "");
   }
 
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
@@ -593,11 +620,11 @@ class Checker {
     std::erase_if(findings_, [&](const auto& f) { return std::get<0>(f.first) == Rule::olderRuntime && crashFolders.contains(lower(folderOf(f.second.chain.back()))); });
   }
 
-  Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const std::vector<std::string>& chain, size_t from, const std::string& onlyFor = "") {
+  Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const Way& way, size_t from, const std::string& onlyFor = "") {
     if (root_ && !canBeStarted(*root_)) error = false;
     if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
     Finding& f = findings_[{rule, error, group}];
-    if (f.chain.empty() || f.chain.size() > chain.size()) f.chain = chain;
+    if (f.chain.empty() || f.chain.size() > lengthOf(way)) f.chain = chainOf(way);
     f.rule = rule;
     f.error = error;
     f.detail = detail;
@@ -632,11 +659,11 @@ class Checker {
       // a Release build gets rid of these too
       if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
-      // one folder where the same programs do not look is one problem
+      // one folder where the same programs do not look is one problem, and so are the DLLs that a plugin wants from its program
       auto same = r_.findings.end();
-      if (rule == Rule::otherFolder)
+      if (rule == Rule::otherFolder || (rule == Rule::missingDll && !f.isOnlyListed(!r_.programs)))
         same = std::find_if(r_.findings.begin(), r_.findings.end(), [&](const Finding& o) {
-          return o.rule == rule && o.error == error && o.programs == f.programs && folderOf(o.detail) == folderOf(f.detail);
+          return o.rule == rule && o.error == error && o.programs == f.programs && (rule == Rule::otherFolder ? folderOf(o.detail) == folderOf(f.detail) : sameWayAndFix(o, f));
         });
       if (same == r_.findings.end()) {
         r_.findings.push_back(std::move(f));
@@ -646,6 +673,13 @@ class Checker {
       }
     }
     std::stable_partition(r_.findings.begin(), r_.findings.end(), [](const Finding& f) { return f.error; });
+  }
+
+  // Whether everything that the report says about one missing DLL is true for the other one as well.
+  static bool sameWayAndFix(const Finding& a, const Finding& b) {
+    const std::string &x = a.dlls.front(), &y = b.dlls.front();
+    return a.has == b.has && a.neededBy == b.neededBy && std::equal(a.chain.begin(), a.chain.end() - 1, b.chain.begin(), b.chain.end() - 1) && installedBy(x).who == installedBy(y).who &&
+           isMinGwRuntime(x) == isMinGwRuntime(y);
   }
 
   static std::string withoutLater(const std::string& group) { return group.ends_with(kLater) ? group.substr(0, group.size() - kLater.size()) : group; }
@@ -670,6 +704,8 @@ class Checker {
   const Options& o_;
   Report r_;
   std::optional<size_t> root_;  // the program or library that start() is looking at
+  std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
+  std::set<std::string> maybeFromHost_;  // in a package without a program, the DLLs that its plugins need themselves
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::map<std::string, std::string> installerStarters_;  // programs that seem to run an installer of the runtime, and that installer

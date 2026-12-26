@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -78,7 +78,7 @@ Warnings:
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
-A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point.
+A package without any exe is treated as a library or plugin, and each of its DLLs counts as a starting point. Since 0.3.0 a DLL that such a plugin itself lacks is a warning.
 
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
@@ -565,7 +565,7 @@ The five had four causes. `tests/test_hostile.cpp` ran into its time limit befor
 
 One more was found on the way: a program over 2 GB in a folder was read into memory as a whole, while the same file in a zip was named as too large. Both do the latter now.
 
-What is left: 4,000 programs that all load the same 400 DLLs take 8 seconds, because each program is followed on its own.
+4,000 programs that all load the same 400 DLLs were said to take 8 seconds, because each program is followed on its own. Measured again on 26 December, the time depends on how the DLLs are connected. When every program loads all 400 itself, it is 2 seconds. When each DLL loads the next one, it was 39. The way from the program to a DLL was written out for every DLL that was loaded, and is only needed for the few that are reported. Now it is written out only for those, and both cases take less than 2 seconds. 200 programs with a chain of 4,000 DLLs are in `tests/test_hostile.cpp`. That did not finish in a minute before and takes less than a second now. The reports of both versions are the same to the last character for 96,446 random packages from `tests/fuzz_package.cpp`.
 
 ## What a newcomer runs into
 
@@ -578,6 +578,63 @@ What is left: 4,000 programs that all load the same 400 DLLs take 8 seconds, bec
 - The README had four paragraphs of measurements before the first instruction. They have a section of their own now, behind the instructions. What was never tried is still at the top.
 - The README did not say that the programs are not signed, that `--fail-on-warnings` exists outside the Action, and what to do about a wrong error.
 - It called `qwindows.dll` the only DLL that is known although it is loaded by name. Since 0.1.9 the files of .NET programs are known too.
+
+## Plugins without their program
+
+A package without an exe is a library, and an error for each DLL that it lacks was the rule since the first version. A plugin with 15 DLLs of its program got 15 errors, 62 lines in all. They are one error of three lines now when everything that the report says about them is the same: the programs, the files that need them, the way to them and the advice. The names after the tenth are only in the advice, for `--allow`. A test failed first. In 96,441 random packages both versions name the same DLLs for the same files.
+
+The bigger question is whether these are errors at all. When the program that loads the plugin brings the DLL, the plugin works. No earlier sample was made of plugins, and one that I looked at counted such an error as right.
+
+Rule, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The list comes from GH Archive, all 720 hours of June 2026, which no earlier sample used. Only the newest release of each repository in that month counts. From it one zip of 5 KB to 300 MB is taken whose name mentions no other system, no source and no symbols, the first with "win", "x64", "x86" or "amd64" in the name if there is one.
+- The name of the repository or of the zip has a word such as plugin, vst, obs, addon, mod, loader, hook, lib, sdk, dll or driver. Of several zips with the same name except for numbers only the first counts. The list is sorted by repository and shuffled by Python's `random` with seed 20270105.
+- That gives 721 addresses. The archive has no releases at all in 188 of the 720 hours, nearly all from 18 to 25 June. The list stays out of the repository, because it names other people's projects. The SHA-256 of the list, one address in each line, is `1c156a19b2456a6666e7612ec82127ec99923df85eed79cebf4bb661444e9195`.
+- The first 100 releases with a DLL that is not only .NET and without any program are the sample. pefile decides that, not rscleanpc. If the list ends before, it is what there is.
+- Each DLL that an error calls missing is put into one of three groups. *Host*: the program that loads the plugin brings it. *Own*: the author of the release has to ship it or name it. *Runtime*: the Visual C++ runtime, which the program may or may not bring. What the program is comes from the README of the release or from the name of the DLL. If neither settles it, the DLL counts as *own*.
+- An error about a DLL of the host is counted as a wrong error here, because the plugin loads.
+- If more releases have an error only because of the host than have one of their own, a missing DLL other than the runtime becomes a warning in a package without a program. Otherwise the errors stay, and the README says what to do about DLLs of the host.
+
+Results, 26 December. The list ended before there were 100. 43 of its 721 zips have such a DLL and no program, 104 have a program, 396 have neither, and 178 could not be opened, 175 of them because the address no longer has a zip.
+
+| 43 releases | |
+|---|---|
+| with an error | 30 |
+| about the Visual C++ runtime | 25 |
+| about another missing DLL | 13 |
+| of these, all of them from the host | 11 |
+| of these, one of their own | 2 |
+
+- The hosts are OBS Studio, X-Plane, Python, Blender, GTA V with Script Hook V, Counter-Strike 2 and a server for Minecraft. For 5 of the 11 the host was the only reason for an error, so a build of the author would have stopped for nothing. By the rule above a DLL that is missing in a package without a program is a warning now.
+- The 2 of their own are a library that needs CUDA and one that was packed without two of its DLLs. They are warnings now as well. That is the price.
+- A missing runtime stays an error, for MinGW too. Whether the host brings it cannot be seen in the package. OBS Studio needs the same runtime itself, so for its plugins the error is probably wrong as well. The report now says that `--allow` is for this case.
+- The second script, with pefile and delvewheel's list, names the same missing DLLs in all 43. The only others are `dxcore.dll`, which Windows 10 has since 1903, and `node.exe`, which the report calls the program that loads the plugin.
+- The errors in the 43 reports went from 61 to 42 by naming DLLs together, and the lines from 391 to 314.
+
+Rule for a second round with the new code, written down on 26 December and put into this repository before any of these releases was downloaded:
+
+- The list is made in the same way from July to September 2026, with seed 20270106 and without the repositories of the first list. It has 3911 addresses, and its SHA-256 is `237755500aee776c3ab7f47b4cbf651cc5ddecf97f169f5fdc07579d3469fd06`.
+- The first 60 releases with such a DLL and without a program are the sample, or fewer if the list ends.
+- An error is wrong if it is about a DLL of the host or if what it says is not true of the files. A warning is wrong only if what it says is not true. A missing runtime is counted on its own.
+- More than 1 in 50 releases with a wrong error is too many.
+
+Results, 26 December. The 60th was at place 913 of the list.
+
+- 29 releases have an error and 31 have none. Every error is about a runtime: 28 times that of Visual C++ and once that of MinGW. No statement in the reports is wrong. With 0 of 60 the true rate could still be up to 4.9%.
+- 13 have a warning about other missing DLLs. In 12 of them DLLs of the host are missing, again those of OBS Studio most often. One of the 12 is a patch for a mod that has to be there already. In 2 the author forgot some: a `libcurl.dll` without its `z.dll`, and Qt from MSYS2 without the seven DLLs that it needs. The second one has no other error, so its build would now pass.
+- pefile finds one more missing `vcruntime140.dll`. It belongs to a DLL without any function to call, which the report names under "not checked".
+
+The price can be lower. In both forgotten cases a DLL is missing for a library that the plugin brings, and not for the plugin itself. In the 23 releases where it belongs to the host, the plugin itself needs it. So a missing DLL is an error again if only such libraries need it, which are DLLs that another file of the package loads.
+
+This was found with these two rounds, so they cannot test it. Rule for a third round, written down on 26 December and put into this repository before any of these releases was downloaded: the next 60 from the same list, from place 914 on, with this code. Everything else is as in the second round.
+
+Results, 26 December. The 60th was at place 1,598. The zips up to place 936 had been downloaded with the second round, which goes on until a group of 24 is finished. Nobody had looked at their reports.
+
+- 27 releases have an error, all about the Visual C++ runtime. None is about a DLL of the host. No statement in the reports is wrong, and pefile finds the same missing DLLs.
+- 9 have a warning about other missing DLLs. In 8 of them DLLs of the host are missing. In 2 the author forgot one or left it to the user, a driver library and a build of libcurl. The plugin itself needs both, so they are warnings.
+- Nothing was an error only because of the new rule. So this round shows that it does no harm, and only the two releases it was made from show that it helps.
+
+In all three rounds 80 of the 163 releases lack the Visual C++ runtime.
 
 ## What is left for 1.0
 

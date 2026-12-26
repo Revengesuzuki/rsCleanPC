@@ -12,7 +12,7 @@ inputs:
     description: Oldest Windows to support, such as 1809, 22H2 or 11-24H2
     default: 22H2
   allow:
-    description: DLLs that users install themselves, separated by spaces. dotnet stands for every .NET runtime
+    description: DLLs that users install themselves or that the program which loads your plugin brings, separated by spaces. dotnet stands for every .NET runtime
     default: ""
   skip:
     description: Programs or DLLs that do not have to work, as named in the report, separated by spaces or line breaks. * stands for any text
