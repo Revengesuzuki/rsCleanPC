@@ -81,6 +81,37 @@ int main() {
   const std::vector<std::string>& how = followed.findings[0].chain;
   CHECK(how.size() == 4002 && how.front() == "tool0.exe" && how[1] == link(0) && how.back() == link(4000));
 
+  // DLLs that all load each other, without a program, take the number of files to the power of three
+  Package tangled;
+  PeBuilder each;
+  each.isDll = true;
+  each.exports = {{"run", ""}};
+  for (size_t i = 0; i < 100; i++) each.dlls.push_back({link(i), {"run"}});
+  for (size_t i = 0; i < 100; i++) tangled.add(link(i), each.build());
+  CHECK(check(tangled).exitCode(false) == 0);
+  Options few;
+  few.maxSteps = 100000;
+  const Report stopped = check(tangled, few);
+  CHECK(stopped.exitCode(false) == 2 && stopped.unread.size() == 1 && stopped.unread[0].path == link(0));
+
+  // functions that are passed on without an end, in one DLL and through 4,000 of them
+  Package passed;
+  PeBuilder all;
+  all.isDll = true;
+  for (size_t i = 0; i < 60000; i++) all.exports.push_back({"f" + std::to_string(i), "all.f" + std::to_string((i + 1) % 60000)});
+  passed.add("all.dll", all.build());
+  PeBuilder user;
+  user.dlls = {{"all.dll", {}}, {"pass0.dll", {"run"}}};
+  for (size_t i = 0; i < 60000; i += 3) user.dlls[0].functions.push_back("f" + std::to_string(i));
+  passed.add("app.exe", user.build());
+  for (size_t i = 0; i < 4000; i++) {
+    PeBuilder d;
+    d.isDll = true;
+    d.exports = {{"run", "pass" + std::to_string(i + 1) + ".run"}};
+    passed.add("pass" + std::to_string(i) + ".dll", d.build());
+  }
+  CHECK(check(passed).findings.empty());
+
   // settings with elements that never end
   PeBuilder net;
   net.dotNet = true;
