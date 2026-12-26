@@ -1021,9 +1021,9 @@ static void aProgramThatRunsTheInstaller() {
     CHECK(!r.notChecked.empty() && r.notChecked[0].find("Game/Game.exe") != std::string::npos && r.notChecked[0].find(name) != std::string::npos);
   }
 
-  // Unreal Engine 4 has an installer that brings parts of the old DirectX as well, and Visual C++ for x86
-  {
-    const std::string setupName = "UE4PrereqSetup_x64.exe", at = "Game/Engine/Extras/Redist/en-us/";
+  // Unreal Engine has an installer that brings parts of the old DirectX as well, and Visual C++ for x86
+  for (const std::string setupName : {"UE4PrereqSetup_x64.exe", "UEPrereqSetup_x64.exe"}) {
+    const std::string at = "Game/Engine/Extras/Redist/en-us/";
     const char* const dlls[] = {"D3DCOMPILER_43.dll", "XINPUT1_3.dll", "X3DAudio1_7.dll", "XAPOFX1_5.dll", "XAudio2_7.dll", "d3dx9_43.dll", "d3dx10_43.dll", "d3dx11_43.dll", "d3dcsx_43.dll"};
     for (const char* dll : dlls) {
       Pack p;
@@ -1035,9 +1035,6 @@ static void aProgramThatRunsTheInstaller() {
       Pack other;
       other.with("Game/Game/Binaries/Win64/Game.exe", exe({{dll, {"x"}}})).with(at + "vc_redist.x64.exe", exe({})).with("Game/Game.exe", launcher(path + "vc_redist.x64.exe", true));
       CHECK(only(check(other)).rule == Rule::missingDll);
-      Pack five;  // nobody has looked into the installer of Unreal Engine 5
-      five.with("Game/Game/Binaries/Win64/Game.exe", exe({{dll, {"x"}}})).with(at + "UEPrereqSetup_x64.exe", setup.build()).with("Game/Game.exe", launcher(path + "UEPrereqSetup_x64.exe", true));
-      CHECK(only(check(five)).rule == Rule::missingDll);
     }
     Pack p;
     PeBuilder x86;
