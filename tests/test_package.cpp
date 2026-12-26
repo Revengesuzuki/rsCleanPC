@@ -1,0 +1,137 @@
+// Which files count, what is read from them, and how their names are cleaned.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/package.hpp"
+#include "check.hpp"
+#include "pe_builder.hpp"
+
+#include <fstream>
+
+using namespace cleanpc;
+
+namespace {
+
+using Names = std::vector<std::string>;
+
+std::vector<uint8_t> bytesOf(const std::string& s) { return {s.begin(), s.end()}; }
+
+std::vector<uint8_t> program(const std::string& inside = "") {
+  std::vector<uint8_t> f = PeBuilder().build();
+  f.insert(f.end(), inside.begin(), inside.end());
+  return f;
+}
+
+// The installers of the runtime that a program names in its text.
+Names installers(const std::string& text, bool wide) {
+  std::string s;
+  for (char c : text) s += wide ? std::string{c, '\0'} : std::string(1, c);
+  Package p;
+  p.add("app.exe", program(s));
+  return p.files.at(0).runtimeInstallers;
+}
+
+void installersInTheText() {
+  for (bool wide : {false, true}) {
+    const auto is = [&](const std::string& text, const Names& expected) {
+      if (installers(text, wide) == expected) return;
+      fprintf(stderr, "wrong names in %s\n", text.c_str()), failures++;
+    };
+    const std::string name = "vc_redist.x64.exe", end(1, '\0');
+    is(name, {name});  // at the very end of the file
+    is("VC_Redist.X64.EXE" + end, {name});
+    is("Redist\\en-us/" + name + end + "other" + end + name + end + name + end, {"redist/en-us/" + name, name});
+    is("AZ@[`az{ ~\\" + name + end, {" ~/" + name});
+    is("AZ@[`az ~\\" + name + end, {"az@[`az ~/" + name});
+    for (char c : std::string("\"'<>|*?%$={},;\x1F\x7F\x80") + '\0') is(std::string("dir") + c + "sub\\" + name + end, {"sub/" + name});
+    is("vcredist.msi" + end, {"vcredist.msi"});
+    is("start /wait " + name + end, {name});  // the slash is no folder here
+    for (const char* no : {"https://host/vc_redist.x64.exe", "vc_redist.x64.exf", "vc_redist.x64.ex", "vc_redist.x64.mse", "vc_redist.x64_exe", "setup.exe", ".exe", "vc_redist.x64.zip"}) is(no + end, {});
+    is(std::string("vc_redist.x64.e\x80") + "e" + end, {});
+  }
+  // two bytes for each character, and the second one is not zero
+  Package p;
+  std::string s;
+  for (char c : std::string("dqr\\vc_redist.x64.exe")) s += c, s += c == 'q' ? '\1' : '\0';
+  p.add("app.exe", program(s));
+  CHECK(p.files.at(0).runtimeInstallers == Names{"r/vc_redist.x64.exe"});
+}
+
+void characters() {
+  for (const char* good : {"", " ~\x7F", "\xC2\xA0", "\xC3\xBF", "\xDF\xBF", "\xE0\xA0\x80", "\xE2\x82\xAC", "\xED\x9F\xBF", "\xEE\x80\x80", "\xEF\xBF\xBF", "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF"}) CHECK(utf8Only(good) == good);
+  for (const char* bad : {"\x80", "\xBF", "\xC0\x80", "\xC1\xBF", "\xC2", "\xE0\x9F\xBF", "\xED\xA0\x80", "\xED\xBF\xBF", "\xE2\x82", "\xF0\x8F\xBF\xBF", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xFF"})
+    CHECK(utf8Only(bad) == std::string(std::string_view(bad).size(), '?') && utf8Only(bad + std::string("a")) == std::string(std::string_view(bad).size(), '?') + "a");
+  // some terminals take these for commands
+  CHECK(utf8Only("a\xC2\x80z") == "a?z" && utf8Only("\xC2\x9F") == "?" && utf8Only("\xC3\x41") == "?A" && utf8Only("\xC3\xC3\xA9") == "?\xC3\xA9");
+  CHECK(printable("a\n\x1F ~\x7F\xC3\xA9") == "a?? ~?\xC3\xA9" && printable(std::string("\0\1", 2)) == "??");
+}
+
+void kinds() {
+  Package p;
+  PeBuilder version;
+  version.version = {14, 44, 1, 2};
+  p.add("Setup/VC_redist.x64.exe", version.build());
+  p.add("Setup/vc_redist.arm64.exe", version.build());
+  p.add("vcredist_x86.exe", program());
+  p.add("vcredist.exe", program());
+  version.version = {1, 0, 0, 0};
+  p.add("UE4PrereqSetup_x64.exe", version.build());
+  CHECK(p.runtimeInstallers.size() == 5);
+  if (p.runtimeInstallers.size() == 5) {
+    CHECK(p.runtimeInstallers[0].path == "Setup/VC_redist.x64.exe" && p.runtimeInstallers[0].version == 140 && p.runtimeInstallers[0].machine == 0x8664);
+    CHECK(p.runtimeInstallers[1].machine == 0xAA64 && p.runtimeInstallers[2].machine == 0x14C && p.runtimeInstallers[2].version == 0 && p.runtimeInstallers[3].machine == 0);
+    CHECK(p.runtimeInstallers[4].version == 0 && p.runtimeInstallers[4].machine == 0x8664);
+  }
+  CHECK(p.containers.empty() && p.notPrograms.empty() && p.dotNetSettings.empty() && p.manifests.empty());
+
+  p = {};
+  p.add("Bin/App.exe.Config", bytesOf("<a/>"));
+  p.add("Bin/App.exe.Manifest", bytesOf("<b/>"));
+  p.add("Data.ZIP", bytesOf("PK"));
+  p.add("Old.exe", bytesOf("hello"));
+  p.add("notes.txt", bytesOf("hello"));
+  CHECK(p.files.empty() && p.unread.empty());
+  CHECK(p.dotNetSettings.size() == 1 && p.dotNetSettings["bin/app.exe.config"] == std::pair(std::string("Bin/App.exe.Config"), std::string("<a/>")));
+  CHECK(p.manifests.size() == 1 && p.manifests["bin/app.exe"] == "<b/>");
+  CHECK(p.containers == Names{"Data.ZIP"} && p.notPrograms == Names{"Old.exe"});
+
+  std::vector<uint8_t> damaged = program();
+  damaged[0x80 + 24] = 0x77;
+  p = {};
+  p.add("Bad.exe", damaged);
+  CHECK(p.files.empty() && p.unread.size() == 1 && p.unread[0].path == "Bad.exe" && p.unread[0].why == "the file is damaged");
+}
+
+void folders() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "rscleanpc-test-package";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "sub.exe");
+  const auto write = [&](const char* name, const std::vector<uint8_t>& b) { std::ofstream(dir / name, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size())); };
+  write("sub.exe/App.exe", program());
+  write("sub.exe/App.exe.config", bytesOf("<a/>"));
+  write("short.exe.config", bytesOf("x"));
+  write("one.exe", bytesOf("M"));
+  write("two.exe", bytesOf("MZ"));
+  write("MA.dll", bytesOf("MA"));
+  write("Zip.exe", bytesOf("PZ"));
+  Package p = readFolder(dir);
+  CHECK(p.unread.empty() && p.files.size() == 1 && p.files[0].path == "sub.exe/App.exe" && p.files[0].folder == "sub.exe" && p.files[0].name == "app.exe");
+  CHECK(p.dotNetSettings.size() == 2 && p.dotNetSettings["sub.exe/app.exe.config"].second == "<a/>");
+  CHECK((p.notPrograms == Names{"MA.dll", "Zip.exe", "one.exe", "two.exe"}));
+#ifndef _WIN32
+  // Takes no space here. Windows would write all of it.
+  fs::resize_file(dir / "two.exe", kMaxFile + 1);
+  p = readFolder(dir);
+  CHECK(p.unread.size() == 1 && p.unread[0].path == "two.exe" && p.unread[0].why == kTooLarge && p.files.size() == 1);
+#endif
+  fs::remove_all(dir);
+}
+
+}  // namespace
+
+int main() {
+  installersInTheText();
+  characters();
+  kinds();
+  folders();
+  return failures != 0;
+}

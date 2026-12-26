@@ -130,6 +130,244 @@ static void hugeTablesStop() {
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
 }
 
+static uint32_t get32(const std::vector<uint8_t>& f, size_t o) { return f[o] | uint32_t(f[o + 1]) << 8 | uint32_t(f[o + 2]) << 16 | uint32_t(f[o + 3]) << 24; }
+
+// Where things are in a file of the builder. The optional header begins at kOptional.
+static constexpr size_t kOptional = 0x80 + 24;
+static size_t tableAt(bool is64) { return kOptional + (is64 ? 112 : 96); }
+static size_t sectionAt(bool is64) { return kOptional + (is64 ? 240 : 224); }
+static size_t place(uint32_t rva) { return rva - PeBuilder::kBase + PeBuilder::kRaw; }
+static size_t startOf(const std::vector<uint8_t>& f, size_t directory, bool is64 = true) { return place(get32(f, tableAt(is64) + directory * 8)); }
+
+static PeFile good(const std::vector<uint8_t>& f) {
+  const PeResult r = readPe(f);
+  CHECK(r.status == PeStatus::ok && r.file.problems.empty());
+  return r.file;
+}
+
+static void complains(const std::vector<uint8_t>& f, const std::string& problem) {
+  const PeResult r = readPe(f);
+  if (r.status == PeStatus::ok && r.file.problems == std::vector<std::string>{problem}) return;
+  fprintf(stderr, "expected only \"%s\"\n", problem.c_str());
+  failures++;
+}
+
+static void namesAreCleaned() {
+  PeBuilder b;
+  b.dlls = {{"A\x1F ~\x7F[Z@`az{.dll", {"\x01 ~\x7F"}}};
+  const PeFile f = good(b.build());
+  CHECK(f.imports.at(0).name == "a? ~?[z@`az{.dll" && f.imports[0].functions.at(0).name == "? ~?");
+  b.dlls[0].name = "a \x80~.dll";
+  std::vector<uint8_t> v = b.build();
+  PeBuilder::set32(v, place(get32(v, startOf(v, 1))), 0x7000000);
+  complains(v, "the functions imported from a ?~.dll cannot all be read");
+}
+
+static void onlyWindowsPrograms() {
+  std::vector<uint8_t> v = PeBuilder().build();
+  v[0] = 'X';
+  CHECK(readPe(v).status == PeStatus::notPe);
+  v[0] = 'M', v[0x82] = 1;
+  CHECK(readPe(v).status == PeStatus::damaged);
+  CHECK(machineName(0x1C4) == "0x01c4" && machineName(0xAA64) == "arm64");
+}
+
+static void unusualSections() {
+  for (bool is64 : {true, false}) {
+    PeBuilder b = full(is64);
+    const std::vector<uint8_t> usual = b.build();
+    const PeFile expected = good(usual);
+    const size_t s = sectionAt(is64);
+
+    std::vector<uint8_t> v = usual;
+    PeBuilder::set32(v, s + 8, 0);  // some old linkers leave the size in memory out
+    CHECK(same(good(v), expected));
+    PeBuilder::set32(v, s + 8, 1);  // the whole page is there all the same
+    CHECK(same(good(v), expected));
+    v = usual;
+    PeBuilder::set32(v, s + 20, PeBuilder::kRaw + 0x1FF);  // Windows rounds this down
+    CHECK(same(good(v), expected));
+
+    // the last section in the table is the first in memory
+    v = usual;
+    std::copy_n(usual.begin() + ptrdiff_t(s), 40, v.begin() + ptrdiff_t(s + 80));
+    PeBuilder::set16(v, 0x80 + 6, 3);
+    for (uint32_t i : {0u, 1u}) PeBuilder::set32(v, s + i * 40 + 8, 0x1000), PeBuilder::set32(v, s + i * 40 + 12, 0x900000 - i * 0x100000), PeBuilder::set32(v, s + i * 40 + 16, 0);
+    CHECK(same(good(v), expected));
+
+    // a header that ends after two directories, so the section comes earlier
+    PeBuilder few;
+    few.is64 = is64;
+    few.dlls = {{"a.dll", {"f"}}};
+    v = few.build();
+    const size_t early = tableAt(is64) + 2 * 8;
+    std::copy_n(v.begin() + ptrdiff_t(s), 40, v.begin() + ptrdiff_t(early));
+    PeBuilder::set16(v, 0x80 + 20, uint16_t(early - kOptional));
+    CHECK(good(v).imports.size() == 1);
+    // the same with a full header that says how many directories count
+    v = usual;
+    PeBuilder::set32(v, tableAt(is64) - 4, 2);
+    const PeFile two = good(v);
+    CHECK(two.imports.size() == 2 && two.exports.size() == 2 && !two.isDotNet && !two.version);
+  }
+}
+
+// The part before the first section is in memory as well.
+static void namesInTheHeader() {
+  PeBuilder b;
+  b.dlls = {{"a.dll", {"f"}}};
+  std::vector<uint8_t> v = b.build();
+  const size_t row = startOf(v, 1);
+  for (size_t i = 0; i < 6; i++) v[0x300 + i] = uint8_t("b.dll"[i]);
+  PeBuilder::set32(v, row + 12, 0x300);
+  CHECK(good(v).imports.at(0).name == "b.dll");
+  for (uint32_t nowhere : {PeBuilder::kRaw, PeBuilder::kBase - 1, 0x900000u}) {
+    PeBuilder::set32(v, row + 12, nowhere);
+    complains(v, "an imported DLL has no readable name");
+  }
+  PeBuilder::set32(v, row + 12, 0x310);  // empty
+  complains(v, "an imported DLL has no readable name");
+}
+
+static void importRows() {
+  PeBuilder b;
+  b.dlls = {{"a.dll", {"f", "#7"}}, {"b.dll", {"g"}}, {"c.dll", {}}};
+  const std::vector<uint8_t> usual = b.build();
+  const size_t row = startOf(usual, 1);
+  std::vector<uint8_t> v = usual;
+  PeBuilder::set32(v, row, 0);  // Borland's linker only writes the second list
+  CHECK(good(v).imports.at(0).functions.size() == 2);
+  PeBuilder::set32(v, row + 20 + 16, 0);  // Windows stops at a row without it
+  CHECK(good(v).imports.size() == 1);
+  v = usual;
+  PeBuilder::set32(v, row + 20 + 12, 0);
+  CHECK(good(v).imports.size() == 1);
+  v = usual;
+  const size_t function = place(get32(v, row));
+  PeBuilder::set32(v, function, 0x380);  // an empty name
+  complains(v, "the functions imported from a.dll cannot all be read");
+  // the same problem twice is said once
+  v = usual;
+  PeBuilder::set32(v, row + 12, 0x900000), PeBuilder::set32(v, row + 20 + 12, 0x900000);
+  complains(v, "an imported DLL has no readable name");
+  CHECK(readPe(v).file.imports.size() == 1);
+}
+
+// Visual C++ 6 wrote addresses that already include the place in memory where the program wants to be.
+static void oldDelayLoads() {
+  PeBuilder b;
+  b.is64 = false;
+  b.dlls = {{"a.dll", {"first", "#7", "second"}, true}, {"b.dll", {"f"}, true}};
+  const uint32_t base = 0x400000;
+  std::vector<uint8_t> v = b.build();
+  for (size_t row = startOf(v, 13, false); get32(v, row + 4); row += 32) {
+    PeBuilder::set32(v, row, 0);
+    for (size_t t = place(get32(v, row + 16)); get32(v, t); t += 4)
+      if (!(get32(v, t) & 0x80000000)) PeBuilder::set32(v, t, get32(v, t) + base);
+    for (size_t at : {4u, 12u, 16u}) PeBuilder::set32(v, row + at, get32(v, row + at) + base);
+  }
+  const PeFile f = good(v);
+  CHECK(f.imports.size() == 2);
+  if (f.imports.size() != 2) return;
+  CHECK(f.imports[0].name == "a.dll" && f.imports[0].delayed && f.imports[1].name == "b.dll");
+  CHECK(f.imports[0].functions.size() == 3 && f.imports[0].functions[0].name == "first" && f.imports[0].functions[1].ordinal == 7 && f.imports[0].functions[2].name == "second");
+  // an address below that place, for one DLL and then the other
+  const size_t row = startOf(v, 13, false);
+  std::vector<uint8_t> bad = v;
+  PeBuilder::set32(bad, row + 4, base - 1);
+  complains(bad, "the delay-load table has a wrong address");
+  CHECK(readPe(bad).file.imports.size() == 1);
+  bad = v;
+  PeBuilder::set32(bad, row + 16, base - 1);
+  complains(bad, "the delay-load table has a wrong address");
+  bad = v;
+  PeBuilder::set32(bad, place(get32(v, row + 16) - base), base - 8);
+  complains(bad, "the functions imported from a.dll cannot all be read");
+}
+
+static void exportsByNumber() {
+  PeBuilder b;
+  b.isDll = true;
+  b.exports = {{"first", ""}, {"second", "OTHER.f"}, {"third", ""}, {"fourth", ""}};
+  const std::vector<uint8_t> usual = b.build();
+  const size_t table = startOf(usual, 0), functions = place(get32(usual, table + 28)), numbers = place(get32(usual, table + 36));
+  std::vector<uint8_t> v = usual;
+  PeBuilder::set32(v, table + 16, 5);     // the first number
+  PeBuilder::set32(v, table + 24, 1);     // only one of the four has a name
+  PeBuilder::set16(v, numbers, 3);        // and it is the last one
+  PeBuilder::set32(v, functions + 8, 0);  // a number that is not used
+  const PeFile f = good(v);
+  CHECK(f.exports.size() == 3);
+  if (f.exports.size() == 3) {
+    CHECK(f.exports[0].name == "first" && f.exports[0].ordinal == 8);
+    CHECK(f.exports[1].name.empty() && f.exports[1].ordinal == 5 && f.exports[1].forwardedTo.empty());
+    CHECK(f.exports[2].name.empty() && f.exports[2].ordinal == 6 && f.exports[2].forwardedTo == "OTHER.f");
+  }
+  // code right behind the table is not the name of another function
+  v = usual;
+  const uint32_t rva = get32(v, tableAt(true)), size = get32(v, tableAt(true) + 4);
+  PeBuilder::set32(v, functions, rva + size);
+  CHECK(good(v).exports.at(0).forwardedTo.empty());
+  for (uint16_t wrong : {uint16_t(4), uint16_t(2)}) {
+    v = usual;
+    PeBuilder::set32(v, functions + 8, 0);
+    PeBuilder::set16(v, numbers, wrong);  // one too many, and one that is not used
+    complains(v, "the export table cannot be read to its end");
+    CHECK(!readPe(v).file.exportsKnown);
+  }
+  v = usual;
+  PeBuilder::set32(v, table + 20, 1 << 21);
+  complains(v, "the export table is too large to be real");
+  v = usual;
+  PeBuilder::set32(v, table + 24, 1 << 21);
+  complains(v, "the export table is too large to be real");
+}
+
+static void hybridFiles() {
+  PeBuilder b;
+  CHECK(!good(b.build()).isHybrid);
+  b.hybrid = true;
+  std::vector<uint8_t> v = b.build();
+  CHECK(good(v).isHybrid);
+  const size_t settings = startOf(v, 10);
+  PeBuilder::set32(v, settings, 0xCF);  // too short to say it
+  CHECK(!good(v).isHybrid);
+  PeBuilder::set32(v, settings, 0x140), PeBuilder::set32(v, settings + 0xC8, 0);
+  CHECK(!good(v).isHybrid);
+  b.is64 = false;
+  CHECK(!good(b.build()).isHybrid);
+}
+
+static void damagedResources() {
+  PeBuilder b;
+  b.version = {1, 2, 3, 4};
+  std::vector<uint8_t> v = b.build();
+  const PeFile f = good(v);
+  CHECK(f.version && f.manifest.empty());
+  // one of each: the type, the name and the language, 24 bytes each, then the place and the size
+  const size_t entry = startOf(v, 2) + 72;
+  PeBuilder::set32(v, entry + 4, 56);
+  CHECK(good(v).version == (FileVersion{1, 2, 3, 4}));
+  PeBuilder::set32(v, entry + 4, 55);
+  CHECK(!good(v).version && good(v).versionDamaged);
+
+  b.version.clear();
+  b.manifest = "<assembly/>";
+  v = b.build();
+  CHECK(good(v).manifest == "<assembly/>" && !good(v).version && !good(v).versionDamaged);
+  for (uint32_t size : {12u, (1u << 20) + 1, 0xFFFFFFFFu}) {
+    PeBuilder::set32(v, entry + 4, size);
+    complains(v, "the manifest cannot be read");
+  }
+  b.code = 1 << 20;
+  v = b.build();
+  PeBuilder::set32(v, entry + 4, (1u << 20) + 1);
+  complains(v, "the manifest cannot be read");
+  PeBuilder::set32(v, entry + 4, 11);
+  PeBuilder::set32(v, entry, 0x900000);
+  complains(v, "the manifest cannot be read");
+}
+
 int main() {
   for (bool is64 : {true, false})
     for (bool packed : {true, false}) readsEverything(is64, packed);
@@ -138,5 +376,14 @@ int main() {
   cutEachPart(false);
   otherFiles();
   hugeTablesStop();
+  namesAreCleaned();
+  onlyWindowsPrograms();
+  unusualSections();
+  namesInTheHeader();
+  importRows();
+  oldDelayLoads();
+  exportsByNumber();
+  hybridFiles();
+  damagedResources();
   return failures != 0;
 }

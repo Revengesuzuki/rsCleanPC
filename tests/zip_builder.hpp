@@ -13,8 +13,9 @@ struct ZipBuilder {
     std::vector<uint8_t> content;
     std::vector<uint8_t> packed;  // empty: stored as it is
     int method = 0, flags = 0;
-    bool wide = false;  // sizes in the zip64 field
+    int wide = 0;  // numbers that are in the zip64 field: 1 for the size, 2 for the packed size, 4 for the offset
     bool again = false;  // uses the data of the entry before instead of its own
+    std::string localExtra = {}, extra = {}, comment = {};
   };
   std::vector<Entry> entries;
   std::string before, comment;
@@ -31,16 +32,25 @@ struct ZipBuilder {
       if (!e.again) {
         offset = f.size() - before.size();
         put(f, 0x04034B50, 4), put(f, 20, 2), put(f, uint64_t(e.flags), 2), put(f, uint64_t(e.method), 2), put(f, 0, 4), put(f, crc(e.content), 4);
-        put(f, data.size(), 4), put(f, e.content.size(), 4), put(f, e.name.size(), 2), put(f, 0, 2);
+        put(f, data.size(), 4), put(f, e.content.size(), 4), put(f, e.name.size(), 2), put(f, e.localExtra.size(), 2);
         f.insert(f.end(), e.name.begin(), e.name.end());
+        f.insert(f.end(), e.localExtra.begin(), e.localExtra.end());
         f.insert(f.end(), data.begin(), data.end());
       }
 
       put(list, 0x02014B50, 4), put(list, 20, 2), put(list, 20, 2), put(list, uint64_t(e.flags), 2), put(list, uint64_t(e.method), 2), put(list, 0, 4), put(list, crc(e.content), 4);
-      put(list, e.wide ? 0xFFFFFFFF : data.size(), 4), put(list, e.wide ? 0xFFFFFFFF : e.content.size(), 4), put(list, e.name.size(), 2);
-      put(list, e.wide ? 28 : 0, 2), put(list, 0, 8), put(list, 0, 2), put(list, e.wide ? 0xFFFFFFFF : offset, 4);
+      std::vector<uint8_t> extra(e.extra.begin(), e.extra.end());
+      const uint64_t numbers[] = {e.content.size(), data.size(), offset};
+      if (e.wide) put(extra, 1, 2), put(extra, 0, 2);
+      const size_t field = extra.size();
+      auto low = [&](int i) { return e.wide >> i & 1 ? 0xFFFFFFFF : numbers[i]; };
+      for (int i = 0; i < 3; i++)
+        if (e.wide >> i & 1) put(extra, numbers[i], 8);
+      if (e.wide) extra[field - 2] = uint8_t(extra.size() - field);
+      put(list, low(1), 4), put(list, low(0), 4), put(list, e.name.size(), 2), put(list, extra.size(), 2), put(list, e.comment.size(), 2), put(list, 0, 8), put(list, low(2), 4);
       list.insert(list.end(), e.name.begin(), e.name.end());
-      if (e.wide) put(list, 1, 2), put(list, 24, 2), put(list, e.content.size(), 8), put(list, data.size(), 8), put(list, offset, 8);
+      list.insert(list.end(), extra.begin(), extra.end());
+      list.insert(list.end(), e.comment.begin(), e.comment.end());
     }
     const uint64_t start = f.size() - before.size(), count = entries.size();
     f.insert(f.end(), list.begin(), list.end());
