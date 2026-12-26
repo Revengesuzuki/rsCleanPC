@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pe.hpp"
 
+#include "dotnet.hpp"
+
 #include <algorithm>
 #include <cstdio>
 
@@ -231,7 +233,13 @@ class Reader {
     if (!atRva(dirs_[kDotNet].rva + 16ull, flags)) return problem("the .NET header cannot be read");
     f_.isPureDotNet = flags & 1;
     uint32_t metadata;
-    if (!atRva(dirs_[kDotNet].rva + 8ull, metadata) || !text(metadata + 16ull, 255, f_.dotNetVersion)) problem("the .NET header cannot be read");
+    if (!atRva(dirs_[kDotNet].rva + 8ull, metadata) || !text(metadata + 16ull, 255, f_.dotNetVersion)) return problem("the .NET header cannot be read");
+    const uint64_t o = offset(metadata);
+    if (o >= b_.size()) return;
+    DotNetNames names = dotNetNames(b_.subspan(size_t(o)));
+    f_.dotNetBringsDlls = !f_.isDll && bringsDlls(b_, names);
+    f_.dotNetCalls = std::move(names.calls);
+    f_.dotNetReferences = std::move(names.references);
   }
 
   // Resources are a tree of type, name and language. Only the first version block and manifest matter.

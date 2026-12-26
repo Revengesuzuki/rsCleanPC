@@ -61,7 +61,31 @@ bool isContainer(std::string_view name) {
 
 bool isSettings(std::string_view name) { return isDotNetSettings(name) || name.ends_with(kManifestEnding); }
 
+std::string utf8Only(std::string_view text) {
+  std::string s;
+  s.reserve(text.size());
+  for (size_t at = 0; at < text.size();) {
+    const uint8_t c = uint8_t(text[at]);
+    const size_t length = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+    uint32_t v = length > 1 ? c & (0x7Fu >> length) : c;
+    bool good = length && length <= text.size() - at;
+    for (size_t i = 1; good && i < length; i++) {
+      const uint8_t next = uint8_t(text[at + i]);
+      good = (next & 0xC0) == 0x80;
+      v = v << 6 | (next & 0x3F);
+    }
+    good = good && (length < 3 || v >= (length == 3 ? 0x800u : 0x10000u)) && v <= 0x10FFFF && (v < 0xD800 || v > 0xDFFF);
+    if (good && (v < 0x80 || v > 0x9F))
+      s += text.substr(at, length);
+    else
+      s += '?';
+    at += good ? length : 1;
+  }
+  return s;
+}
+
 std::string printable(std::string name) {
+  name = utf8Only(name);
   for (char& c : name)
     if ((c >= 0 && c < 32) || c == 127) c = '?';
   return name;

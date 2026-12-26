@@ -92,7 +92,8 @@ jobs:
       - shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $expected = [ordered]@{ fx = "starts"; fx481 = "fails"; fx20 = "fails"; needsdotnet = "fails"; bringsdotnet = "starts" }
+          $expected = [ordered]@{ fx = "starts"; fx481 = "fails"; fx20 = "fails"; needsdotnet = "fails"; bringsdotnet = "starts"
+            fxlib = "starts"; fxnolib = "fails"; fxlatelib = "starts" }
           # a program with its own .NET, and copies of it that lack one file. The last one is only needed later.
           $lacks = [ordered]@{ complete = ""; noapp = "app.dll"; nohostfxr = "hostfxr.dll"; nohostpolicy = "hostpolicy.dll"; nocoreclr = "coreclr.dll"
             noclrjit = "clrjit.dll"; nocorelib = "System.Private.CoreLib.dll"; nolib = "lib.dll" }
@@ -106,6 +107,15 @@ jobs:
           $latin = [Text.Encoding]::Latin1
           $old = $latin.GetString([IO.File]::ReadAllBytes("$PWD/dotnet/cases/fx/app.exe")).Replace("v4.0.30319", "v2.0.50727")
           [IO.File]::WriteAllBytes("$PWD/dotnet/cases/fx20/app.exe", $latin.GetBytes($old))
+          # a DLL of its own: shipped, missing, and missing but only needed later
+          'public class Lib { public static void Go() { System.Console.WriteLine("lib"); } }' | Set-Content dotnet/lib.cs
+          'class App { static void Main() { Lib.Go(); } }' | Set-Content dotnet/uses.cs
+          'using System.Runtime.CompilerServices; class App { static void Main(string[] a) { if (a.Length > 0) Later(); } [MethodImpl(MethodImplOptions.NoInlining)] static void Later() { Lib.Go(); } }' | Set-Content dotnet/later.cs
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:library /out:dotnet\cases\fxlib\lib.dll dotnet\lib.cs
+          & $csc /nologo /r:dotnet\cases\fxlib\lib.dll /out:dotnet\cases\fxlib\app.exe dotnet\uses.cs
+          & $csc /nologo /r:dotnet\cases\fxlib\lib.dll /out:dotnet\cases\fxlatelib\app.exe dotnet\later.cs
+          Copy-Item dotnet/cases/fxlib/app.exe dotnet/cases/fxnolib
           dotnet new console -o dotnet/new/app | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained false -o dotnet/cases/needsdotnet | Out-Null
           dotnet publish dotnet/new/app -r win-x64 -p:PublishSingleFile=true --self-contained true -o dotnet/cases/bringsdotnet | Out-Null
@@ -123,7 +133,7 @@ jobs:
           $bad = 0
           foreach ($name in $expected.Keys) {
             $code = (($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
-            $strict = @(if (-not $lacks.Contains($name)) { "--fail-on-warnings" })  # a missing file is an error
+            $strict = @(if (-not $lacks.Contains($name) -and $name -ne "fxlatelib") { "--fail-on-warnings" })  # a missing file is an error
             $text = & build/Release/rscleanpc.exe @strict "dotnet/cases/$name"
             $got = $(if ($code -eq "0") { "starts" } else { "fails" })
             $line = "{0,-12} {1,-6} expected {2,-6} result {3}, rscleanpc {4}" -f $name, $got, $expected[$name], $code, $LASTEXITCODE
@@ -132,8 +142,10 @@ jobs:
           }
           & build/Release/rscleanpc.exe --fail-on-warnings dotnet/cases/complete
           if ($LASTEXITCODE) { $bad++ }
-          & build/Release/rscleanpc.exe --fail-on-warnings dotnet/cases/nolib
-          if ($LASTEXITCODE -ne 1) { $bad++ }
+          foreach ($name in "nolib", "fxlatelib") {
+            & build/Release/rscleanpc.exe --fail-on-warnings dotnet/cases/$name
+            if ($LASTEXITCODE -ne 1) { $bad++ }
+          }
           exit $bad
       - uses: ./
         with:

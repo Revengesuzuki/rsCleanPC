@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace cleanpc {
 
@@ -41,5 +42,21 @@ std::string_view frameworkInWindows(int build);
 // The version of .NET Framework that a program needs and this Windows does not have turned on: "3.5", "4.8.1" or nothing.
 // builtFor is the runtime named in the program, such as "v4.0.30319". settings is the text of its .exe.config, if any.
 std::string missingFramework(std::string_view builtFor, std::string_view settings, int build);
+
+struct DotNetNames {
+  std::vector<std::string> references;  // the .NET DLLs that this file uses, without ending
+  std::vector<std::string> calls;       // the native DLLs that it calls, as written there
+  std::vector<std::string> resources;   // the files packed into it
+  bool resolvesDlls = false;            // it names AssemblyResolve, the event for a DLL that .NET does not find
+};
+
+// Reads them from the metadata of a .NET file (ECMA-335, part II). Empty when the tables are damaged or scrambled on purpose.
+DotNetNames dotNetNames(std::span<const uint8_t> metadata);
+
+// Whether the program seems to have DLLs inside that it hands to .NET on its own, as Costura does.
+bool bringsDlls(std::span<const uint8_t> exe, const DotNetNames& names);
+
+// Whether .NET Framework 4 or something else in a new Windows has this DLL. Takes a lower-case name without ending.
+bool inFramework(std::string_view name);
 
 }  // namespace cleanpc

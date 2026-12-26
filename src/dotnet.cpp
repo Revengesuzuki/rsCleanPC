@@ -165,6 +165,40 @@ void eachBundle(std::span<const uint8_t> exe, Found found) {
   }
 }
 
+constexpr std::string_view kFramework[] = {
+#include "framework_dlls.inc"
+};
+static_assert(std::is_sorted(std::begin(kFramework), std::end(kFramework)));
+
+// The tables of ECMA-335 II.22 up to ManifestResource, one letter for each column:
+// 2 and 4 are numbers, S, G and B point into the lists of names, GUIDs and blobs, a to l into one of several tables, see kChoices.
+// Any other column is ! and the number of the table that it points into, as a character.
+struct Choice {
+  int bits;
+  std::string_view tables;
+};
+constexpr Choice kChoices[] = {
+    {2, "\x02\x01\x1B"},                                                                              // a TypeDefOrRef
+    {2, "\x04\x08\x17"},                                                                              // b HasConstant
+    {5, "\x06\x04\x01\x02\x08\x09\x0A\x20\x0E\x17\x14\x11\x1A\x1B\x23\x26\x27\x28\x2A\x2C\x2B"},  // c HasCustomAttribute, without Module, which has one row
+    {1, "\x04\x08"},                                                                                  // d HasFieldMarshal
+    {2, "\x02\x06\x20"},                                                                              // e HasDeclSecurity
+    {3, "\x02\x01\x1A\x06\x1B"},                                                                      // f MemberRefParent
+    {1, "\x14\x17"},                                                                                  // g HasSemantics
+    {1, "\x06\x0A"},                                                                                  // h MethodDefOrRef
+    {1, "\x04\x06"},                                                                                  // i MemberForwarded
+    {3, "\x06\x0A"},                                                                                  // j CustomAttributeType
+    {2, "\x1A\x23\x01"},                                                                              // k ResolutionScope, without Module
+    {2, "\x26\x23\x27"},                                                                              // l Implementation
+};
+constexpr std::string_view kTables[] = {
+    "2SGGG", "kSS", "4SSa!\x04!\x06", "!\x04", "2SB", "!\x06", "422SB!\x08", "!\x08", "22S", "!\x02" "a", "fSB",  // 00 Module to 0A MemberRef
+    "2bB", "cjB", "dB", "2eB", "24!\x02", "4!\x04", "B", "!\x02!\x14", "!\x14", "2Sa", "!\x02!\x17", "!\x17",     // 0B Constant to 16 PropertyPtr
+    "2SB", "2!\x06g", "!\x02hh", "S", "B", "2iS!\x1A", "4!\x04", "44", "4", "422224BSS", "4", "444",               // 17 Property to 22 AssemblyOS
+    "22224BSSB", "4!\x23", "444!\x23", "4SB", "44SSl", "44Sl",                                                    // 23 AssemblyRef to 28 ManifestResource
+};
+constexpr size_t kTypeDef = 2, kModuleRef = 0x1A, kAssemblyRef = 0x23, kResource = 0x28;
+
 }  // namespace
 
 bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
@@ -246,6 +280,95 @@ std::string_view bundledRuntimeConfig(std::span<const uint8_t> exe) {
   });
   return config;
 }
+
+DotNetNames dotNetNames(std::span<const uint8_t> b) {
+  constexpr size_t kMaxNames = 100000;
+  if (number(b, 0, 4) != 0x424A5342) return {};
+  std::span<const uint8_t> tables, strings;
+  uint64_t at = 16 + number(b, 12, 4);
+  for (uint64_t streams = number(b, at + 2, 2), i = at += 4; streams && at < b.size(); streams--) {
+    const uint64_t start = number(b, at, 4), size = number(b, at + 4, 4);
+    std::string name;
+    for (i = at + 8; i < b.size() && b[size_t(i)] && name.size() < 32; i++) name += char(b[size_t(i)]);
+    at = i + 4 - (i - at) % 4;
+    if (start > b.size()) return {};
+    const auto stream = b.subspan(size_t(start), size_t(std::min<uint64_t>(size, b.size() - start)));
+    if ((name == "#~" || name == "#-") && tables.empty()) tables = stream;
+    if (name == "#Strings" && strings.empty()) strings = stream;
+  }
+  const uint64_t wide = number(tables, 6, 1), present = number(tables, 8, 8);
+  uint64_t rows[64] = {};
+  at = 24;
+  for (size_t t = 0; t < 64; t++)
+    if (present >> t & 1) rows[t] = number(tables, at, 4), at += 4;
+  if (wide & 0x40) at += 4;
+
+  auto width = [&](std::string_view columns, size_t& c) -> uint64_t {
+    const char k = columns[c++];
+    if (k == '2' || k == '4') return uint64_t(k - '0');
+    if (k == 'S' || k == 'G' || k == 'B') return wide >> (k == 'S' ? 0 : k == 'G' ? 1 : 2) & 1 ? 4 : 2;
+    if (k == '!') return rows[size_t(columns[c++])] > 0xFFFF ? 4 : 2;
+    const Choice& choice = kChoices[k - 'a'];
+    return std::any_of(choice.tables.begin(), choice.tables.end(), [&](char t) { return rows[size_t(t)] >= 1u << (16 - choice.bits); }) ? 4 : 2;
+  };
+  auto text = [&](uint64_t place) {
+    std::string s;
+    for (; place < strings.size() && strings[size_t(place)] && s.size() < 1024; place++) {
+      const uint8_t c = strings[size_t(place)];
+      s += c < 32 || c == 127 ? '?' : char(c);  // it may end up in the report
+    }
+    return s;
+  };
+
+  DotNetNames names;
+  static constexpr std::string_view kEvent = "AssemblyResolve";
+  names.resolvesDlls = std::search(strings.begin(), strings.end(), kEvent.begin(), kEvent.end()) != strings.end();
+  for (size_t t = 0; t < std::size(kTables); t++) {
+    // every row has the same size, and only the name and the flags matter
+    uint64_t size = 0, name = 0, flags = 0;
+    int nth = 0;
+    for (size_t c = 0; c < kTables[t].size(); nth++) {
+      if (nth == (t == kAssemblyRef ? 6 : t == kResource ? 2 : 0)) name = size;
+      if (nth == 4) flags = size;
+      size += width(kTables[t], c);
+    }
+    if (rows[t] * size > tables.size() || at > tables.size() - rows[t] * size) return {};
+    if (t == kModuleRef || t == kAssemblyRef || t == kResource) {
+      if (rows[t] > kMaxNames) return {};
+      for (uint64_t i = 0; i < rows[t]; i++) {
+        const uint64_t row = at + i * size, place = number(tables, row + name, wide & 1 ? 4 : 2);
+        if (t == kResource) {
+          names.resources.push_back(text(place));
+        } else if (t == kModuleRef) {
+          names.calls.push_back(text(place));
+        } else if (!(number(tables, row + flags, 4) & 0x200)) {  // the others belong to the Windows Runtime
+          names.references.push_back(text(place));
+        }
+      }
+    }
+    at += rows[t] * size;
+  }
+  // The first type is always there. A file without others, such as netstandard.dll, only says where types are now and uses none of them.
+  if (rows[kTypeDef] < 2) names.references.clear();
+  return names;
+}
+
+bool bringsDlls(std::span<const uint8_t> exe, const DotNetNames& names) {
+  if (!names.resolvesDlls) return false;
+  static constexpr std::string_view kParts[] = {"costura", ".dll", ".exe", ".gz", ".zip", ".7z", ".lzma", ".compressed", ".deflate", ".bin", ".dat", "asmz:"};
+  for (const std::string& r : names.resources) {
+    const std::string name = lower(r);
+    if (std::any_of(std::begin(kParts), std::end(kParts), [&](std::string_view part) { return name.find(part) != std::string::npos; })) return true;
+  }
+  // every program begins with this sentence, so a second one belongs to a DLL inside
+  static constexpr std::string_view kStart = "This program cannot be run";
+  const std::string_view all(reinterpret_cast<const char*>(exe.data()), exe.size());
+  const std::boyer_moore_horspool_searcher search(kStart.begin(), kStart.end());
+  const auto first = std::search(all.begin(), all.end(), search);
+  return first != all.end() && std::search(first + 1, all.end(), search) != all.end();
+}
+
+bool inFramework(std::string_view name) { return std::binary_search(std::begin(kFramework), std::end(kFramework), name); }
 
 std::string_view frameworkInWindows(int build) {
   // https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies

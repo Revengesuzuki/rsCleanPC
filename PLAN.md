@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -73,7 +73,8 @@ Warnings:
 - a runtime installer of the right version and processor in the package, because nothing shows that the user runs it. Since 0.1.7 it is only a note when a program in the package names that installer.
 - a DLL that only some Windows versions or editions have
 - the problems of a program whose file does not end in `.exe`, `.com` or `.scr`, since 0.1.8. It may be data, see the fifth sample.
-- a DLL that the `.deps.json` of a .NET program lists and that is nowhere in the package, since 0.1.9
+- a DLL that the `.deps.json` of a .NET program lists and that is nowhere in the package, since 0.1.9. Since 0.1.10 only if a .NET file in the package refers to it or calls it.
+- a DLL that a program for .NET Framework refers to and that is neither in the package nor part of .NET Framework, since 0.1.10
 - a .NET program that needs another .NET than the one Windows has turned on
 - `msvcr80.dll` or `msvcr90.dll` in a program whose manifest asks for them, because Windows Server 2022 has them in WinSxS and other versions probably do
 
@@ -81,7 +82,7 @@ A package without any exe is treated as a library or plugin, and each of its DLL
 
 Each finding names the file, the DLL, the importing chain from the exe, and the fix (static runtime, or which DLL to ship). A project that documents the requirement can allow it by name.
 
-Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, DLLs that only hold icons or texts and lack a DLL of their own, unknown API sets, plugins that use DLLs from another folder of the package, whether Windows itself has every function that is used, files built by linkers that do not record a toolset version, and installers.
+Reported as "not checked", never as passed: DLLs loaded by name while running, .NET P/Invoke, DLLs that only hold icons or texts and lack a DLL of their own, unknown API sets, plugins that use DLLs from another folder of the package, missing .NET DLLs that only a library refers to, whether Windows itself has every function that is used, files built by linkers that do not record a toolset version, and installers.
 
 ## Windows DLL list
 
@@ -102,7 +103,8 @@ Not covered: arm64, Windows Server, and N editions. Files for arm64 are reported
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
 9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
-10. From 21 January: audit and bug fixes only. Final version on 23 January.
+10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
+11. From 21 January: audit and bug fixes only. Final version on 23 January.
 
 Results of step 1:
 
@@ -459,6 +461,71 @@ What the rule says about packages that nobody changed:
 
 After the changes, libFuzzer ran for 100 seconds each on the new code for .NET files (148 thousand runs) and on the zip reader (1.9 million runs) and found no crash or hang.
 
+## DLLs of programs for .NET Framework
+
+The sample above left one gap: 41 of the 42 files that 0.1.9 does not notice belong to programs for .NET Framework. Those programs have no `.deps.json`, but each file has a table of the .NET DLLs that it refers to (AssemblyRef).
+
+Rule, written down on 26 December before it was tried on any release:
+
+- For every exe built for .NET Framework the names in that table are looked up. When a DLL is neither in the package nor part of .NET Framework, that is a warning. It is not an error, because the program starts and stops only when it first needs the DLL. A compiler leaves out references that the code does not use, so a name in the table of the program itself means that some part of it needs the DLL.
+- The list of what belongs to .NET Framework comes from Microsoft's reference assemblies on nuget.org (`Microsoft.NETFramework.ReferenceAssemblies`), plus what else a new Windows has in its global assembly cache.
+- [Windows looks](https://learn.microsoft.com/dotnet/framework/deployment/how-the-runtime-locates-assemblies) in the folder of the program, in a subfolder with the name of the DLL and in the folders that its `.exe.config` names. A DLL that is anywhere in the package gets no warning at first, because a wrong folder is a different question.
+- Nothing is said about a program that brings the DLL in another way. To do that, a program has to handle the event `AssemblyResolve`, whether Costura or its own code does it, and that name is then in the file. Tools that merge DLLs into the program take the names out of the table.
+- Two versions are measured: only the table of the program, and also the tables of the DLLs that it refers to.
+- It is measured on the same 100 clean releases, with the same choice of files, and then on every release up to place 766 of that list that has a program for .NET Framework, without taking anything out. Each warning there is read. After that the rule is fixed and tried on the next releases of the list, from place 767 on, until 100 more with a program for .NET Framework are found.
+- The rule is added if it finds at least 90% of the files taken out of such programs and no more than 1 in 50 of the unchanged releases gets a wrong warning. A warning is wrong if the program has the DLL after all, packed into a file or in another place where it looks, or if Windows has it. If the program refers to the DLL and nobody ships it, the warning is right, but it counts separately when the program seems to work without it.
+
+First results, 26 December, and the rule as it was fixed before the next releases were looked at:
+
+- The list was drawn again from the same data with the same seed, and the releases were downloaded again.
+- 24 releases up to place 766 have a program for .NET Framework, and so do 28 of 450 from Scoop, which were added because 24 are few.
+- The tables of the DLLs are too noisy. Three of the 28 from Scoop would get a warning for a part of a library that the program does not use. Only the table of the program counts.
+- The reference assemblies are not enough. Two programs refer to `System.Runtime.WindowsRuntime`, which Windows has and the reference assemblies do not. The names in the global assembly cache of a Windows 10 20H2 container image from Microsoft were added. It has everything that the reference assemblies have, except two native helper files.
+- Two programs handle `AssemblyResolve` and still ship their DLLs as files, so that event alone says too little. The rule is silent only if the program also has something that looks like a packed DLL: a second program image in the file, or a resource whose name says Costura, `.dll`, `.exe`, `.zip`, `.gz` and the like.
+- With this, one of the 52 releases gets a warning. It is right: the program refers to a PDF library that the package does not have.
+
+Results on releases that were not looked at before, 26 December. The 100th with a program for .NET Framework was at place 3,624.
+
+- 4 of the 100 get a warning, and one of them is wrong. A package for .NET 8 has a library that somebody built as a program. It is named `.dll`, and Windows cannot start it. Now only files that end in `.exe`, `.com` or `.scr` count, and only if they refer to `mscorlib`, which newer versions of .NET do not have. With 1 of 100 the true rate could be up to 4.7% (one-sided 95% limit).
+- The other three are right: the DLL is not in the package and not part of Windows. One is a speech library that Microsoft offers as a separate download. One program refers to the interface of another program that is not there. The third package is an update for a program that is already installed.
+- After the change, 4 of all 152 releases have such a warning, and none of the four is wrong.
+
+Files taken out of the 100 clean releases again. Five of them have a program for .NET Framework that uses DLLs of its own, 68 files in total.
+
+| Which DLL | Files | 0.1.9 | 0.1.10 |
+|---|---|---|---|
+| the program refers to it | 28 | 0 | 28 with a warning |
+| only another DLL refers to it | 38 | 0 | 38 with a note |
+| only another DLL refers to it, and .NET Framework has its own | 2 | 0 | 0, and nothing is missing |
+
+So the rule finds all of the first kind and not the 90% of both that I had asked for. A warning for the second kind would have been useless in most cases: 7 of the 152 releases would get one, for things like a .NET Core class that a library only uses there. It is a line under "not checked" instead, which does not stop a build.
+
+In windows.yml a small program without its DLL ended with 0xE0434352 when it needs the DLL at once, and started when it needs it later. So nothing in the file tells the two apart, and it stays a warning.
+
+Not covered: a DLL that lies in the folder of another program of the package counts as there. One release has 12 DLLs in such a folder, and its files do not show how the program finds them. `--windows` with a version before 1803 has an older .NET Framework, and the list is that of 4.8.
+
+The names from the Windows 10 image were compared with those in Microsoft's image of Windows Server 2025. All of them are there too, except the same two helper files. The table was read by a second program in Python for 161 programs, with the same names each time.
+
+### What .deps.json lists and nothing uses
+
+The rule from 0.1.9 gave a warning or an error for three releases of the sample above that nobody had changed. Two are updates and the error is right. The third was published with its unused files deleted, and `.deps.json` still lists them. The two warnings for it named 22 and 6 DLLs.
+
+Since every .NET file says which DLLs it uses, 0.1.10 compares. Three of the 22 are used by a file in the package and stay in one warning, and the second warning is gone. The rest are a line under "not checked". Files like `netstandard.dll` do not count for this, because they name every DLL that they forward to and use none.
+
+A small .NET 8 program with two NuGet packages and a library of its own was tried on Linux to see whether a warning is enough. It started without each of their files, both with its own .NET and with an installed one.
+
+Up to ten referenced DLLs were taken out of each of 20 releases for newer versions of .NET, one at a time, 183 in all. Each one was noticed, 179 in a warning and 4 in a note.
+
+## Third audit
+
+26 December, all source files, the README and this plan, for 0.1.10.
+
+- Two of 3,693 downloaded zips have names in an old code page. The report repeated the bytes as they were, which is not valid text. Such bytes are now shown as `?`, and `--skip` takes the name as the report shows it. A test failed first.
+- The README said that a zip of 2 GB needs a little more than 2 GB of memory. It needs as much as the zip and its largest program together, and the most in the measurements was 3.4 GB.
+- The example report, the numbers in the README and the sentences about options and exit codes were compared with the program and this plan. Nothing else was wrong.
+
+libFuzzer ran for 150 seconds on the program reader, starting from 150 real .NET files (1.1 million runs), and for 60 seconds on the zip reader (2.1 million runs). It found no crash or hang.
+
 ## .NET programs
 
 Two ideas were measured on both samples on 25 December, before any code was written. 57 of the 446 releases that could be read have .NET programs.
@@ -475,7 +542,7 @@ Added in 0.1.5: the .NET that a program asks for. A new Windows has .NET Framewo
 
 .NET programs without native code count as checked now. 14 releases have nothing else, and rscleanpc used to end with exit code 2 for them. The errors in both samples are the same as before.
 
-The rules were tried in the same Windows Server Core 2022 container, which has .NET Framework 4.8 and no other .NET. Five small programs were started there:
+The rules were tried in the same Windows Server Core 2022 container, which has .NET Framework 4.8 and no other .NET. Five small programs were started there, and more were added later:
 
 | Program | Windows | rscleanpc |
 |---|---|---|
@@ -492,6 +559,9 @@ The rules were tried in the same Windows Server Core 2022 container, which has .
 | the same without `clrjit.dll` | 0x80131506 | error |
 | the same without `System.Private.CoreLib.dll` | 0x80008089 | error |
 | the same without a DLL that it needs later | starts | warning |
+| built for .NET Framework 4, with a DLL of its own, since 0.1.10 | starts | no warning |
+| the same without that DLL | 0xE0434352 | warning |
+| the same, but the program needs the DLL only later | starts | warning |
 
 Limits: single-file programs from .NET Core 3 are not recognised, and only the name of the runtime is read, not whether a newer one would do.
 

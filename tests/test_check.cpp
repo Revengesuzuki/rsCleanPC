@@ -630,9 +630,10 @@ static std::vector<uint8_t> dotNetHost(const std::string& starts) {
   return f;
 }
 
-static std::vector<uint8_t> managed() {
+static std::vector<uint8_t> managed(const std::vector<std::string>& references = {"Lib"}, const std::vector<std::string>& calls = {"native", "more.dll"}, bool onlyForwards = false) {
   PeBuilder b;
   b.dotNet = b.isDll = true;
+  b.references = references, b.calls = calls, b.onlyForwards = onlyForwards;
   return b.build();
 }
 
@@ -670,13 +671,22 @@ static void dotNetFilesOfTheProgram() {
     CHECK(check(without(name, own), o).findings.empty());
   }
 
+  // Publishing can leave out what nothing uses, and the list still names it. netstandard.dll names everything and uses nothing.
+  Pack trimmed = without("Lib.dll", own);
+  for (PackagedFile& f : trimmed.files)
+    if (f.name == "app.dll" || f.name == "system.private.corelib.dll") f.pe.dotNetReferences.clear();
+  trimmed.with("bin/netstandard.dll", managed({"Lib"}, {}, true));
+  CHECK(check(trimmed).findings.empty() && check(trimmed).notChecked.front().starts_with("whether lib.dll is needed. bin/App.deps.json lists it, "));
+
+  std::vector<std::string> numbers;
+  for (int i = 0; i < 40; i++) numbers.push_back(std::to_string(100 + i));
   Pack few;
-  few.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.runtimeconfig.json", bytes(separate));
+  few.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed(numbers)).with("App.runtimeconfig.json", bytes(separate));
   std::string many = R"({"runtimeTarget": {"name": "t"}, "targets": {"t": {"x": {"runtime": {)";
   for (int i = 0; i < 40; i++) many += (i ? ", \"" : "\"") + std::to_string(100 + i) + ".dll\": {}";
   few.with("App.deps.json", bytes(many + "}}}}}"));
   const std::string s = textReport(check(few), {}, false);
-  CHECK(s.find("108.dll, 109.dll and 30 more are missing\n  why: App.deps.json lists them.") != std::string::npos && s.find("110.dll") == std::string::npos);
+  CHECK(s.find("108.dll, 109.dll and 30 more are missing\n  why: App.deps.json lists them, and files in the package refer to them.") != std::string::npos && s.find("110.dll") == std::string::npos);
 
   // a program that uses the .NET of the PC has to say which one
   Options dotnet;
@@ -818,6 +828,67 @@ static void separateDotNetRuntime() {
   for (size_t n = whole.size() - 90; n < whole.size(); n++) bundledRuntimeConfig(std::span(whole).first(n));  // cut short, and nothing outside is read
 }
 
+// A program for .NET Framework has no list of its files, only a table of the DLLs that it refers to.
+static void dllsOfFrameworkPrograms() {
+  PeBuilder b;
+  b.dotNet = true;
+  b.references = {"mscorlib", "System.Windows.Forms", "Newtonsoft.Json", "Windows", "System.Runtime.WindowsRuntime", "Tool"};
+  auto library = [](const std::vector<std::string>& references) {
+    PeBuilder l;
+    l.dotNet = l.isDll = true;
+    l.references = references;
+    return l.build();
+  };
+  Pack good;
+  good.with("App.exe", b.build()).with("lib/Newtonsoft.Json.dll", library({"mscorlib", "System.Xml"})).with("tool.exe", b.build()).with("other.dll", library({"Unused"}));
+  CHECK(check(good).findings.empty() && check(good).notChecked.size() == 1);
+
+  // libraries often refer to DLLs for things that the program does not use
+  Pack optional;
+  optional.with("App.exe", b.build()).with("tool.exe", b.build()).with("Newtonsoft.Json.dll", library({"mscorlib", "Deeper"})).with("Deeper.dll", library({"Optional", "More"}));
+  CHECK(check(optional).findings.empty() &&
+        check(optional).notChecked[0] == "whether 2 DLLs are needed, for example more.dll. Deeper.dll refers to it. They are neither in the package nor part of .NET Framework");
+  Options both;
+  both.allowed = {"more.dll", "optional.dll"};
+  CHECK(check(optional, both).notChecked.size() == 1 && check(optional, both).allowed == both.allowed);
+
+  Pack p;
+  p.with("bin/App.exe", b.build()).with("bin/tool.exe", library({}));
+  Report r = check(p);
+  CHECK(only(r).rule == Rule::dotNetReference && !only(r).error && only(r).dlls == std::vector<std::string>{"newtonsoft.json.dll"} && r.exitCode(false) == 0);
+  const std::string s = textReport(r, {}, false);
+  CHECK(s.starts_with("warning: bin/App.exe may not work: newtonsoft.json.dll is missing\n  why: bin/App.exe refers to it, and it is neither in the package nor part of .NET Framework. "));
+  Options o;
+  o.allowed = {"newtonsoft.json.dll"};
+  CHECK(check(p, o).findings.empty() && check(p, o).allowed == o.allowed);
+
+  // a program can have the DLLs inside, and then it handles this event to find them
+  auto with = [&](const std::string& event, const std::vector<std::string>& resources, const std::string& inside = "") {
+    PeBuilder c = b;
+    c.event = event, c.packedFiles = resources;
+    std::vector<uint8_t> f = c.build();
+    f.insert(f.end(), inside.begin(), inside.end());
+    Pack one;
+    one.with("app.exe", f).with("tool.dll", library({}));
+    return check(one).findings.empty();
+  };
+  const std::string stub = "MZ This program cannot be run in DOS mode.";
+  CHECK(with("AssemblyResolve", {"costura.newtonsoft.json.dll.compressed"}) && with("AssemblyResolve", {"App.Json.ZIP"}) && with("AssemblyResolve", {}, stub + stub));
+  CHECK(!with("AssemblyResolve", {"App.Form.resources", "App.icon.png"}) && !with("AssemblyResolve", {}, stub) && !with("", {"App.manual.zip"}) && !with("Click", {}, stub + stub));
+
+  // .NET 8 and the like have their own rule
+  PeBuilder c = b;
+  c.references = {"System.Runtime", "Newtonsoft.Json"};
+  Pack core;
+  core.with("app.exe", c.build());
+  CHECK(check(core).findings.empty());
+
+  // a library that was built as a program by mistake, seen in a real release for .NET 8
+  Pack mistake;
+  mistake.with("Library.dll", b.build());
+  CHECK(check(mistake).findings.empty());
+}
+
 static void dotNetFramework() {
   auto program = [](const char* version) {
     PeBuilder b;
@@ -861,6 +932,14 @@ static void namesCannotAddLines() {
   c1.with("\xC2\x9B" "2Japp\xC3\xB6.exe", exe({{"y\xC2\x9B" "2J.dll", {"f"}}}));
   for (const std::string& out : {textReport(check(c1), {}, false), githubReport(check(c1), {}, false, "word")})
     CHECK(out.find("\xC2\x9B") == std::string::npos && out.find("?2Japp\xC3\xB6.exe") != std::string::npos);
+
+  // Zip files can have names in an old code page, and half of such a character would garble the log. --skip takes the name from the report.
+  Pack old;
+  old.with("\xA4\xA4x/\xE4\xBD\xA0" "app\xF0\x9F\x8E.exe", exe({{"\xE0\x80\x80own.dll", {"f"}}}));
+  CHECK(textReport(check(old), {}, false).starts_with("error: ??x/\xE4\xBD\xA0" "app???.exe will not start: ???own.dll is missing\n"));
+  Options o;
+  o.skipped = {"??x/\xE4\xBD\xA0" "app???.exe"};
+  CHECK(check(old, o).findings.empty());
 }
 
 // A new user has to learn which file is missing, why the program does not start and what to do.
@@ -871,7 +950,7 @@ static void everyFindingExplainsItself() {
   CHECK(s.starts_with("error: app.exe and 1 more program will not start: msvcp140.dll and vcruntime140.dll are missing\n  why: They belong to the Visual C++ runtime. "));
   CHECK(s.find("\n  how: app.exe -> own.dll -> ") != std::string::npos && s.find("\n  fix: Either link the runtime") != std::string::npos && s.find("\n  same for: tool.exe\n") != std::string::npos);
 
-  for (int rule = 0; rule <= int(Rule::dotNetFile); rule++)
+  for (int rule = 0; rule <= int(Rule::dotNetReference); rule++)
     for (bool error : {true, false})
       for (const char* detail : {"", "detail"}) {
         Report r;
@@ -951,6 +1030,7 @@ int main() {
   qtNeedsItsPlatformPlugin();
   filesThatOnlyLookLikePrograms();
   separateDotNetRuntime();
+  dllsOfFrameworkPrograms();
   dotNetFramework();
   namesCannotAddLines();
   everyFindingExplainsItself();
