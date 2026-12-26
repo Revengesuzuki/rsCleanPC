@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -722,14 +722,53 @@ Results, 26 December. The 300th was at place 748. 154 of the 748 downloads no lo
 Nothing had to change for the Vulkan loader, `amdhip64`, `wpcap.dll` (Npcap puts it into the system folder unless users say no), Python, the Windows App Runtime and `qwindows.dll`.
 
 - "Raise the oldest Windows" was no help for 228 DLLs that Windows 10 22H2 or an early Windows 11 has and 25H2 does not, such as `p2p.dll` and `winfax.dll`.
-- `vccorlib140.dll` still gets the advice with `/MT`. Nothing was found about a static version of it.
-- None of the new advice was tried on a real Windows.
+- `vccorlib140.dll` still got the advice with `/MT` in 0.3.5, because nothing was found about a static version of it. None of the new advice was tried on a real Windows. Both came with 0.3.6, see the next part.
 - 0.3.4 and the new code were compared on 725 zips from three lists of Scoop, picked at random, up to 60 MB each. The exit code is the same for all of them. The report differs for four: one needs `vcomp140.dll`, and three have C++/CLI files.
 - `libgfortran`, `libquadmath`, `libssp` and `libatomic` count as a runtime of MinGW now. So a plugin without them has an error and no longer a warning, like for `libgcc`. None of the 725 has such a case.
 
 The source was also read from start to end again. One mistake came out of it: the version of .NET Framework in an `.exe.config` was copied into the report as it was, with line breaks and commands for the terminal. A test failed first.
 
 The changed lines were changed on purpose again, 215 changes in all. 12 were not noticed. Tests were added for 9, and the other three make no difference.
+
+### The advice on a real Windows
+
+Later on 26 December, for 0.3.6. `tests/start/advice.ps1` builds small programs that follow the advice of 0.3.5 or do not, and the job `start` runs them in the container without the Visual C++ runtime:
+
+| Program | Windows | rscleanpc |
+|---|---|---|
+| OpenMP, built with `/MT /openmp` | 0xC0000135 | error |
+| the same with `vcomp140.dll` | starts | no errors |
+| OpenMP, built with `/openmp:llvm` | 0xC0000135 | error |
+| C++/CLI | 0xC0000135 | error |
+| the same with the runtime | starts | no errors |
+| C++/CX, which needs `vccorlib140.dll` | 0xC0000135 | error |
+| the same with the runtime | starts | no errors |
+| needs `p2p.dll`, which this Windows does not have | 0xC0000135 | warning |
+| the same with `/DELAYLOAD`, and it asks for the DLL first | starts | warning |
+| needs `jvm.dll`, without Java in `PATH` | 0xC0000135 | error |
+| the same with `bin\server` of Java 17 in `PATH` | 0xC0000135 | error |
+| the same with `bin` and `bin\server` in `PATH` | starts | error, unless `--allow jvm.dll` is used |
+| Visual C++ 2008 style, without a manifest, `msvcr90.dll` next to it | 0xC0000142 | no errors |
+| the same with a manifest and the DLL in the folder `Microsoft.VC90.CRT` | starts | no errors |
+| built for .NET Framework 2.0, with a line for version 4 in its `.exe.config` | starts | no warning |
+
+Three pieces of advice were wrong or incomplete:
+
+- The compiler refuses `/MT` together with `/ZW` (error D8016), as it does with `/clr`. So the advice with `/MT` was wrong for `vccorlib140.dll`.
+- `jvm.dll` lies in `bin\server` and needs a DLL from `bin`. The report named only the first folder. [Oracle names both](https://www.oracle.com/java/technologies/jni-j2sdk-faq.html), with the folder names of an older Java.
+- For a missing `msvcr90.dll` the advice was to put it next to the program. [Without a manifest that does not work](https://learn.microsoft.com/previous-versions/visualstudio/visual-studio-2008/ms235299(v=vs.90)), and with one the DLL has to be in a folder with the name of its assembly. The same goes for MFC, ATL and OpenMP of Visual C++ 2005 and 2008. The report names the folders now.
+
+A program with `msvcr90.dll` next to it and no manifest is still not reported. It fails on every PC, also on that of its author, so an error would say nothing new.
+
+The other sentences after "fix:" were compared with Microsoft's documentation:
+
+- `dotnet publish --self-contained` without `-r` makes a program for [the system it runs on](https://learn.microsoft.com/dotnet/core/tools/dotnet-publish), so a build on Linux would not help. The report names the processor now, as in `-r win-x64`.
+- A program for .NET Framework 2.0 to 3.5 [can run with version 4](https://learn.microsoft.com/dotnet/framework/migration-guide/how-to-configure-an-app-to-support-net-framework-4-or-4-5) without a new build.
+- An old runtime next to newer programs: the advice agrees with [what Microsoft supports](https://learn.microsoft.com/cpp/porting/binary-compat-2015-2017).
+
+Winbindex has nothing from install images of Windows 11 26H1 or 26H2 yet (looked up on 26 December for `ntdll.dll`, `kernel32.dll` and `d3d12.dll`). For 26H1 it has updates only, and no 26H2 at all. Microsoft says that 24H2, 25H2 and 26H2 have [an identical set of system files](https://support.microsoft.com/help/5121794). The two images in the list are not quite the same: for x64 14 names are only in the one of 24H2 and 47 only in the later one of 25H2. The list of 25H2 is the closest one for 26H2, so `--windows 11-26H2` ends with a message that says to use 25H2.
+
+The changed lines were changed on purpose again, 124 changes. One was not noticed, and it makes no difference.
 
 ## What the tests do not notice
 
@@ -791,6 +830,7 @@ One mistake came out of it. `dist/app [x64] *.zip` found nothing, because the sh
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
+- Look again whether Winbindex has install images of Windows 11 26H1 or 26H2, and make the list again if it does.
 - Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
 
 How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. `tests/documents.cmake` fails if one is forgotten. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
