@@ -35,7 +35,7 @@ Put it after the step that makes the release:
 |---|---|
 | `path` | A folder or a zip file, not a single exe. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
-| `allow` | DLLs your users install themselves, separated by spaces. `dotnet` stands for every .NET runtime. |
+| `allow` | DLLs that your users install themselves, or that the program brings which loads your plugin, separated by spaces. `dotnet` stands for every .NET runtime. |
 | `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/setuptools/*`. |
 | `fail-on-warnings` | `true` makes warnings fail too. The default is `false`. |
 
@@ -78,7 +78,7 @@ A .NET program gets a warning when it needs a .NET runtime that is not in the pa
 
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
 
-If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning there, because the program that loads it may bring that DLL. The runtime of Visual C++ or MinGW is still an error. If you know that the program brings it, use `--allow` for its DLLs.
+If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that the plugin itself lacks is a warning, because the program that loads it may bring that DLL. It is an error if only a library in the package needs it, and so is a missing runtime of Visual C++ or MinGW. If you know that the program brings the runtime, use `--allow` for its DLLs.
 
 ## How often it was wrong
 

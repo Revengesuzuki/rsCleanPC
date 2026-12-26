@@ -4,7 +4,7 @@ Versions before 0.2.0 are also described in their releases. How each number was 
 
 ## Not released yet
 
-- In a package without a program, a missing DLL is a warning. The program that loads a plugin usually brings it. A missing runtime of Visual C++ or MinGW is still an error.
+- In a package without a program, a missing DLL is a warning. The program that loads a plugin usually brings it. It is still an error if only a library in the package needs the DLL, or if it is a runtime of Visual C++ or MinGW.
 - DLLs that are missing for the same reason are reported together. A plugin without its program got one error for each DLL.
 - A package in which thousands of DLLs load each other is checked in seconds instead of minutes.
 

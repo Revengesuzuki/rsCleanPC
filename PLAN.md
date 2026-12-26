@@ -618,6 +618,16 @@ Rule for a second round with the new code, written down on 26 December and put i
 - An error is wrong if it is about a DLL of the host or if what it says is not true of the files. A warning is wrong only if what it says is not true. A missing runtime is counted on its own.
 - More than 1 in 50 releases with a wrong error is too many.
 
+Results, 26 December. The 60th was at place 913 of the list.
+
+- 29 releases have an error and 31 have none. Every error is about a runtime: 28 times that of Visual C++ and once that of MinGW. No statement in the reports is wrong. With 0 of 60 the true rate could still be up to 4.9%.
+- 13 have a warning about other missing DLLs. In 12 of them DLLs of the host are missing, again those of OBS Studio most often. One of the 12 is a patch for a mod that has to be there already. In 2 the author forgot some: a `libcurl.dll` without its `z.dll`, and Qt from MSYS2 without the seven DLLs that it needs. The second one has no other error, so its build would now pass.
+- pefile finds one more missing `vcruntime140.dll`. It belongs to a DLL without any function to call, which the report names under "not checked".
+
+The price can be lower. In both forgotten cases a DLL is missing for a library that the plugin brings, and not for the plugin itself. In the 23 releases where it belongs to the host, the plugin itself needs it. So a missing DLL is an error again if only such libraries need it, which are DLLs that another file of the package loads.
+
+This was found with these two rounds, so they cannot test it. Rule for a third round, written down on 26 December and put into this repository before any of these releases was downloaded: the next 60 from the same list, from place 914 on, with this code. Everything else is as in the second round.
+
 ## What is left for 1.0
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
