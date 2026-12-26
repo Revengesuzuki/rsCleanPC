@@ -770,6 +770,25 @@ Winbindex has nothing from install images of Windows 11 26H1 or 26H2 yet (looked
 
 The changed lines were changed on purpose again, 124 changes. One was not noticed, and it makes no difference.
 
+For 0.3.7 the same script tries these as well:
+
+| Program | Windows | rscleanpc |
+|---|---|---|
+| uses `msvcp140.dll` and `vcruntime140.dll`, without them | 0xC0000135 | error |
+| the same with these two | 0xC0000135 | error |
+| the same with `vcruntime140_1.dll` too | starts | no errors |
+| loads `plugins\plugin.dll`, which needs `vcruntime140.dll` | does not find it | warning |
+| the same with the runtime next to the program | starts | no errors |
+| the same with the runtime next to the plugin | does not find it | no errors |
+| loads the plugin with `LOAD_WITH_ALTERED_SEARCH_PATH` | does not find it | warning |
+| the same with the runtime next to the program | does not find it | no errors |
+| the same with the runtime next to the plugin | starts | no errors |
+| for x64, uses a DLL for x86 that has only data | starts | no errors |
+| the same, and the DLL has a function that nothing calls | 0xC000007B | error |
+| the same, and Windows calls that function first | 0xC000007B | error |
+
+So the two ways to load a plugin look in different folders, and nothing in the files shows which one a program takes. That is why the report names both.
+
 ## Is the advice right? 0.3.6 on new releases
 
 0.3.4 had no wrong error in 300 releases, and still 0.3.5 and 0.3.6 had to correct what the reports recommend. So this round also follows every "fix:" line.
@@ -803,9 +822,11 @@ Results, 26 December. The list ran up to place 6,000. 1,406 of these addresses n
 | releases | 40 | 20 | 1 | 64 | 80 | 205 |
 | with an error | 1 | 0 | 1 | 23 | 19 | 44 |
 | with a warning and no error | 7 | 1 | 0 | 11 | 11 | 30 |
-| with a wrong error or warning | 0 | 0 | 0 | 0 | 0 | 0 |
+| with a wrong error | 0 | 0 | 0 | 0 | 0 | 0 |
+| with a wrong warning | 0 | 1 | 0 | 0 | 0 | 1 |
 
 - pefile finds every DLL named in the errors as imported and missing. What only the second script calls missing is part of Windows 10, such as `d3d12.dll` and `shcore.dll`. With 0 of 205 the true rate of wrong errors could still be up to 1.5% (one-sided 95% limit).
+- The wrong warning looked right to pefile as well. An x64 DLL needs `icudt64.dll`, the data of ICU, and that one was built for x86. When such a pair was tried in the container, the program started and could read the data. [Wine had the same mistake](https://bugs.winehq.org/show_bug.cgi?id=39319). In a program that needs ICU itself it would have been an error. The first attempt to allow it was too generous: when the DLL has a function that nothing calls, Windows refuses it. Since 0.3.7 a DLL for x86 fits an x64 program if it has no code at all and no imports.
 - In three releases the only errors are about the launcher templates of setuptools in a bundled Python. They are right by the rule above, and they stop a build for programs that nobody starts there. The fifth sample had three more. So these files are left out now.
 - The reports have 93 errors and warnings, and 37 of them, or 40%, have wrong or incomplete advice:
 
@@ -824,6 +845,12 @@ All of this is corrected in 0.3.7. A test failed first for each. On the same 205
 Limits: `/MT` is still recommended without a condition when only the program itself needs the runtime, because nothing in the file shows whose it is. What MinGW's DLLs need was read from MSYS2 only.
 
 Rule for a second round with 0.3.7, written down on 26 December and put into this repository with the code before any of these releases was opened: the same list from place 6,001 to 10,000, with the same groups and numbers, but only the first 40 others. Everything else is as above.
+
+Results, 26 December. 128 releases, 88 of them with a game engine: 33 Unity, 21 Godot, 2 Unreal and 32 with a small engine. One zip is encrypted. 946 addresses no longer exist.
+
+- 16 releases have an error and 19 a warning and no error. pefile and the second script agree with all of them. No package has a DLL for another processor that the rule about ICU would change. With 0 of 128 the true rate of wrong errors could still be up to 2.3%.
+- Two of the 65 errors and warnings have wrong advice, both in one release. A Python program for x64 brings DLLs for x86 that nothing there can load, and what they lack was to go next to the program too. A runtime for x86 has the same name as the one for x64, so that could even break the program. The folder of the program is only named now when it has a program for the same processor. On all 333 releases of both rounds this and the rule about ICU change the reports of two, those that they were made for.
+- "Put it next to ..." was followed for the 30 cases that have it, and nothing was left missing. Three of them name `vcruntime140_1.dll` or `libwinpthread-1.dll`, which the program does not ask for itself.
 
 ## What the tests do not notice
 
@@ -885,7 +912,7 @@ Before the next measurement the lines that are different since 0.3.3 were read a
 
 Of 7 changes in the one line of `action.yml` that is new, 3 were not noticed. A path with two pairs of `[ ]` is in the test now, and the third change makes no difference. All of these tests passed on the code as it was, so there was no mistake to correct.
 
-The lines that are new in 0.3.7 went through the same: 574 changes, 29 of them not noticed at first. After more tests 7 are left, and none of them makes a difference.
+The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference.
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 

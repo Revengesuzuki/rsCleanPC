@@ -14,6 +14,7 @@ Every "fix:" line was followed on 205 releases that had never been looked at. In
 
 Also changed:
 
+- A DLL for x86 that has only data, such as `icudt64.dll` of older versions of ICU, was "for x86, not for x64". Windows loads it into an x64 program, so nothing is said now.
 - The launcher templates of setuptools in a bundled Python are no longer errors. Nobody starts them where they are. The report says how many were left out.
 - When a package has a plugin for x64 and for arm64, the example in the report is the one that a program in the package can load.
 
