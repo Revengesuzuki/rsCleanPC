@@ -852,6 +852,31 @@ Results, 26 December. 128 releases, 88 of them with a game engine: 33 Unity, 21 
 - Two of the 65 errors and warnings have wrong advice, both in one release. A Python program for x64 brings DLLs for x86 that nothing there can load, and what they lack was to go next to the program too. A runtime for x86 has the same name as the one for x64, so that could even break the program. The folder of the program is only named now when it has a program for the same processor. On all 333 releases of both rounds this and the rule about ICU change the reports of two, those that they were made for.
 - "Put it next to ..." was followed for the 30 cases that have it, and nothing was left missing. Three of them name `vcruntime140_1.dll` or `libwinpthread-1.dll`, which the program does not ask for itself.
 
+## Is the reason right? 0.3.7 on new releases
+
+The last two rounds looked at the errors and at the "fix:" lines. Nobody had checked the sentences after "why:" one by one, and a report with a wrong reason sends its reader to the wrong file.
+
+Rule, written down on 26 December and put into this repository before any of these releases was opened:
+
+- The list comes from GH Archive, all 2,208 hours from October to December 2025, which no earlier sample used. Only the newest release of each repository in that time counts. One zip of 5 KB to 300 MB is taken from it whose name mentions no other system, no server, no source and no symbols. Names with "win" come first, then those with "64", then the first by name. Of several zips with the same name except for numbers only the first counts.
+- A repository is left out if Scoop's Main or Extras or winget has a download from it on 26 December. It is also left out if the release that GitHub calls the latest is another one than the one in the list. The earlier samples from GH Archive had only releases from 2026, so nothing can come back. The price is again that these projects are no longer worked on.
+- The list is sorted by repository and shuffled by Python's `random` with seed 20270110. It has 41,206 addresses, and its SHA-256 is `52be90d148aa94f4dbe7597a4f25665114bcd4d9da847c24c850bf6e7764eb9a`.
+- The names of the files in each zip decide its group, as in the last sample. The first 40 Unity, 40 Unreal, 40 Godot and 100 small-engine releases are taken, and the first 60 others with a Windows program or DLL. The sample ends at place 8,000 if a group is not full by then. A zip that cannot be downloaded or read is counted and not replaced.
+- Every zip is checked with 0.3.7 and without any option. Each "why:" line is split into its statements, and each statement is compared with the files by a script with pefile and dnfile, which knows nothing of rscleanpc, and where that does not settle it by reading the files. What it says about Microsoft, Qt or others is compared with their pages.
+- A statement is *wrong* if the files, a page of the maker or a program that was started for this repository contradict it. It is *not shown* if it names a cause and the files show neither that one nor another.
+- If a reason of the report has fewer than five cases in the sample, more are looked for in the other releases of the list up to the same place: the next 300 of the group "others" are checked, and only the lines with such a reason are read.
+- Every cause of a wrong statement is corrected, with a failing test first. If more than 1 in 50 lines are wrong, a second round follows with releases that nobody has opened.
+
+These doubts came up while the sentences were read for this, before the first download. They stay in 0.3.7 for the measurement:
+
+- "Nothing in the package shows that users run the installer": only the programs are searched for its name, not a README or a script.
+- "No file in the package mentions it", about `qwindows.dll`: that was never looked up in the package.
+- "Only Visual Studio installs them", about debug DLLs: `ucrtbased.dll` [is part of the Windows SDK](https://devblogs.microsoft.com/cppblog/introducing-the-universal-crt/), which can be installed alone.
+- "An x64 program can only load x64 DLLs": 0.3.7 itself knows an exception.
+- "Whatever needs them will not work", about DLLs that no program needs at its start: some are only loaded when a certain function is called, so the rest of the file may work.
+- "It was built with another version of this DLL": that is a guess from a missing function.
+- "The program that loads this DLL would have to bring it": the author may as well have forgotten it.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1000,6 +1025,9 @@ Results, 26 December. The 60th was at place 145.
 | the same without the third DLL | 0xC0000135 | error |
 | the same, and the third lacks one of the functions | 0xC0000139 | error |
 | the same, and the third is called `last.part.dll` | 0xC0000135 | error |
+
+| own DLL is for x86 or x64 and has only data, since 0.3.8 | starts | no errors |
+| the same, and the DLL has a function that nothing calls | 0xC000007B | error |
 
 The first try showed why a developer's PC is no test: the program without its runtime started, because some other program had the DLL in a folder of `PATH`.
 
