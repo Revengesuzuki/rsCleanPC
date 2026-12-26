@@ -180,15 +180,15 @@ bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
 
 std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
   // costura.name.dll, costura.name.dll.compressed, costura64.name.dll, costura_win_x64.name.dll
-  static constexpr std::string_view kStart = "costura", kEnd = ".dll";
+  constexpr std::string_view kEnd = ".dll";
   constexpr size_t kMaxName = 260;
-  const std::boyer_moore_horspool_searcher search(kStart.begin(), kStart.end());
+  const std::string_view text(reinterpret_cast<const char*>(file.data()), file.size());
   std::set<std::string> dlls;
-  for (auto it = std::search(file.begin(), file.end(), search); it != file.end(); it = std::search(it + 1, file.end(), search)) {
-    std::string name;
-    for (auto c = it; c != file.end() && *c && name.size() < kMaxName; ++c) name += char(*c);
+  for (size_t at = 0; (at = text.find("costura", at)) != std::string_view::npos; at++) {
+    std::string_view name = text.substr(at, kMaxName);
+    name = name.substr(0, name.find('\0'));
     const size_t dot = name.find('.'), end = name.rfind(kEnd);
-    if (dot != std::string::npos && end != std::string::npos && end > dot) dlls.insert(lower(std::string_view(name).substr(dot + 1, end - dot - 1 + kEnd.size())));
+    if (dot != std::string_view::npos && end != std::string_view::npos && end > dot) dlls.insert(lower(name.substr(dot + 1, end - dot - 1 + kEnd.size())));
   }
   return dlls;
 }
