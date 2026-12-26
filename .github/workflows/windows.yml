@@ -5,7 +5,7 @@ on:
     inputs:
       job:
         type: choice
-        options: [start, readme]
+        options: [start, readme, arm64]
 
 permissions:
   contents: read
@@ -31,6 +31,54 @@ jobs:
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
+
+  # The same question for arm64. There is no clean container for it, so the runtime of this throwaway PC is renamed.
+  arm64:
+    if: inputs.job == 'arm64'
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Is what the list says about x64 also true here?
+      - shell: pwsh
+        run: |
+          $build = [Environment]::OSVersion.Version.Build
+          $builds = [regex]::Matches((Get-Content -Raw src/windows_list.hpp), '\{"[^"]+", "[^"]+", (\d+)\}') | ForEach-Object { [int]$_.Groups[1].Value }
+          $bit = [array]::IndexOf($builds, $build)
+          "Windows build $build, place $bit in the list"
+          if ($bit -lt 0) { exit 1 }
+          $here = @(Get-ChildItem C:/Windows/System32 -File | Where-Object Extension -in .dll, .drv, .cpl, .ocx | ForEach-Object { $_.Name.ToLowerInvariant() })
+          $listed = @([regex]::Matches((Get-Content -Raw src/windows_dlls.inc), '\{"([^"]+)", 0x(\w+)') | Where-Object { [Convert]::ToInt32($_.Groups[2].Value, 16) -shr $bit -band 1 } | ForEach-Object { $_.Groups[1].Value })
+          $lacks = @($listed | Where-Object { $_ -notin $here })
+          "$($listed.Count) names in the list, $($lacks.Count) of them not here: $lacks"
+          $more = @($here | Where-Object { $_ -notin $listed })
+          "$($here.Count) files here, $($more.Count) of them not in the list: $more"
+      - run: |
+          cmake -S . -B build -A ARM64
+          cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: |
+          cmake -S tests/start -B start -A ARM64
+          cmake --build start --config Release --parallel --target static dynamic debug shipped withlib nolib oldlib wronglib subfolder delayed
+      - shell: pwsh
+        run: |
+          $expected = [ordered]@{ static = "starts 0"; dynamic = "fails 1"; debug = "fails 1"; shipped = "starts 0"; withlib = "starts 0"; nolib = "fails 1"
+            oldlib = "fails 1"; wronglib = "fails 1"; subfolder = "fails 1"; delayed = "starts 0" }
+          Copy-Item C:/Windows/SysWOW64/version.dll start/cases/wronglib/lib.dll
+          Get-ChildItem C:/Windows/System32 -File | Where-Object Name -match '^(vcruntime140|msvcp140|ucrtbased)' | Rename-Item -NewName { $_.Name + ".away" }
+          # without a window that waits for somebody
+          Add-Type -Name Kernel -Namespace Win -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
+          [Win.Kernel]::SetErrorMode(0x8003) | Out-Null
+          $bad = 0
+          foreach ($name in $expected.Keys) {
+            $code = (Start-Process "start/cases/$name/app.exe" -ArgumentList --version -PassThru -Wait -WindowStyle Hidden).ExitCode
+            $text = & build/Release/rscleanpc.exe "start/cases/$name"
+            $got = $(if ($code -eq 0) { "starts" } else { "fails" }) + " $LASTEXITCODE"
+            $line = "{0,-10} {1,-10} expected {2,-10} code 0x{3:X8}" -f $name, $got, $expected[$name], $code
+            if ($got -ne $expected[$name]) { $bad++; $line += "  WRONG"; $text }
+            $line
+          }
+          exit $bad
 
   start:
     if: inputs.job == 'start'
