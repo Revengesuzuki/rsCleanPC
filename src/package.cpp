@@ -77,8 +77,12 @@ bool contains(std::span<const uint8_t> b, std::string_view text) {
   return std::search(all.begin(), all.end(), std::boyer_moore_horspool_searcher(text.begin(), text.end())) != all.end();
 }
 
-// PyInstaller puts an archive with the Python files behind its own program, which looks for these eight bytes near the end.
-bool lacksPythonArchive(std::span<const uint8_t> exe) { return contains(exe, "embedded PKG archive") && !contains(exe, "MEI\x0C\x0B\x0A\x0B\x0E"); }
+// PyInstaller puts an archive with the Python files behind its own program, which looks for eight bytes near the end.
+// It has one of these texts for the case that they are not there: the second one in 4.10 to 6.0, the first one in 6.10. Version 3.6 has
+// the eight bytes in the program itself, so nothing can be said about that.
+bool lacksPythonArchive(std::span<const uint8_t> exe) {
+  return (contains(exe, "embedded PKG archive") || contains(exe, "Cannot open PyInstaller archive")) && !contains(exe, "MEI\x0C\x0B\x0A\x0B\x0E");
+}
 
 // Inno Setup and NSIS put the installed files behind the program, and write down how large the whole thing is.
 // NSIS adds a checksum and refuses to run when it is wrong. Returns false when something is missing or changed.
