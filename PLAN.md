@@ -1209,6 +1209,22 @@ The same 14 large zips, on two cores of a cloud machine, with the file already i
 
 40% of the time went into looking for the names of installers at every byte of every program. That looks only at dots now. The rest is unpacking and checksums, which read eight bytes at once now. Memory is the zip and its largest program, as the README says.
 
+### A hole in the middle: what would be good enough
+
+Written on 27 December before anything was counted. 333 of the 400 folders with a hole of 64 KB still get exit code 0. In some of them the damaged file itself may prove it. Three checks are counted, each on its own:
+
+- Authenticode: a signature contains a digest of the file. It is computed again and compared. Who signed, and whether Windows trusts that, does not matter here.
+- The checksum in the PE header, for every file in which it is not 0.
+- Lists of digests that the package brings itself, such as `RECORD` of Python packages, `SHA256SUMS` or the manifests of ClickOnce.
+
+A check goes into the program only if all of this holds:
+
+1. It finds a hole in at least 34 of the folders that are missed today, which is one in ten.
+2. It reports no file in about 2,500 undamaged releases. A file that somebody changed after it was signed, and that still works, counts as a false alarm. The only exception is a file that is shown to be damaged in some other way.
+3. The 14 large zips take at most a quarter more time than with 0.3.12, and the most memory stays the same.
+
+If a check fails the second point and a narrower one is made out of what was seen, that one has to pass on at least 1,000 releases that were not looked at before. If none passes, no code is added.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
