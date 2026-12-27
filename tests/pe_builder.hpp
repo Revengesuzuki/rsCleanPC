@@ -19,7 +19,7 @@ struct PeBuilder {
   };
 
   bool hybrid = false;  // code for both arm64 and x64, or x64 code that works together with arm64
-  uint32_t sizeOfCode = 0x200, startCode = 0x1000;  // the second is the address of a function that Windows calls when it loads the file
+  uint32_t sizeOfCode = 0x200, startCode = 0x1000;  // the second is the address of a function that Windows calls when it loads the file, unless there are only zeros
   bool is64 = true, isDll = false, dotNet = false, mixed = false;  // mixed: .NET with native code
   int linkerMajor = 14, linkerMinor = 44;
   uint16_t subsystem = 3, machine = 0;  // machine 0 follows is64
@@ -64,7 +64,7 @@ struct PeBuilder {
       set32(body, o, 0xD0), set32(body, o + 0xC8, 0x401000);
     }
     if (!version.empty() || !manifest.empty()) resources(dirs[2]);
-    body.resize(body.size() + code);
+    body.resize(std::max(body.size() + code, size_t(1)));
 
     std::vector<uint8_t> f(raw);
     static constexpr uint8_t kDos[] = {'M', 'Z', 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0x40};
@@ -79,7 +79,7 @@ struct PeBuilder {
     set16(f, opt, is64 ? 0x20B : 0x10B);
     f[opt + 2] = uint8_t(linkerMajor), f[opt + 3] = uint8_t(linkerMinor);
     set32(f, opt + (is64 ? 24 : 28), 0x400000);
-    set32(f, opt + 4, sizeOfCode), set32(f, opt + 16, startCode);
+    set32(f, opt + 4, sizeOfCode), set32(f, opt + 16, startCode != kBase ? startCode : std::any_of(body.begin(), body.begin() + ptrdiff_t(std::min(body.size(), size_t(16))), [](uint8_t b) { return b; }) ? base : 0);
     set32(f, opt + 32, packed ? 0x80 : 0x1000), set32(f, opt + 36, packed ? 0x80 : 0x200);
     set16(f, opt + 48, 6);  // the oldest Windows, a number that every real file has
     set32(f, opt + 60, raw);
@@ -100,7 +100,16 @@ struct PeBuilder {
     set32(f, s + 20, raw);
     f.insert(f.end(), body.begin(), body.end());
     f.resize(f.size() + gameData, 'g');
+    setImageSize(f);
     return f;
+  }
+
+  // The size in memory, up to the end of the last section. Windows refuses a file where it is wrong.
+  static void setImageSize(std::vector<uint8_t>& f) {
+    const auto number = [&](size_t at) { return uint32_t(f[at] | f[at + 1] << 8 | f[at + 2] << 16) | uint32_t(f[at + 3]) << 24; };
+    const size_t opt = 0x80 + 24, last = opt + (number(0x80 + 20) & 0xFFFF) + 40 * ((number(0x80 + 4) >> 16) - 1);
+    const uint32_t page = number(opt + 32), size = number(last + 8) ? number(last + 8) : number(last + 16);
+    set32(f, opt + 56, (number(last + 12) + size + page - 1) / page * page);
   }
 
   static void set16(std::vector<uint8_t>& v, size_t o, uint16_t x) { v[o] = uint8_t(x), v[o + 1] = uint8_t(x >> 8); }

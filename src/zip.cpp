@@ -6,7 +6,6 @@
 #include "windows_list.hpp"
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 
 namespace cleanpc {
@@ -27,20 +26,6 @@ uint64_t number(Bytes b, uint64_t at, unsigned size) {
 Bytes part(Bytes b, uint64_t at, uint64_t size) {
   if (at > b.size() || size > b.size() - at) throw std::runtime_error("the zip file is damaged");
   return b.subspan(size_t(at), size_t(size));
-}
-
-uint32_t crc32(Bytes b) {
-  static const std::array<uint32_t, 256> table = [] {
-    std::array<uint32_t, 256> t{};
-    for (uint32_t i = 0; i < 256; i++) {
-      t[i] = i;
-      for (int k = 0; k < 8; k++) t[i] = t[i] & 1 ? t[i] >> 1 ^ 0xEDB88320 : t[i] >> 1;
-    }
-    return t;
-  }();
-  uint32_t c = 0xFFFFFFFF;
-  for (uint8_t v : b) c = table[(c ^ v) & 0xFF] ^ c >> 8;
-  return ~c;
 }
 
 struct Entry {
@@ -79,8 +64,8 @@ Directory readDirectory(Bytes zip) {
   d.before = stop - size - offset;
   const Bytes list = part(zip, stop - size, size);
   uint64_t at = 0;
-  for (uint64_t i = 0; i < count; i++) {
-    if (number(list, at, 4) != 0x02014B50) throw std::runtime_error("the zip file is damaged");
+  // Not up to the count, because some programs write one with only 16 bits for a zip with more files.
+  while (at < list.size() && number(list, at, 4) == 0x02014B50) {
     Entry e;
     e.flags = unsigned(number(list, at + 8, 2));
     e.method = unsigned(number(list, at + 10, 2));
@@ -114,6 +99,7 @@ Directory readDirectory(Bytes zip) {
     if (packed > zip.size()) throw std::runtime_error("files in the zip file overlap");
     d.entries.push_back(std::move(e));
   }
+  if ((d.entries.size() ^ count) & 0xFFFF || (at != list.size() && number(list, at, 4) != 0x05054B50)) throw std::runtime_error("the zip file is damaged");  // the last one is a signature
   return d;
 }
 
@@ -125,14 +111,21 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   const uint64_t limit = zip.size() - before;
   if (e.offset > limit) return "the zip file is damaged there";
   const uint64_t header = before + e.offset;
-  if (number(zip, header, 4) != 0x04034B50) return "the zip file is damaged there";
+  // What stands in front of the file has to agree with the list. With flag 8 some of it is only written behind the file.
+  const auto agrees = [&](uint64_t at, uint64_t listed) {
+    const uint64_t v = number(zip, header + at, 4);
+    return v == listed || v == 0xFFFFFFFF;  // then the size stands in a zip64 field
+  };
+  if (number(zip, header, 4) != 0x04034B50 || number(zip, header + 8, 2) != e.method) return "the zip file is damaged there";
+  if (!(number(zip, header + 6, 2) & 8) && (number(zip, header + 14, 4) != e.crc || !agrees(18, e.packed) || !agrees(22, e.size))) return "the zip file is damaged there";
   const Bytes packed = part(zip, header + 30 + number(zip, header + 26, 2) + number(zip, header + 28, 2), e.packed);
 
   if (e.method == 0 && e.size != e.packed) return "the zip file is damaged there";
   uint8_t start[2] = {};
   if (e.size >= 2 && e.method == 0) std::copy_n(packed.begin(), 2, start);
   if (e.size >= 2 && e.method != 0 && inflate(packed, start, deflate64).written < 2) return "the zip file is damaged there";
-  if ((start[0] != 'M' || start[1] != 'Z') && !isSettings(lower(e.name))) {
+  const std::string name = lower(e.name);
+  if ((start[0] != 'M' || start[1] != 'Z') && !isSettings(name) && !name.ends_with(".exe") && !name.ends_with(".dll")) {
     package.add(e.name, {}, start);
     return {};
   }
@@ -146,7 +139,7 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
     bytes = unpacked;
   }
   if (crc32(bytes) != e.crc) return "the zip file is damaged there";
-  package.add(e.name, bytes);
+  package.add(e.name, bytes, start);
   return {};
 }
 

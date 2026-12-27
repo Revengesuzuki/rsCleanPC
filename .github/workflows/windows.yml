@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.11
+      - uses: Revengesuzuki/rsCleanPC@v0.3.12
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.11
+      - uses: Revengesuzuki/rsCleanPC@v0.3.12
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.11
+      - uses: Revengesuzuki/rsCleanPC@v0.3.12
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.11
+      - uses: Revengesuzuki/rsCleanPC@v0.3.12
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.11
+      - uses: Revengesuzuki/rsCleanPC@v0.3.12
         id: nothing
         continue-on-error: true
         with:
@@ -267,3 +267,6 @@ jobs:
           name: rscleanpc-windows-x64
           path: build/Release/rscleanpc.exe
           retention-days: 5
+      # Does Windows refuse the files that are reported as damaged?
+      - shell: pwsh
+        run: ./tests/start/damaged.ps1

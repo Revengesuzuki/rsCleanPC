@@ -311,9 +311,28 @@ void runtimes() {
   CHECK(separateRuntime("{\"name\": \"Microsoft.NETCore.App\"}, {\"version\": \"8.0.0\"}") == ".NET Runtime");
 }
 
+// A program does not start when one of these is cut off (tried in windows.yml).
+void completeTexts() {
+  const std::string json = "{\"a\": [1, {\"b\": \"https://c\"}], \"d\": {}}", xml = "<?xml version=\"1.0\"?>\n<!DOCTYPE a>\n<a:b c=\"d\">\n <e/>\n</a:b>";
+  CHECK(isCompleteJson(json) && isCompleteXml(xml));
+  for (size_t cut = 0; cut < json.size(); cut++) CHECK(!isCompleteJson(json.substr(0, cut)) && !isCompleteJson(json.substr(0, cut) + std::string(json.size() - cut, '\0')));
+  for (size_t cut = 0; cut < xml.size() - 1; cut++) CHECK(!isCompleteXml(xml.substr(0, cut)) && !isCompleteXml(xml.substr(0, cut) + std::string(xml.size() - cut, '\0')));
+  // .NET reads all of these
+  for (const std::string good : {"\xEF\xBB\xBF{}", "// a\n{}", "/* { */ {} /* } */", "{ // \"\n \"a\" /* * */ : /**/ 1 }", "{} x"}) CHECK(isCompleteJson(good));
+  for (const char* bad : {"/* {}", "// {}", "/{}", "<html/>", "[]", "a"}) CHECK(!isCompleteJson(bad));
+  CHECK(filesInDeps("/**/{\"runtimeTarget\": {\"name\": \"n\"}, // x\n \"targets\": {\"n\": {\"l\": {\"runtime\": {\"lib/a.dll\": {}}}}}}", "win-x64") == std::set<std::string>{"a.dll"});
+
+  for (const char* good : {"<a/>", "<a />", "<a b='c'/>", "<a></a>", "<!-- <x> --><a\n></a >", "\xEF\xBB\xBF<a></a>"}) CHECK(isCompleteXml(good));
+  for (const char* bad : {"", "a", "<", "<!-- <a/> -->", "<a>", "<a></b>", "<a><!-- </a> -->", "<?xml?>"}) CHECK(!isCompleteXml(bad));
+  std::string wide = "\xFF\xFE", other = "\xFE\xFF";
+  for (char c : std::string("<a></a>")) wide += c, wide += '\0', other += '\0', other += c;
+  CHECK(isCompleteXml(wide) && isCompleteXml(other) && !isCompleteXml(wide.substr(2)) && !isCompleteXml(wide.substr(0, 8)));
+}
+
 }  // namespace
 
 int main() {
+  completeTexts();
   everyTable();
   whichFilesCount();
   json();

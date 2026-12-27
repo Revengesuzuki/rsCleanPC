@@ -1194,7 +1194,7 @@ not checked:
   1 installer or archive: what is inside it is not read: a.zip
   1 file for another processor: only x86, x64 and arm64 are supported
   1 DLL: it uses DLLs from other folders of the package, which only works if the program loads those first
-  1 file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: text.exe
+  1 file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: text.dll
   tool.runtimeconfig.json asks for the .NET 8.0 Runtime, which is not in the package and not part of Windows
   whether the plugins fit host.exe, which loads them and is not in the package
   API set names this version does not know: api-ms-win-made-up-l1-1-0.dll
@@ -1211,7 +1211,7 @@ not checked:
   2 installers or archives: what is inside them is not read, for example a.zip
   2 files for another processor: only x86, x64 and arm64 are supported
   2 DLLs: they use DLLs from other folders of the package, which only works if the program loads those first
-  2 files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example text.exe
+  2 files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example text.dll
   second.runtimeconfig.json asks for the .NET 8.0 Runtime, which is not in the package and not part of Windows
   whether the plugins fit host.exe, which loads them and is not in the package
   whether the plugins fit second.exe, which loads them and is not in the package

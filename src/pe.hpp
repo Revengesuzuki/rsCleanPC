@@ -70,6 +70,10 @@ struct PeResult {
 
 PeResult readPe(std::span<const uint8_t> bytes);
 
+// Whether a program has a signature and was cut off, damaged or changed after it was signed. Harmless changes are found as well,
+// such as those that tools for Qt make in its DLLs, so this is only for files that nobody changes.
+bool isChangedSinceSigning(std::span<const uint8_t> bytes);
+
 // "x86", "x64", "arm64", or the number in hex
 std::string machineName(uint16_t machine);
 

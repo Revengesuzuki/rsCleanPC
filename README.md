@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.11
+- uses: Revengesuzuki/rsCleanPC@v0.3.12
   with:
     path: dist/*.zip
 ```
@@ -51,7 +51,7 @@ The action builds rsCleanPC from source each time, so the runner needs CMake and
 
 Download a release and unpack it. The folder has one program, `rscleanpc.exe` or `rscleanpc`, and there is nothing to install. The programs are not signed, so Windows may show a warning when you start the exe. On Linux, write `./rscleanpc` when you are in that folder.
 
-To build it yourself, run `cmake -S . -B build` and `cmake --build build --config Release`. The program is then in `build`, or in `build\Release` with Visual Studio.
+To build it yourself, run `cmake -S . -B build -DBUILD_TESTING=OFF` and `cmake --build build --config Release`. The program is then in `build`, or in `build\Release` with Visual Studio. Without that option you also get the tests, which take longer to build than the program.
 
 ```sh
 rscleanpc dist/
@@ -85,6 +85,8 @@ You get a warning when the package alone does not settle it, or when the program
 A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`. A DLL that is nowhere in the package is a warning too when its `.deps.json` lists it and another file refers to it. A program for .NET Framework has no such list. It gets a warning when it refers to a DLL that is neither in the package nor part of .NET Framework.
 
 Some DLLs belong to something else that users install, such as a graphics driver, Java, Npcap or the old DirectX runtime. The report names it, so you know what to write in your README.
+
+A damaged file is no error but ends with exit code 2, under "could not be read". That is an exe or DLL that is empty, was cut off, has only zeros from some place on or has headers that Windows refuses, an exe that is something else, such as the web page of a failed download, and a `.runtimeconfig.json`, `.deps.json`, `.exe.config` or `.exe.manifest` that ends too early. Programs that bring more data behind their code are checked for that as well when they come from PyInstaller (4.10 or later), a single-file `dotnet publish`, Inno Setup or NSIS. A damaged `vc_redist` does not count as an installer.
 
 If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning, because the program that loads it may bring that DLL. A missing runtime of Visual C++ or MinGW is an error. If you know that the program brings the runtime, use `--allow` for its DLLs.
 
@@ -129,6 +131,8 @@ Twenty-four small programs were started in a Windows Server container that has n
 
 Seventeen small .NET programs were started there as well. Three asked for a .NET that the container does not have, six lacked a file that .NET needs to start, and one for .NET Framework lacked its own DLL. Those ten did not run. rsCleanPC had an error for the six and a warning for the other four. The remaining seven ran. Two of them lacked a DLL that they only need later, and that was a warning. Twenty-one more programs showed whether the advice in the reports helps, for OpenMP, C++/CLI, C++/CX, Java, a DLL that not every Windows has, the DLLs that the C++ runtime needs itself, and plugins in a folder of their own. The eight that follow it ran, and the other thirteen did not. For the plugins the report names two folders, because the right one depends on the program, and it does not notice when the runtime lies in the wrong one. Three programs for x64 used a DLL for x86. The one whose DLL has only data ran, the other two did not, and rsCleanPC says the same. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
+The same workflow damages some of these programs, their DLLs and their settings in 51 ways, such as cutting them off or changing one number in the header. 39 of the results do not start, and rsCleanPC gives exit code 0 for none of them. One of the 12 that do start has a table full of zeros, and it is reported as damaged.
+
 Eighteen small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Eleven did not run, and rsCleanPC reported an error for each of them and for none of the seven that did.
 
 ## Broken on purpose
@@ -137,7 +141,9 @@ To see what it misses, I took 58 programs from five packages on PyPI, each with 
 
 Then I took files out of 100 releases from GitHub that had come out clean, one file at a time. A second program decided which files matter. Version 0.1.8 noticed all 412 DLLs that Windows loads for a program or for another DLL. It noticed none of the 125 files without which .NET does not start a program. Version 0.1.9 notices all of those. Five of the 100 have a program for .NET Framework that refers to DLLs of its own, 28 in all. Version 0.1.10 is the first to warn when one of them is missing, and it does so for all 28.
 
-These are the kinds of mistakes it was written for, and four of the five packages are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
+For version 0.3.12 I took 400 new releases and damaged one exe or DLL in each. When the file was empty or had only zeros, 0.3.11 still ended with exit code 0 for 142 of them, and 0.3.12 does for none. With zeros from some place to the end of the file it was 396, and it is 26 now. With the end cut off at any byte it was 67, and it is 11. In those 11, everything that Windows loads is still there, and only a signature or data for debuggers is missing. A hole of 64 KB in the middle is still not noticed in 333 of the 400 folders.
+
+These are the kinds of mistakes it was written for, and four of the five packages from PyPI are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
@@ -153,6 +159,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
+- Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in the code of another program is not. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.

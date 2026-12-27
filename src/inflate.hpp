@@ -15,4 +15,7 @@ struct Inflated {
 // Stops when out is full, so a small out reads only the start of a file.
 Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64 = false);
 
+// The checksum of zip files, which other formats use as well.
+uint32_t crc32(std::span<const uint8_t> bytes);
+
 }  // namespace cleanpc

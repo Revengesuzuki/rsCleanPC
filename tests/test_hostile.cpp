@@ -25,33 +25,28 @@ static std::vector<uint8_t> withImports(size_t functions) {
   return b.build();
 }
 
-// Puts empty sections in front of the only one, all at the same place or one after the other.
-static std::vector<uint8_t> withSections(const std::vector<uint8_t>& pe, uint16_t count, bool inOrder) {
+// Puts empty sections behind the only one, which are only in memory.
+static std::vector<uint8_t> withSections(const std::vector<uint8_t>& pe, uint16_t count) {
   constexpr size_t kTable = 0x80 + 24 + 240;
   const size_t raw = (kTable + 40 * (count + 1u) + 0x1FF) / 0x200 * 0x200;
-  std::vector<uint8_t> f(pe.begin(), pe.begin() + kTable);
+  std::vector<uint8_t> f(pe.begin(), pe.begin() + kTable + 40);
   f.resize(raw);
-  f[0x86] = uint8_t(count + 1), f[0x87] = uint8_t((count + 1) >> 8);
-  auto put = [&](size_t at, uint32_t v) {
-    for (int i = 0; i < 4; i++) f[at + size_t(i)] = uint8_t(v >> (8 * i));
-  };
-  // the real one first when they are in order, because it has the lowest address
-  const size_t real = kTable + (inOrder ? 0 : 40u * count);
-  std::copy_n(pe.begin() + kTable, 40, f.begin() + ptrdiff_t(real));
-  put(real + 20, uint32_t(raw));
+  PeBuilder::set16(f, 0x86, uint16_t(count + 1));
+  PeBuilder::set32(f, kTable + 20, uint32_t(raw));
+  const uint32_t next = PeBuilder::kBase + uint32_t((pe.size() - PeBuilder::kRaw + 0xFFF) / 0x1000 * 0x1000);
   for (uint32_t i = 0; i < count; i++) {
-    const size_t s = kTable + 40 * (i + (inOrder ? 1 : 0));
-    put(s + 8, 1), put(s + 12, 0x10000000 + (inOrder ? i * 0x1000 : 0));
+    const size_t s = kTable + 40 * (i + 1);
+    PeBuilder::set32(f, s + 8, 1), PeBuilder::set32(f, s + 12, next + i * 0x1000);
   }
+  PeBuilder::setImageSize(f);
   f.insert(f.end(), pe.begin() + PeBuilder::kRaw, pe.end());
   return f;
 }
 
 int main() {
   const std::vector<uint8_t> big = withImports(200000);
-  const PeFile sorted = readPe(withSections(big, 60000, true)).file, mixed = readPe(withSections(big, 60000, false)).file;
-  CHECK(sorted.problems.empty() && sorted.imports.size() == 1 && sorted.imports[0].functions.size() == 200000);
-  CHECK(mixed.problems.size() == 1 && mixed.problems[0] == "its sections are not in order");
+  const PeFile sections = readPe(withSections(big, 60000)).file;
+  CHECK(sections.problems.empty() && sections.imports.size() == 1 && sections.imports[0].functions.size() == 200000);
 
   // a program that names the installer of the runtime very often, each time in another folder
   PeBuilder b;

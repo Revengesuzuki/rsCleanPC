@@ -244,7 +244,7 @@ static void inflating64() {
   std::vector<uint8_t> app = program();
   z.entries = {{"a.exe", app, ZipBuilder::copyBlock(app), 9}, {"b.exe", expected, packed, 9}};
   const Package p = readZip(z.build());
-  CHECK(p.files.size() == 1 && p.unread.empty() && p.notPrograms.size() == 1);
+  CHECK(p.files.size() == 1 && p.unread.size() == 1 && p.unread[0].why == "the file is damaged");  // unpacked, but only a text
 
   z.entries = {{"a.exe.manifest", {'<', 'a', '/', '>'}, {}}};
   CHECK(readZip(z.build()).manifests.at("a.exe") == "<a/>");
@@ -292,7 +292,7 @@ static void whatCannotBeReadIsNamed() {
 
 static void aSmallFileCannotClaimToBeHuge() {
   ZipBuilder z;
-  z.entries = {{"a.exe", {'M', 'Z'}, ZipBuilder::copyBlock({'M', 'Z'}), 8, 0, 7}};
+  z.entries = {{"a.exe", {'M', 'Z'}, ZipBuilder::copyBlock({'M', 'Z'}), 8, 8, 7}};
   std::vector<uint8_t> zip = z.build();
   // the size is the first number of the zip64 field, 24 bytes before the 22 of the end record
   const size_t at = zip.size() - 22 - 24;
@@ -340,8 +340,65 @@ static void unusualButFine() {
   // one byte, two bytes, no name
   z.entries = {{"one", {'M'}, ZipBuilder::copyBlock({'M'}), 8}, {"one.exe", {'M'}, {}}, {"", program(), {}}, {"folder/", program(), {}}};
   const Package p = readZip(z.build());
-  CHECK(p.files.empty() && p.unread.empty() && p.notPrograms.size() == 1);
+  CHECK(p.files.empty() && p.unread.size() == 1 && p.unread[0].path == "one.exe" && p.notPrograms.empty());
   CHECK(failure(ZipBuilder().build()).empty());
+}
+
+// A list that is shorter or longer than the end record says, and files whose own header says something else than the list.
+static void theZipContradictsItself() {
+  ZipBuilder z;
+  z.entries = {{"a.exe", program(), {}}, {"b.exe", program(), {}}};
+  const std::vector<uint8_t> two = z.build();
+  const size_t end = two.size() - 22;
+  for (int n : {0, 1, 3, 0x7FFF, 0x8002}) {
+    std::vector<uint8_t> f = two;
+    PeBuilder::set16(f, end + 10, uint16_t(n));
+    CHECK(failure(f) == "the zip file is damaged");
+  }
+  std::vector<uint8_t> f = two;
+  f[end - 51 + 28]--;  // the last name is one byte shorter, which leaves a byte
+  CHECK(failure(f) == "the zip file is damaged");
+  f = two;
+  f[end - 51 + 32] = 1;  // a comment that reaches into the end record
+  CHECK(failure(f) == "the zip file is damaged");
+  // a signature may follow, and nothing else
+  for (const std::string& behind : {std::string("PK\5\5\3\0abc", 9), std::string("PK\5\7\3\0abc", 9)}) {
+    f = two;
+    f.insert(f.begin() + ptrdiff_t(end), behind.begin(), behind.end());
+    PeBuilder::set32(f, end + 9 + 12, uint32_t(2 * 51 + 9));
+    CHECK(failure(f) == (behind[3] == 5 ? "" : "the zip file is damaged"));
+  }
+
+  // what begins like a program is one, also when its name is that of an installer
+  z.entries = {{"vc_redist.x64.exe", program(), {}}};
+  CHECK(readZip(z.build()).runtimeInstallers.size() == 1 && readZip(z.build()).unread.empty());
+  z.entries = {{"a.exe", program(), {}}, {"b.exe", program(), {}}};
+
+  for (int flags : {0, 8}) {
+    z.entries[1].flags = flags;
+    const std::vector<uint8_t> good = z.build();
+    CHECK(readZip(good).files.size() == 2);
+    const size_t local = (good.size() - 22 - 2 * 51) / 2;
+    for (size_t at : {size_t(8), size_t(9), size_t(14), size_t(17), size_t(18), size_t(21), size_t(22), size_t(25)}) {
+      f = good;
+      f[local + at] ^= 1;
+      const Package p = readZip(f);
+      const bool counts = at < 14 || !flags;  // with this flag the numbers may be anything
+      CHECK(p.files.size() == (counts ? 1 : 2) && p.unread.size() == (counts ? 1 : 0));
+      if (counts && p.unread.size() == 1) CHECK(p.unread[0].path == "b.exe" && p.unread[0].why == "the zip file is damaged there");
+    }
+    f = good;  // sizes that stand in a zip64 field
+    PeBuilder::set32(f, local + 18, 0xFFFFFFFF), PeBuilder::set32(f, local + 22, 0xFFFFFFFF);
+    CHECK(readZip(f).files.size() == 2);
+    PeBuilder::set32(f, local + 14, 0xFFFFFFFF);  // but a checksum never does
+    CHECK(readZip(f).files.size() == (flags ? 2 : 1));
+  }
+
+  // more than 65,535 files, written by a program that knows only 16 bits for the count
+  z.entries.assign(65537, {"", {}, {}});
+  for (size_t i = 0; i < z.entries.size(); i++) z.entries[i].name = std::to_string(i);
+  z.entries.back() = {"last.exe", program(), {}};
+  CHECK(readZip(z.build()).files.size() == 1);
 }
 
 static void damagedInOnePlace() {
@@ -363,15 +420,18 @@ static void damagedInOnePlace() {
     const Package p = readZip(with(at, uint8_t(v)));
     CHECK(p.files.size() == 1 && p.unread.size() == 1 && p.unread[0].path == "b.exe" && p.unread[0].why == "the zip file is damaged there");
   }
-  // the checksum of a program matters, also when it has only two bytes, and that of a text does not
+  // The checksum of a program matters, also when it has only two bytes or does not begin like one, and that of a text does not.
   for (int method : {0, 8})
-    for (const char* text : {"MZ", "MA", "AZ", "hi"}) {
-      const std::vector<uint8_t> b(text, text + 2);
-      z.entries = {{"a.txt", b, method ? ZipBuilder::copyBlock(b) : b, method}};
-      std::vector<uint8_t> f = z.build();
-      f[f.size() - 22 - 51 + 16] ^= 1;
-      CHECK(readZip(f).unread.size() == (text == std::string("MZ") ? 1 : 0));
-    }
+    for (const char* name : {"a.txt", "a.EXE", "a.dll"})
+      for (const char* text : {"MZ", "MA", "AZ", "hi"}) {
+        const std::vector<uint8_t> b(text, text + 2);
+        z.entries = {{name, b, method ? ZipBuilder::copyBlock(b) : b, method}};
+        std::vector<uint8_t> f = z.build();
+        f[f.size() - 22 - 51 + 16] ^= 1, f[14] ^= 1;
+        const std::vector<UnreadFile> unread = readZip(f).unread;
+        const bool any = text == std::string("MZ") || name != std::string("a.txt");
+        CHECK(unread.size() == (any ? 1 : 0) && (!any || unread[0].why == "the zip file is damaged there"));
+      }
   z.entries = {{"a.exe", program(), {}, 264}};
   CHECK(why(z).find("method 264") != std::string::npos);
   // the end of a large zip, whose place is wrong
@@ -439,6 +499,7 @@ static void namesCannotAddLines() {
 }
 
 int main() {
+  theZipContradictsItself();
   inflating();
   everyCode();
   codesThatCannotBe();

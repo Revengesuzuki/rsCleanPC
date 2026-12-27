@@ -64,10 +64,24 @@ class Json {
 
   Json(std::string_view text, Visit visit) : s_(text), visit_(std::move(visit)) {}
   bool run() { return value(); }
+  bool isObject() {
+    skipSpace();
+    return at_ < s_.size() && s_[at_] == '{' && value();
+  }
 
  private:
+  // .NET allows comments in its settings
+  void skipSpace() {
+    while ((at_ = std::min(s_.find_first_not_of(kSpace, at_), s_.size())) < s_.size()) {
+      const bool line = s_.substr(at_, 2) == "//";
+      if (!line && s_.substr(at_, 2) != "/*") return;
+      const size_t end = s_.find(line ? "\n" : "*/", at_ + 2);
+      at_ = end == std::string_view::npos ? s_.size() : end + (line ? 1 : 2);
+    }
+  }
+
   bool take(char c) {
-    at_ = std::min(s_.find_first_not_of(kSpace, at_), s_.size());
+    skipSpace();
     if (at_ == s_.size() || s_[at_] != c) return false;
     at_++;
     return true;
@@ -155,15 +169,21 @@ uint64_t number(std::span<const uint8_t> b, uint64_t at, int bytes) {
   return v;
 }
 
+// Calls found with the place that stands in front of each mark, until it returns true.
 template <class Found>
-void eachBundle(std::span<const uint8_t> exe, Found found) {
+void eachMark(std::span<const uint8_t> exe, Found found) {
   static constexpr uint8_t kMark[] = {0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
                                       0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae};
   const std::boyer_moore_horspool_searcher search(std::begin(kMark), std::end(kMark));
   for (auto it = std::search(exe.begin(), exe.end(), search); it != exe.end(); it = std::search(it + 1, exe.end(), search)) {
     const uint64_t mark = uint64_t(it - exe.begin()), header = mark < 8 ? 0 : number(exe, mark - 8, 8);
-    if (header && header < exe.size() && found(header)) return;
+    if (header && found(header)) return;
   }
+}
+
+template <class Found>
+void eachBundle(std::span<const uint8_t> exe, Found found) {
+  eachMark(exe, [&](uint64_t header) { return header < exe.size() && found(header); });
 }
 
 constexpr std::string_view kFramework[] = {
@@ -213,6 +233,13 @@ bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
   return !packed;
 }
 
+bool lacksBundle(std::span<const uint8_t> exe) {
+  bool lacks = false;
+  // A program that looks for the mark has it too, with something else in front, which is hardly ever a place in a file of up to 2 GB.
+  eachMark(exe, [&](uint64_t header) { return lacks = header < kMaxFile && !number(exe, header, 4); });
+  return lacks;
+}
+
 std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
   // costura.name.dll, costura.name.dll.compressed, costura64.name.dll, costura_win_x64.name.dll
   constexpr std::string_view kEnd = ".dll";
@@ -243,6 +270,22 @@ std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view ri
     if (p.size() == 6 && p[3] == "runtimeTargets" && p[5] == "rid" && text == rid) files.insert(file);
   }).run();
   return files;
+}
+
+bool isCompleteJson(std::string_view text) {
+  if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
+  return Json(text, [](const Json::Path&, const std::string&) {}).isObject();
+}
+
+bool isCompleteXml(std::string_view text) {
+  std::string xml = withoutComments(text);
+  if (xml.starts_with("\xFF\xFE") || xml.starts_with("\xFE\xFF")) std::erase(xml, '\0');  // UTF-16
+  for (size_t at = 0; (at = xml.find('<', at)) != std::string::npos; at++) {
+    if (at + 1 == xml.size() || xml[at + 1] == '?' || xml[at + 1] == '!') continue;
+    const size_t end = xml.find('>', at), name = std::min(xml.find_first_of(" \t\r\n/>", at), xml.size());
+    return end != std::string::npos && (xml[end - 1] == '/' || xml.find("</" + xml.substr(at + 1, name - at - 1), end) != std::string::npos);
+  }
+  return false;
 }
 
 bool isDotNetSettings(std::string_view name) { return name.ends_with(".exe.config") || name.ends_with(".runtimeconfig.json") || name.ends_with(".deps.json"); }

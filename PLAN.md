@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. 0.3.12 notices damaged files, see "Damaged files". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -1131,6 +1131,84 @@ The second script looked at 694 programs in the 251 releases. As before, every D
 
 All of this is in 0.3.11, with a failing test first. On the 208 zips of the first two samples and the 98 of this one that had a finding or an unread file, only the reports named here changed: the ones with cx_Freeze, with the Chinese names and with the two installers.
 
+## Damaged files
+
+27 December. The section "Hostile files" asks whether a file can crash the program. This one asks whether the report says that a package is fine although a file in it was cut off, overwritten with zeros or has a header that contradicts itself. README and PLAN.md had numbers only for DLLs that were emptied or cut in half.
+
+### How it was tried
+
+- Six real packages for which 0.3.11 finds no error: a C++ program with its own runtime, a published .NET 10 program, a program for .NET Framework, one with `VC_redist.x86.exe`, an NSIS installer and a program made with PyInstaller. In 15 of their files one thing was damaged at a time, 1,788 in all: cut at 17 places, zeros at the start, in the middle and at the end, each field of the header that Windows looks at, each table and each section, and the whole file replaced by nothing, zeros, a text or a web page.
+- Two zips made from the first package, one packed and one only stored. They were cut, overwritten and changed in every field of the end record, of up to four entries in the list and of the headers of these files, 1,037 in all. 7-Zip and Info-ZIP's unzip looked at the same files.
+- One exe or DLL was drawn at random from each of 400 new releases without an error, and damaged in seven ways.
+
+Nothing crashed and nothing took longer than usual, neither with 0.3.11 nor with the new code.
+
+| 400 releases, one file damaged | exit code 0 from 0.3.11 | from 0.3.12 |
+|---|---|---|
+| empty | 142 | 0 |
+| only zeros | 142 | 0 |
+| a web page | 142 | 29 |
+| cut at any byte | 67 | 11 |
+| cut at a multiple of 4,096 | 70 | 13 |
+| only zeros from a multiple of 4,096 on | 396 | 26 |
+| 64 KB of zeros somewhere | 391 | 333 |
+
+Of the 1,788 changes in 15 files, 0.3.11 had exit code 0 for 1,177 and 0.3.12 has it for 361. Of the 1,037 changes in the two zips it was 454, and 244 now. 7-Zip and unzip both refuse 186 of the 454 and 34 of the 244.
+
+What is left:
+
+- A web page in place of a DLL. Some packages have texts with such a name, so that stays a line under "not checked". If a program needs the DLL at its start, it is an error as before.
+- The 24 files that were cut and still get exit code 0 have everything that Windows loads. What is missing was looked up for each of them: it is a part of the signature or of the names for a debugger. A 25th was a program from an older PyInstaller, with another text in it than the newer ones have, and that is corrected. Programs from PyInstaller 3.6 cannot be told apart from cut ones.
+- A hole in the middle of a program. Windows does not notice it either until the code there runs. Only a zip, a signature or the checksum of NSIS shows it.
+- In the header: tables that are switched off, sections without their data, and processors that are not supported, which the report names under "not checked".
+- In a zip: damage in files that are no programs, and changes that 7-Zip and unzip do not mind.
+
+### What was changed
+
+A test failed on the code of 0.3.11 first for each of these. CHANGELOG.md has the list. Some rules come from what real files look like, so they were counted on 16,830 programs and DLLs from 1,298 releases before they were written:
+
+| Rule | Files that break it |
+|---|---|
+| the sections follow each other without a gap, and the size in memory has room for them | 0 |
+| alignments are powers of two, the file is marked as executable, the format fits the processor | 0 |
+| the table of relocations can be followed to its end | 0 |
+| there is something else than zeros where the program starts | 0 |
+| the signature lies inside the file | 11, in 5 releases |
+| the checksum of a signed file is right | 7, in 7 releases |
+
+The last two are only used for `vc_redist`, for Unreal's installer and for the runtime DLLs, which nobody changes. Others do change signed files and leave the old signature behind.
+
+All 18 programs made with NSIS or Inno Setup in the first 1,300 releases have the size that they claim, and the 15 of NSIS have the right checksum. NSIS computes it from byte 512 on.
+
+Then both versions ran on 2,514 releases, 14 of them zips from 287 to 711 MB. Six reports differ:
+
+- `rskm.exe` is a program for Linux with the name of one for Windows. That was a line under "not checked" and is exit code 2 now, which is right.
+- Four packages have files such as `._app.exe` that macOS adds, and these are no longer counted.
+- One was a false alarm of the new code. The package brings PyInstaller itself, which has its start program four times without anything behind it. A test failed first, and these are left out now.
+
+### On a real Windows
+
+`tests/start/damaged.ps1` makes 51 cases out of the small programs of the job `start`: one field of the header changed, zeros in one place, a program that is cut off, and settings that end in the middle, are empty or have comments. It starts each of them on Windows Server 2022, on the PC of GitHub and not in the container, because these programs need no runtime.
+
+- 39 do not start, and rscleanpc gives none of them exit code 0.
+- 12 start. For 11 of them it finds nothing. The last one has only zeros in the table of relocations. Windows did not need that table here, but such a file is damaged all the same.
+
+The first complete run showed two rules that were too strict. Windows loads a file that claims more memory than its sections need, and it loads a DLL that is marked for a later Windows than 10. No real file had either of them. Both rules are corrected, and the numbers above are from after that.
+
+libFuzzer ran again with the final code, four minutes on the program reader and two on the zip reader: 1.3 and 3.8 million runs. 30,000 random packages went through the sanitizers as well. Nothing crashed, hung or read outside a file.
+
+### Time and memory
+
+The same 14 large zips, on two cores of a cloud machine, with the file already in memory:
+
+| | 0.3.11 | 0.3.12 |
+|---|---|---|
+| all 14, 6.2 GB | 54.3 s | 38.9 s |
+| the slowest, 666 MB with 72 programs and DLLs | 7.5 s | 5.3 s |
+| the most memory, for a zip of 704 MB | 1,450 MB | 1,450 MB |
+
+40% of the time went into looking for the names of installers at every byte of every program. That looks only at dots now. The rest is unpacking and checksums, which read eight bytes at once now. Memory is the zip and its largest program, as the README says.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1195,9 +1273,13 @@ The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them n
 
 For 0.3.10 the script went over the new lines again, on 27 December: 325 changes, 29 of them not noticed. There are tests for these now, four changes are left, and none of the four can make a difference. Among the 29 was the condition that keeps the DLLs under "how:" out of "same for", which is older and had no test at all. Three conditions were not needed and are gone. One mistake came out of it: a DLL that needs the missing DLL only because it passes a function on to it was left out of "same for". None of the 163 packages with a finding has such a DLL. The lines that are new after that went through the same, with 150 changes. Three were not noticed at first.
 
+For 0.3.12 it was 1,449 changes in the new lines of the readers, 1,380 of which could be built. 172 were not noticed at first. About a dozen of them showed something that no test tried, such as a program for DOS, a DLL that has the mark of a .NET program in it, a signature after the list of a zip, or UTF-16 with the bytes the other way round. There are tests for these now. Three conditions were not needed and are gone. Most of the others are about speed, about a byte more or less in places where that makes no difference, or about the order of bytes on processors that this was never built for.
+
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
 ## What is left for 1.0
+
+As of 27 December, nothing is left to do before 10 January. Damaged files, the README from the start and the time for large packages were the last three points, and their results are in 0.3.12.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
