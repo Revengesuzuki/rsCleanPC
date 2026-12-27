@@ -397,6 +397,39 @@ static void notAZip() {
   for (size_t cut = 1; cut < 200; cut++) CHECK(!failure({good.begin(), good.end() - ptrdiff_t(cut)}).empty());
 }
 
+// Zips made in China or Japan can have the names in an old code page, and next to them in UTF-8.
+static void namesInUnicode() {
+  const std::string chinese = "\xB9\xA4\xBE\xDF/a.exe", japanese = "\x95\x5C/a.exe";  // the second byte of the Japanese one is a backslash
+  const std::string tool = "\xE5\xB7\xA5\xE5\x85\xB7", table = "\xE8\xA1\xA8";                    // the same in UTF-8
+  const auto field = [](const std::string& of, const std::string& name, char version = 1) {
+    const uint32_t sum = ZipBuilder::crc({of.begin(), of.end()});
+    std::string s = {'\x75', '\x70', char(name.size() + 5), 0, version};
+    for (int i = 0; i < 4; i++) s += char(sum >> (8 * i));
+    return s + name;
+  };
+  const auto read = [](const std::string& name, const std::string& extra) {
+    ZipBuilder z;
+    z.entries = {{name, program(), {}}};
+    z.entries[0].extra = extra;
+    const Package p = readZip(z.build());
+    CHECK(p.files.size() == 1 && p.unread.empty());
+    return p.files.at(0).path;
+  };
+  CHECK(read(chinese, "") == std::string(4, '?') + "/a.exe");
+  CHECK(read(chinese, field(chinese, tool + "/a.exe")) == tool + "/a.exe");
+  CHECK(read(japanese, field(japanese, ".\\" + table + "\\a.exe")) == table + "/a.exe");
+  // other fields before and after it do not matter, and the first one counts
+  CHECK(read(chinese, std::string("\x0A\x00\x01\x00x", 5) + field(chinese, tool + "/a.exe") + field(chinese, "b.exe")) == tool + "/a.exe");
+  CHECK(read(chinese, field(chinese, "b")) == "b");
+  CHECK(read("a.exe", "v" + field("a.exe", "c.exe").substr(1)) == "a.exe");  // a field with another number
+  CHECK(read("a.exe", field("b.exe", "") + field("a.exe", "c.exe").substr(0, 13)) == "a.exe");
+  // it says which name it belongs to, so it does not count after somebody has changed that
+  CHECK(read("b.exe", field("a.exe", "c.exe")) == "b.exe");
+  CHECK(read("a.exe", field("a.exe", "c.exe", 2)) == "a.exe");
+  CHECK(read("a.exe", field("a.exe", "")) == "a.exe");
+  CHECK(read("a.exe", field("a.exe", "c.exe").substr(0, 13)) == "a.exe" && read("a.exe", field("a.exe", "c.exe").substr(0, 6)) == "a.exe");
+}
+
 static void namesCannotAddLines() {
   ZipBuilder z;
   z.entries = {{"a\n::error::b.exe", program(), {}}, {"c\x1b[2J.exe", program(), {}, 0, 1}};
@@ -416,6 +449,7 @@ int main() {
   unusualButFine();
   damagedInOnePlace();
   notAZip();
+  namesInUnicode();
   namesCannotAddLines();
   return failures != 0;
 }
