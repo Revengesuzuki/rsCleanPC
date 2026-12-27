@@ -486,7 +486,7 @@ static void dataForAnyProcessor() {
   PeBuilder code = data, imports = data, program = data, arm = data, lacks = data;
   imports.dlls = {{"kernel32.dll", {"Sleep"}}}, program.isDll = false, arm.machine = 0x1C4, lacks.exports = {{"other", ""}};
   for (uint32_t n : {1u, 0x80000000u}) {
-    code.startCode = n, code.sizeOfCode = 0;
+    code.startCode = 0x1001, code.sizeOfCode = 0;
     CHECK(rule(code) == std::string("wrong"));
     code.startCode = 0, code.sizeOfCode = n;
     CHECK(rule(code) == std::string("wrong"));
@@ -1549,7 +1549,34 @@ static void filesThatOnlyLookLikePrograms() {
   Pack p;
   p.with("ok.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("text.exe", {'v', 'e', 'r'}).with("cut.DLL", cut).with("empty.bin", {});
   const Report r = check(p);
-  CHECK(r.notChecked.size() == 1 && r.notChecked[0].starts_with("2 files are named like programs"));
+  CHECK(r.notChecked.empty() && r.unread.size() == 2 && r.unread[0].path == "text.exe" && r.unread[1].path == "cut.DLL" && r.exitCode(false) == 2);
+  // empty or full of zeros, a DLL is as good as missing
+  for (const char* start : {"", "MZ"}) {
+    Pack broken;
+    broken.with("app.exe", exe({{"own.dll", {"run"}}}));
+    broken.add("own.dll", bytes(start), bytes(std::string(2, '\0')));
+    CHECK(check(broken).exitCode(false) == (*start ? 2 : 1) && check(broken).unread.size() == 1);
+  }
+}
+
+// PyInstaller can also leave the archive with the Python files in a file next to the program.
+static void theArchiveOfPyInstaller() {
+  std::vector<uint8_t> f = exe({{"kernel32.dll", {"Sleep"}}});
+  const std::string says = "embedded PKG archive";
+  f.insert(f.end(), says.begin(), says.end());
+  Pack p;
+  p.with("Bin/App.exe", f).with("App.pkg", {}).with("Bin/App2.pkg", {});
+  const Report r = check(p);
+  CHECK(r.exitCode(false) == 2 && r.unread.size() == 1 && r.unread[0].path == "Bin/App.exe" && r.unread[0].why == "the end of the file is missing" && r.checked == 1);
+  Options o;
+  o.skipped = {"bin/app.exe"};
+  CHECK(check(p, o).unread.empty() && check(p, o).skipped[0].second == 1);
+  p.with("bin/app.PKG", {});
+  CHECK(check(p).exitCode(false) == 0);
+  // PyInstaller itself, which has this program without an archive for every new one
+  Pack tool;
+  tool.with(".venv/Lib/site-packages/PyInstaller/bootloader/Windows-64bit-intel/run.exe", f);
+  CHECK(check(tool).exitCode(false) == 0);
 }
 
 static void separateDotNetRuntime() {
@@ -1661,7 +1688,7 @@ static void dllsOfFrameworkPrograms() {
   Pack p;
   p.with("bin/App.exe", b.build()).with("bin/tool.exe", library({}));
   Report r = check(p);
-  CHECK(only(r).rule == Rule::dotNetReference && !only(r).error && only(r).dlls == std::vector<std::string>{"newtonsoft.json.dll"} && r.exitCode(false) == 0);
+  CHECK(only(r).rule == Rule::dotNetReference && !only(r).error && only(r).dlls == std::vector<std::string>{"newtonsoft.json.dll"} && r.errors() == 0);
   const std::string s = textReport(r, {}, false);
   CHECK(s.starts_with("warning: bin/App.exe may not work: newtonsoft.json.dll is missing\n  why: bin/App.exe refers to it, and it is neither in the package nor part of .NET Framework. "));
   Options o;
@@ -1948,6 +1975,7 @@ static void sameForLeavesOutTheWay() {
 }
 
 int main() {
+  theArchiveOfPyInstaller();
   programsOfCxFreeze();
   unusedBoostPython();
   sameForTheSameDlls();

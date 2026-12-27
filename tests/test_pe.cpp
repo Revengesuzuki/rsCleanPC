@@ -124,6 +124,7 @@ static void hugeTablesStop() {
   const size_t section = 0x80 + 24 + 240;
   PeBuilder::set32(f, section + 8, uint32_t(f.size() - PeBuilder::kRaw));
   PeBuilder::set32(f, section + 16, uint32_t(f.size() - PeBuilder::kRaw));
+  PeBuilder::setImageSize(f);
   const auto start = std::chrono::steady_clock::now();
   const PeResult r = readPe(f);
   CHECK(r.status == PeStatus::ok && !r.file.problems.empty());
@@ -188,11 +189,11 @@ static void unusualSections() {
     PeBuilder::set32(v, s + 20, PeBuilder::kRaw + 0x1FF);  // Windows rounds this down
     CHECK(same(good(v), expected));
 
-    // the last section in the table is the first in memory
+    // more sections behind it, which are only in memory
     v = usual;
-    std::copy_n(usual.begin() + ptrdiff_t(s), 40, v.begin() + ptrdiff_t(s + 80));
     PeBuilder::set16(v, 0x80 + 6, 3);
-    for (uint32_t i : {0u, 1u}) PeBuilder::set32(v, s + i * 40 + 8, 0x1000), PeBuilder::set32(v, s + i * 40 + 12, 0x900000 - i * 0x100000), PeBuilder::set32(v, s + i * 40 + 16, 0);
+    for (uint32_t i : {1u, 2u}) PeBuilder::set32(v, s + i * 40 + 8, 0x1000), PeBuilder::set32(v, s + i * 40 + 12, PeBuilder::kBase + i * 0x1000), PeBuilder::set32(v, s + i * 40 + 16, 0);
+    PeBuilder::setImageSize(v);
     CHECK(same(good(v), expected));
 
     // a header that ends after two directories, so the section comes earlier
@@ -436,10 +437,165 @@ static void packedDelayLoads() {
 static void cutInTheSections() {
   const std::vector<uint8_t> v = PeBuilder{}.build();
   for (size_t n = sectionAt(true); n < sectionAt(true) + 40; n++) CHECK(readPe(std::span(v).first(n)).status == PeStatus::damaged);
-  CHECK(readPe(std::span(v).first(sectionAt(true) + 40)).status == PeStatus::ok);
+  CHECK(readPe(std::span(v).first(PeBuilder::kRaw - 1)).status == PeStatus::damaged && readPe(std::span(v).first(PeBuilder::kRaw)).status == PeStatus::ok);
+}
+
+// Headers that contradict themselves. windows.yml starts programs that were changed in the same ways, and none of them runs.
+static void headersThatWindowsRefuses() {
+  for (bool is64 : {true, false})
+    for (bool isDll : {true, false}) {
+      PeBuilder b;
+      b.is64 = is64, b.isDll = isDll, b.dlls = {{"a.dll", {"f"}}};
+      const std::vector<uint8_t> v = b.build();
+      good(v);
+      const size_t s = sectionAt(is64);
+      const auto status = [&](size_t at, uint32_t value, int bytes) {
+        std::vector<uint8_t> f = v;
+        bytes == 2 ? PeBuilder::set16(f, at, uint16_t(value)) : PeBuilder::set32(f, at, value);
+        return readPe(f).status;
+      };
+      const auto refused = [&](size_t at, uint32_t value, int bytes = 4) { return status(at, value, bytes) == PeStatus::damaged; };
+      CHECK(refused(0x84, is64 ? 0x14C : 0x8664, 2) && refused(0x84, is64 ? 0x14C : 0xAA64, 2) && !refused(0x84, 0x1C4, 2));
+      CHECK(refused(0x86, 0, 2));                                 // no sections
+      CHECK(refused(0x96, isDll ? 0x2000 : 0, 2));                // not marked as something that can run
+      CHECK(refused(kOptional + 16, 0x2000) && !refused(kOptional + 16, 0x1FFF));  // starts behind its end
+      for (uint32_t no : {0u, 3u, 0x100u, 0x3000u}) CHECK(refused(kOptional + 32, no));  // alignment in memory
+      for (uint32_t no : {0u, 3u, 0x100u, 0x300u, 0x2000u}) CHECK(refused(kOptional + 36, no));  // and in the file
+      CHECK(!refused(kOptional + 36, 0x1000));
+      CHECK(refused(kOptional + 48, 11, 2) && !refused(kOptional + 48, 10, 2));  // for a later Windows than 10 and 11
+      CHECK(refused(kOptional + 56, 0) && refused(kOptional + 56, 0x1000) && refused(kOptional + 56, 0x3000) && !refused(kOptional + 56, 0x1FFF));
+      CHECK(refused(kOptional + 60, 0) && refused(kOptional + 60, uint32_t(v.size() + 1)) && !refused(kOptional + 60, 0x200));
+      CHECK(refused(kOptional + 68, 0, 2) != isDll && refused(kOptional + 68, 17, 2) != isDll && !refused(kOptional + 68, 16, 2));
+      for (uint32_t no : {0u, 0x800u, 0x2000u}) CHECK(refused(s + 12, no));  // a section somewhere else
+      std::vector<uint8_t> f = v;
+      f.insert(f.begin() + 0x80, 2, 0);  // the headers have to begin at a multiple of 4
+      f[0x3C] = 0x82;
+      CHECK(readPe(f).status == PeStatus::damaged);
+    }
+  // sections smaller than a page only have to be in order
+  PeBuilder small;
+  small.packed = true, small.dlls = {{"a.dll", {"f"}}};
+  std::vector<uint8_t> v = small.build();
+  const size_t s = sectionAt(true);
+  PeBuilder::set16(v, 0x86, 2);
+  PeBuilder::set32(v, s + 40 + 8, 1);
+  const uint32_t end = (get32(v, s + 12) + get32(v, s + 8) + 0x7F) / 0x80 * 0x80;
+  for (uint32_t second : {end - 1, end, end + 0x500}) {
+    PeBuilder::set32(v, s + 40 + 12, second);
+    PeBuilder::setImageSize(v);
+    CHECK((readPe(v).status == PeStatus::ok) == (second >= end));
+  }
+}
+
+// Some downloads that were cut short have their full size and only zeros at the end.
+static void zerosAtTheEnd() {
+  PeBuilder b = full(true);
+  b.code = 40;
+  std::vector<uint8_t> v = b.build();
+  const size_t blocks = v.size() - 40;
+  const auto relocations = [&](std::initializer_list<std::pair<uint32_t, uint32_t>> list, uint32_t size) {
+    std::vector<uint8_t> f = v;
+    PeBuilder::set32(f, tableAt(true) + 5 * 8, PeBuilder::kBase + uint32_t(blocks - PeBuilder::kRaw)), PeBuilder::set32(f, tableAt(true) + 5 * 8 + 4, size);
+    size_t at = blocks;
+    for (auto [page, length] : list) PeBuilder::set32(f, at, page), PeBuilder::set32(f, at + 4, length), at += length;
+    return f;
+  };
+  good(relocations({}, 0));
+  good(relocations({{0x1000, 12}, {0x1000, 8}}, 20));
+  good(relocations({{0x1000, 12}, {0x1000, 28}}, 40));
+  good(relocations({{0x1000, 12}}, 19));  // too little for another block
+  const std::string table = "the relocation table cannot be read to its end";
+  complains(relocations({}, 8), table);
+  complains(relocations({{0x1000, 12}}, 20), table);
+  complains(relocations({{0x1000, 12}, {0x1000, 10}}, 21), table);
+  complains(relocations({{0x1000, 9}}, 12), table);
+  complains(relocations({{0x2000, 12}}, 12), table);
+  complains(relocations({{0x1000, 40}}, 48), table);
+
+  // the resources
+  std::vector<uint8_t> f = v;
+  const size_t root = startOf(v, 2);
+  std::fill(f.begin() + ptrdiff_t(root), f.end(), uint8_t(0));
+  complains(f, "the resources cannot be read");
+  PeBuilder::set32(f, tableAt(true) + 2 * 8 + 4, 0);
+  CHECK(!good(f).version);
+  // the names of a .NET file
+  f = v;
+  const size_t metadata = place(get32(v, startOf(v, 14) + 8));
+  f[metadata] ^= 1;
+  complains(f, "the .NET header cannot be read");
+
+  // the first instruction
+  PeBuilder c;
+  c.dlls = {{"a.dll", {"f"}}}, c.code = 32;
+  const uint32_t code = uint32_t(c.build().size() - 32 - PeBuilder::kRaw) + PeBuilder::kBase;
+  c.startCode = code + 16;
+  f = c.build();
+  complains(f, "there are only zeros where it starts");
+  f.back() = 1;
+  good(f);
+  c.startCode = code + 17;  // not enough bytes to say anything
+  good(c.build());
+}
+
+// Without the signature of a program for Windows it can be one for DOS, or one that was cut off.
+static void programsForDos() {
+  std::vector<uint8_t> dos(0x500);
+  dos[0] = 'M', dos[1] = 'Z', dos[2] = 0x90, dos[4] = 3;  // 2 pages of 512 bytes and 0x90 more
+  const auto cut = [](const std::vector<uint8_t>& f, size_t size) { return readPe(std::span(f).first(size)).status == PeStatus::damaged; };
+  CHECK(!cut(dos, 0x500) && !cut(dos, 0x490) && cut(dos, 0x48F) && cut(dos, 0x80) && cut(dos, 2) && cut(dos, 5));
+  dos[2] = 0;
+  CHECK(cut(dos, 0x500));
+  dos[4] = 2;
+  CHECK(!cut(dos, 0x400) && cut(dos, 0x3FF));
+  for (const std::string says : {"This program cannot be run in DOS mode", "This program must be run under Win32"}) {
+    std::vector<uint8_t> f = dos;
+    std::copy(says.begin(), says.end(), f.begin() + 0x4E);
+    CHECK(cut(f, 0x500));
+    f[0x3C] = 0x90;
+    for (const char* other : {"NE", "LE", "LX"}) {
+      std::copy_n(other, 2, f.begin() + 0x90);
+      CHECK(!cut(f, 0x500));
+    }
+    f[0x91] = 'x';
+    CHECK(cut(f, 0x500));
+  }
+}
+
+static void signedFiles() {
+  PeBuilder b;
+  b.dlls = {{"a.dll", {"f"}}};
+  std::vector<uint8_t> v = b.build();
+  v.resize((v.size() + 7) / 8 * 8);
+  const size_t end = v.size(), checksum = kOptional + 64;
+  v.insert(v.end(), 15, 's');
+  CHECK(!isChangedSinceSigning(v));  // not signed
+  PeBuilder::set32(v, tableAt(true) + 4 * 8, uint32_t(end)), PeBuilder::set32(v, tableAt(true) + 4 * 8 + 4, 15);
+  CHECK(!isChangedSinceSigning(v));  // without a checksum
+  uint32_t sum = 0;
+  for (size_t i = 0; i < v.size(); i++) {
+    sum += uint32_t(v[i]) << (i % 2 * 8);
+    sum = (sum & 0xFFFF) + (sum >> 16);
+  }
+  PeBuilder::set32(v, checksum, sum + uint32_t(v.size()));
+  CHECK(!isChangedSinceSigning(v));
+  for (size_t at : {size_t(0x30), checksum, checksum + 4, end - 1, v.size() - 1}) {
+    std::vector<uint8_t> f = v;
+    f[at] ^= 1;
+    CHECK(isChangedSinceSigning(f));
+  }
+  std::vector<uint8_t> cut(v.begin(), v.end() - 1);
+  CHECK(isChangedSinceSigning(cut));
+  PeBuilder::set32(cut, checksum, 0);
+  CHECK(isChangedSinceSigning(cut));
+  CHECK(!isChangedSinceSigning({}));
 }
 
 int main() {
+  headersThatWindowsRefuses();
+  zerosAtTheEnd();
+  signedFiles();
+  programsForDos();
   packedDelayLoads();
   cutInTheSections();
   for (bool is64 : {true, false})

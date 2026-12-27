@@ -169,13 +169,13 @@ void notes() {
   const std::string config = R"({"runtimeOptions": {"framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"}}})";
   Pack p;
   p.with("app.exe", app).with("icons.dll", icons).with("arm.exe", other).with("a.sys", driver).with("lib/elsewhere.dll", elsewhere).with("plugins/a.dll", plugin);
-  p.with("App.Main.exe", framework).with("Lib.dll", managed).with("a.zip").with("text.exe", "hello").with("tool.runtimeconfig.json", config);
+  p.with("App.Main.exe", framework).with("Lib.dll", managed).with("a.zip").with("text.dll", "hello").with("tool.runtimeconfig.json", config);
   add("one of each note", textReport(check(p), {}, false));
   other.isDll = true;
   managed.references = {"mscorlib", "Optional", "Another"};
   app.dlls.push_back({"ext-ms-made-up-l1-1-0.dll", {"x"}});
   plugin.dlls[0].name = "second.exe";
-  p.with("icons2.dll", icons).with("arm.dll", other).with("b.sys", driver).with("plugins/b.dll", plugin).with("lib/Lib.dll", managed).with("b.7z").with("text2.exe", "hello").with("second.runtimeconfig.json", config).with("again.exe", app);
+  p.with("icons2.dll", icons).with("arm.dll", other).with("b.sys", driver).with("plugins/b.dll", plugin).with("lib/Lib.dll", managed).with("b.7z").with("text2.dll", "hello").with("second.runtimeconfig.json", config).with("again.exe", app);
   add("two of each note", textReport(check(p), {}, false));
 
   // a published .NET program whose list names more than there is
