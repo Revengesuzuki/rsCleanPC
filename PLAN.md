@@ -1084,6 +1084,32 @@ Unreal Engine. The list has 87 releases with `UEPrereqSetup_x64.exe`, and for 84
 
 The program that a plugin needs. The list ended before there were 40. It has 2,607 zips up to 100 MB with a DLL and without a program, and 945 of them have a DLL that is not only .NET. Six have the line. They are plugins for PostgreSQL, three times, for Orbiter, for Battlezone and for Open Ephys. All six are right, and pefile finds no other DLL that imports from a program at its start. Eight more only load `node.exe` later, which every module of Node.js does and which is no news.
 
+### The other 125
+
+Later on 27 December the 125 findings that had not been drawn were read as well, by the same rule and from the same packages. The list, the samples and the draw came out the same once more. They are from 95 releases.
+
+| | Errors | Warnings |
+|---|---|---|
+| read | 45 | 80 |
+| right | 40 | 27 |
+| harmless | 2 | 38 |
+| open | 1 | 14 |
+| wrong | 2 | 1 |
+
+- Both wrong errors are about the package made with cx_Freeze from above. For one of them 0.3.10 has a warning. The other one was still wrong in 0.3.10: when a program without that help lacks the same DLL, the helpers were named under "same for" of its error, so they "will not start" again. The same happened with PyInstaller. Now such programs always get a warning of their own.
+- The wrong warning is the one with the packed names of UPX, which 0.3.10 no longer has.
+- In two packages the reports have names such as `????OCR??.exe`. These zips were made in China. They have the names in an old code page, and in a second field in UTF-8, which rscleanpc did not read. No other zip among the 163 with a finding has names that cannot be read. The second field is used now, if its checksum fits the first name. In Japanese and Chinese code pages the second half of a letter can also be a backslash, which was taken for a folder.
+- 18 of the 40 harmless ones are plugins of the old VLC in one package, five are `boost_python311-mt-x64.dll` and two are templates of distutils. 0.3.10 leaves out the last seven. Of the other 15, seven are about DLLs that nothing in the package names, such as debug builds and leftovers of a compiler. Three are about plugins of Qt for things that the program does not do, such as databases other than SQLite. The rest have different reasons.
+- The open ones are again about a runtime older than the compiler, five, and about the runtime of 2005 and 2008, four.
+
+So 3 of 125 are wrong, or 2.4%. Of all 245 it is five, four errors and one warning, in two of the 533 releases. That is more than 1 in 50 of the findings, so by the rule there is a second round.
+
+Rule for the second round, written down on 27 December and put into this repository before any of these findings was read:
+
+- The same list from place 16,001 to 24,000: the first 30 Unity, 30 Unreal, 30 Godot and 60 small-engine releases and the first 120 others, with the same limits as before.
+- Every zip is checked with the code that has the corrections above. The findings are shuffled with seed 20270113, and the first 100 are read, but no more than three from one release.
+- Everything else is as above. The reports of 700 releases from place 16,001 on were made before, to compare 0.3.9 with 0.3.10. Only the one that changed was read.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1145,6 +1171,8 @@ Before the next measurement the lines that are different since 0.3.3 were read a
 Of 7 changes in the one line of `action.yml` that is new, 3 were not noticed. A path with two pairs of `[ ]` is in the test now, and the third change makes no difference. All of these tests passed on the code as it was, so there was no mistake to correct.
 
 The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference. Of the conditions that are new in 0.3.8, 29 were changed by hand. Two changes showed a missing test, which is there now, and two showed code that was not needed. For 0.3.9 it was 18 changes by hand in the new conditions of `check.cpp`. 14 were not noticed at first, and all of them are now.
+
+For 0.3.10 the script went over the new lines again, on 27 December: 325 changes, 29 of them not noticed. There are tests for these now, four changes are left, and none of the four can make a difference. Among the 29 was the condition that keeps the DLLs under "how:" out of "same for", which is older and had no test at all. Three conditions were not needed and are gone. One mistake came out of it: a DLL that needs the missing DLL only because it passes a function on to it was left out of "same for". None of the 163 packages with a finding has such a DLL. The lines that are new after that went through the same, with 150 changes. Three were not noticed at first.
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
