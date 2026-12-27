@@ -1106,6 +1106,41 @@ static void unreadableIsNotClean() {
   CHECK(r.errors() == 0 && !r.unread.empty() && r.exitCode(false) == 2);
   CHECK(textReport(r, {}, false).find("cut.exe") != std::string::npos);
   CHECK(check(Package{}).exitCode(false) == 2 && !check(Package{}).onlyDotNetDlls);  // nothing to check
+
+  // a file that cannot be read is in the package all the same, so nobody says that it is missing
+  const std::string damaged = "the zip file is damaged there";
+  Pack q;
+  q.with("bin/app.exe", exe({{"Qt6Core.dll", {"x"}}, {"Qt6Gui.dll", {"x"}}}));
+  CHECK(only(check(q)).dlls.size() == 2);
+  q.unread = {{"bin/Qt6Core.dll", damaged}, {"bin/Qt6Gui.dll", damaged}};
+  CHECK(check(q).findings.empty() && check(q).unread.size() == 2 && check(q).exitCode(false) == 2);
+  Options leave;
+  leave.skipped = {"*/Qt6*"};
+  CHECK(check(q, leave).findings.empty() && check(q, leave).exitCode(false) == 0);
+
+  Pack plugin;
+  plugin.with("bin/app.exe", exe({{"Qt6Gui.dll", {"x"}}})).with("bin/Qt6Gui.dll", dll({{"x", ""}}));
+  CHECK(only(check(plugin)).rule == Rule::qtPlugin);
+  plugin.unread = {{"bin/platforms/qwindows.dll", damaged}};
+  CHECK(check(plugin).findings.empty());
+
+  // with its only program damaged this is still no library
+  Pack program;
+  program.with("bin/own.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(only(check(program)).error);
+  program.unread = {{"bin/app.exe", damaged}};
+  CHECK(!only(check(program)).error);
+
+  PeBuilder framework, library;
+  framework.dotNet = library.dotNet = library.isDll = true;
+  framework.references = {"mscorlib", "Own"}, library.references = {"mscorlib", "Far"};
+  Pack net;
+  net.with("App.exe", framework.build());
+  CHECK(only(check(net)).rule == Rule::dotNetReference);
+  net.unread = {{"Own.dll", damaged}};
+  CHECK(check(net).findings.empty());
+  net.with("Own.dll", library.build()).unread = {{"Far.dll", damaged}};
+  CHECK(check(net).notChecked.size() == 1);
 }
 
 static void otherKindsAreNamed() {
@@ -1128,6 +1163,13 @@ static void otherKindsAreNamed() {
   p.with("arm.exe", arm.build()).with("a.sys", driver.build()).with("net.dll", net.build());
   const Report r = check(p);
   CHECK(r.findings.empty() && r.checked == 0 && r.notChecked.size() == 3 && r.exitCode(false) == 2);
+
+  // C++/CLI and code that was compiled in advance call native DLLs as well
+  PeBuilder early = net;
+  early.mixed = true;
+  Pack both;
+  both.with("net.dll", net.build()).with("early.dll", early.build());
+  CHECK(check(both).checked == 1 && check(both).notChecked == std::vector<std::string>{"2 .NET files: rscleanpc does not look at the native DLLs they call"});
 
   // plugins for a .NET program that is not here
   Pack plugins;
@@ -1518,6 +1560,13 @@ static void dllsOfFrameworkPrograms() {
   optional.with("App.exe", b.build()).with("tool.exe", b.build()).with("Newtonsoft.Json.dll", library({"mscorlib", "Deeper"})).with("Deeper.dll", library({"Optional", "More"}));
   CHECK(check(optional).findings.empty() &&
         check(optional).notChecked[0] == "whether 2 DLLs are needed, for example more.dll. Deeper.dll refers to it. They are neither in the package nor part of .NET Framework");
+  // the same program for two versions of .NET: only the libraries next to this one count
+  Pack twice;
+  twice.with("net48/App.exe", b.build()).with("net48/tool.exe", b.build()).with("net48/lib/Newtonsoft.Json.dll", library({"mscorlib"})).with("net8/Newtonsoft.Json.dll", library({"System.Runtime", "Optional"}));
+  CHECK(check(twice).findings.empty() && check(twice).notChecked.size() == 1);
+  Pack above;  // with none next to it, every one may be the right one
+  above.with("bin/App.exe", b.build()).with("bin/tool.exe", b.build()).with("lib/Newtonsoft.Json.dll", library({"mscorlib", "Optional"}));
+  CHECK(check(above).findings.empty() && check(above).notChecked.size() == 2);
   Options both;
   both.allowed = {"more.dll", "optional.dll"};
   CHECK(check(optional, both).notChecked.size() == 1 && check(optional, both).allowed == both.allowed);
