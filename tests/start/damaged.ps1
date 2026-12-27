@@ -45,35 +45,35 @@ function Get-Place($directory) {
 
 # name, does it start, where, the new number, how many bytes it has
 $changes = @(
-  @("nothing", $true, 0, 0x5A4D, 2)
-  @("pe-elsewhere", $false, 0x3C, ($file.Length + 100), 4)
-  @("pe-signature", $false, $pe, 0, 4)
-  @("machine-x86", $false, ($pe + 4), 0x14C, 2)
-  @("no-sections", $false, ($pe + 6), 0, 2)
-  @("one-section-less", $false, ($pe + 6), ([BitConverter]::ToInt16($file, $pe + 6) - 1), 2)
-  @("not-executable", $false, ($pe + 22), 0x20, 2)
-  @("marked-as-dll", $false, ($pe + 22), 0x2022, 2)
-  @("magic-pe32", $false, $opt, 0x10B, 2)
-  @("entry-outside", $false, ($opt + 16), 0x7FFFFFF0, 4)
-  @("alignment-0", $false, ($opt + 32), 0, 4)
-  @("alignment-3", $false, ($opt + 32), 3, 4)
-  @("alignment-below-file", $false, ($opt + 32), 0x100, 4)
-  @("alignment-3-pages", $false, ($opt + 32), 0x3000, 4)
-  @("file-alignment-0", $false, ($opt + 36), 0, 4)
-  @("file-alignment-3", $false, ($opt + 36), 3, 4)
-  @("file-alignment-256", $false, ($opt + 36), 0x100, 4)
-  @("file-alignment-2-pages", $false, ($opt + 36), 0x2000, 4)
-  @("windows-11.0", $false, ($opt + 48), 11, 2)
-  @("windows-10.0", $true, ($opt + 48), 10, 2)
-  @("image-0", $false, ($opt + 56), 0, 4)
-  @("image-one-page-less", $false, ($opt + 56), ($image - 0x1000), 4)
-  @("image-one-page-more", $false, ($opt + 56), ($image + 0x1000), 4)
-  @("image-less-in-page", $true, ($opt + 56), ($image - 1), 4)
-  @("headers-0", $false, ($opt + 60), 0, 4)
-  @("headers-larger-than-file", $false, ($opt + 60), ($file.Length + 4096), 4)
-  @("subsystem-0", $false, ($opt + 68), 0, 2)
-  @("subsystem-17", $false, ($opt + 68), 17, 2)
-  @("section-address-0", $false, ($sections + 40 + 12), 0, 4)
+  @("nothing", $true, 0, 0x5A4D, 2),
+  @("pe-elsewhere", $false, 0x3C, ($file.Length + 100), 4),
+  @("pe-signature", $false, $pe, 0, 4),
+  @("machine-x86", $false, ($pe + 4), 0x14C, 2),
+  @("no-sections", $false, ($pe + 6), 0, 2),
+  @("one-section-less", $false, ($pe + 6), ([BitConverter]::ToInt16($file, $pe + 6) - 1), 2),
+  @("not-executable", $false, ($pe + 22), 0x20, 2),
+  @("marked-as-dll", $false, ($pe + 22), 0x2022, 2),
+  @("magic-pe32", $false, $opt, 0x10B, 2),
+  @("entry-outside", $false, ($opt + 16), 0x7FFFFFF0, 4),
+  @("alignment-0", $false, ($opt + 32), 0, 4),
+  @("alignment-3", $false, ($opt + 32), 3, 4),
+  @("alignment-below-file", $false, ($opt + 32), 0x100, 4),
+  @("alignment-3-pages", $false, ($opt + 32), 0x3000, 4),
+  @("file-alignment-0", $false, ($opt + 36), 0, 4),
+  @("file-alignment-3", $false, ($opt + 36), 3, 4),
+  @("file-alignment-256", $false, ($opt + 36), 0x100, 4),
+  @("file-alignment-2-pages", $false, ($opt + 36), 0x2000, 4),
+  @("windows-11.0", $false, ($opt + 48), 11, 2),
+  @("windows-10.0", $true, ($opt + 48), 10, 2),
+  @("image-0", $false, ($opt + 56), 0, 4),
+  @("image-one-page-less", $false, ($opt + 56), ($image - 0x1000), 4),
+  @("image-one-page-more", $false, ($opt + 56), ($image + 0x1000), 4),
+  @("image-less-in-page", $true, ($opt + 56), ($image - 1), 4),
+  @("headers-0", $false, ($opt + 60), 0, 4),
+  @("headers-larger-than-file", $false, ($opt + 60), ($file.Length + 4096), 4),
+  @("subsystem-0", $false, ($opt + 68), 0, 2),
+  @("subsystem-17", $false, ($opt + 68), 17, 2),
+  @("section-address-0", $false, ($sections + 40 + 12), 0, 4),
   @("section-one-page-later", $false, ($sections + 40 + 12), ($second + 0x1000), 4)
 )
 foreach ($change in $changes) {
@@ -91,7 +91,8 @@ foreach ($name in $places.Keys) {
   $copy = $file.Clone()
   [Array]::Clear($copy, $places[$name][0], $places[$name][1])
   [IO.File]::WriteAllBytes("$PWD/damaged/$name/app.exe", $copy)
-  Compare-Case $name $false 2
+  # The second one starts here all the same. It is reported because the rest of such a file is hardly ever intact.
+  Compare-Case $name ($name -eq "zeros-in-relocations") 2
 }
 foreach ($size in 0, 1, 64, 200, 1000) {
   New-Item -ItemType Directory "damaged/cut-$size" -Force | Out-Null
@@ -106,10 +107,10 @@ $lib = [IO.File]::ReadAllBytes("$PWD/start/cases/withlib/lib.dll")
 $pe = [BitConverter]::ToInt32($lib, 0x3C)
 $opt = $pe + 24
 foreach ($change in @(
-    @("dll-nothing", $true, 0, 0x5A4D, 2)
-    @("dll-not-executable", $false, ($pe + 22), 0x2020, 2)
-    @("dll-image-one-page-more", $false, ($opt + 56), ([BitConverter]::ToInt32($lib, $opt + 56) + 0x1000), 4)
-    @("dll-subsystem-0", $true, ($opt + 68), 0, 2)
+    @("dll-nothing", $true, 0, 0x5A4D, 2),
+    @("dll-not-executable", $false, ($pe + 22), 0x2020, 2),
+    @("dll-image-one-page-more", $false, ($opt + 56), ([BitConverter]::ToInt32($lib, $opt + 56) + 0x1000), 4),
+    @("dll-subsystem-0", $true, ($opt + 68), 0, 2),
     @("dll-windows-11.0", $false, ($opt + 48), 11, 2))) {
   $name, $starts, $at, $value, $size = $change
   New-Case $name start/cases/withlib
@@ -120,12 +121,12 @@ foreach ($change in @(
 }
 
 # settings that end too early
-function Compare-Text($name, $from, $setting, $starts, $change) {
+function Compare-Text($name, $from, $setting, $starts, $change, $result = $(if ($starts) { 0 } else { 2 })) {
   New-Case $name $from
   $path = "$PWD/damaged/$name/$setting"
   $text = [IO.File]::ReadAllText($path)
   [IO.File]::WriteAllText($path, (& $change $text))
-  Compare-Case $name $starts $(if ($starts) { 0 } else { 2 })
+  Compare-Case $name $starts $result
 }
 $half = { param($t) $t.Substring(0, $t.Length / 2) }
 foreach ($setting in "app.runtimeconfig.json", "app.deps.json") {
@@ -137,5 +138,5 @@ $settings = '<configuration><startup><supportedRuntime version="v4.0"/></startup
 $settings | Set-Content dotnet/cases/fx/app.exe.config
 Compare-Text "half-config" dotnet/cases/fx app.exe.config $false $half
 Compare-Text "whole-config" dotnet/cases/fx app.exe.config $true { param($t) $t }
-Compare-Text "half-manifest" start/cases/manifestfile app.exe.manifest $false $half
+Compare-Text "half-manifest" start/cases/manifestfile app.exe.manifest $false $half 1  # it no longer names the runtime, and that is an error
 exit $bad
