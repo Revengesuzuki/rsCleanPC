@@ -67,7 +67,7 @@ $changes = @(
   @("windows-10.0", $true, ($opt + 48), 10, 2),
   @("image-0", $false, ($opt + 56), 0, 4),
   @("image-one-page-less", $false, ($opt + 56), ($image - 0x1000), 4),
-  @("image-one-page-more", $false, ($opt + 56), ($image + 0x1000), 4),
+  @("image-one-page-more", $true, ($opt + 56), ($image + 0x1000), 4),
   @("image-less-in-page", $true, ($opt + 56), ($image - 1), 4),
   @("headers-0", $false, ($opt + 60), 0, 4),
   @("headers-larger-than-file", $false, ($opt + 60), ($file.Length + 4096), 4),
@@ -109,9 +109,9 @@ $opt = $pe + 24
 foreach ($change in @(
     @("dll-nothing", $true, 0, 0x5A4D, 2),
     @("dll-not-executable", $false, ($pe + 22), 0x2020, 2),
-    @("dll-image-one-page-more", $false, ($opt + 56), ([BitConverter]::ToInt32($lib, $opt + 56) + 0x1000), 4),
+    @("dll-image-one-page-more", $true, ($opt + 56), ([BitConverter]::ToInt32($lib, $opt + 56) + 0x1000), 4),
     @("dll-subsystem-0", $true, ($opt + 68), 0, 2),
-    @("dll-windows-11.0", $false, ($opt + 48), 11, 2))) {
+    @("dll-windows-11.0", $true, ($opt + 48), 11, 2))) {
   $name, $starts, $at, $value, $size = $change
   New-Case $name start/cases/withlib
   $copy = $lib.Clone()
