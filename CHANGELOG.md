@@ -4,7 +4,7 @@ Versions before 0.2.0 are also described in their releases. How each number was 
 
 ## 0.3.12, 27 December 2026
 
-Exe, DLL, zip, settings and installer files were damaged on purpose in more than 2,900 ways, to see whether the report still says that everything is fine. This is corrected:
+Exe, DLL, zip, settings and installer files were damaged on purpose in more than 2,800 ways, to see whether the report still says that everything is fine. This is corrected:
 
 - An exe or DLL that is empty or has only zeros, and an exe that is something else, such as the web page of a failed download, was a line under "not checked" with exit code 0. It could not be read, and that is exit code 2.
 - The same for a program or DLL that has its full size but only zeros from some place on, for one that was cut off after its first bytes, and for headers that Windows refuses, such as sections that do not follow each other.
@@ -17,7 +17,7 @@ Also changed:
 
 - An exe that is marked as a DLL is reported, because Windows does not start it.
 - The files that macOS adds to some zips, such as `._app.exe`, are ignored.
-- Large packages take about a third less time.
+- Large packages take about a quarter less time.
 
 ## 0.3.11, 27 December 2026
 
