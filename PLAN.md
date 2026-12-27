@@ -1002,6 +1002,18 @@ All of this is corrected, with a failing test first for each. The number has all
 
 Rule for a second round with this code, written down on 27 December and put into this repository with it before any of these releases was opened: the same list from place 8,001 to 16,000, the first 30 Unity, 30 Unreal, 30 Godot and 60 small-engine releases and the first 120 others. Several kinds of lines had fewer than five cases, and those about `.deps.json`, about DLLs that only hold data, about the program that a plugin needs and about the templates of setuptools had none. So the next 500 others up to place 16,000 are checked too, and only lines of a kind with fewer than five cases in both samples are read there. The script now also looks for each kind of line where the report has none, except for the installers of the runtime. Everything else is as above.
 
+Results, 27 December. There were 18 Unreal releases, and the other groups were full, the last at place 12,844. That made 258 releases with 11,137 Windows files. One zip is a part of a split one and one is encrypted. The report says so for the first, and names the files for the second. 112 reports have 177 lines.
+
+- One of the 177 is wrong: "27240 installers or archives". That package has 27,238 texts with checksums, each under 100 bytes, whose names end in `.zip`. The first two bytes decide now.
+- No line was missing. With 1 of 177 the true rate could still be up to 2.7% (one-sided 95% limit).
+- 12 of the 18 Unreal games have a note about their installer. Two of these need `xinput1_3.dll` at their start and got an error from 0.3.8. Both were made with Unreal Engine 5.3, and their installers were unpacked as well: they have the same nine DLLs. So these errors were wrong, and the change above corrects them.
+
+The 500 others have 23 lines of the rare kinds: 7 about files for another processor, 6 about settings, 5 about drivers, 3 about setuptools, and 1 each about `.deps.json` and a DLL that only holds data. 22 are right. The last one is about a DLL from Firefox that exports nothing. The line said that it "only holds data such as icons or texts", but it has only its version in it. What the program looks at is whether anything in the DLL can be called, and the line says that now.
+
+So the lines about `.deps.json` and about data were seen once each, those about libraries for .NET Framework four times, and the one about the program that a plugin needs not at all.
+
+On the 542 releases that are still here, these last two changes make a difference in one report, the one with the checksums. Between 0.3.8 and this code the errors and exit codes changed for three of them: the damaged zip and the two games made with Unreal Engine 5.3.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1062,7 +1074,7 @@ Before the next measurement the lines that are different since 0.3.3 were read a
 
 Of 7 changes in the one line of `action.yml` that is new, 3 were not noticed. A path with two pairs of `[ ]` is in the test now, and the third change makes no difference. All of these tests passed on the code as it was, so there was no mistake to correct.
 
-The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference. Of the conditions that are new in 0.3.8, 29 were changed by hand. Two changes showed a missing test, which is there now, and two showed code that was not needed.
+The lines that are new in 0.3.7 went through the same: 599 changes, 34 of them not noticed at first. After more tests 8 are left, and none of them makes a difference. Of the conditions that are new in 0.3.8, 29 were changed by hand. Two changes showed a missing test, which is there now, and two showed code that was not needed. For 0.3.9 it was 18 changes by hand in the new conditions of `check.cpp`. 14 were not noticed at first, and all of them are now.
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 

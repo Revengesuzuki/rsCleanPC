@@ -2,6 +2,20 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.9, 27 December 2026
+
+The lines under "not checked" were compared with the files of 533 releases that had never been opened. This is corrected:
+
+- The number of .NET files left out those with native code, such as those that were compiled in advance. In a game made with MonoGame it said 83 where there are 171.
+- When a package has the same program for several versions of .NET, the libraries of one folder were taken for those of another. The report then asked whether DLLs are needed that belong to .NET 8.
+- Files with a name such as `list.zip` that are no archives are no longer counted as archives.
+- "Only holds data" was more than the report knew about a DLL. It says now that nothing in the DLL can be called.
+
+Also changed:
+
+- A DLL that is in the package but damaged was reported as "not in the package" as well. If the only program was damaged, its DLLs were treated like a library. Now the report only says that these files cannot be read.
+- A game made with Unreal Engine 5.3 got an error for `xinput1_3.dll`, though its installer brings that DLL. The installers of 5.3 to 5.5 have the same parts of the old DirectX as the one of Unreal Engine 4, and the report knows that now.
+
 ## 0.3.8, 27 December 2026
 
 Every "why:" line was checked on 237 releases that had never been opened, and 11 of 151 were wrong. This is corrected:

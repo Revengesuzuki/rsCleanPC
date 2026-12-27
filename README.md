@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.8
+- uses: Revengesuzuki/rsCleanPC@v0.3.9
   with:
     path: dist/*.zip
 ```
@@ -113,6 +113,8 @@ For version 0.3.6 I took 205 releases from January to March 2026, 125 of them ma
 
 For version 0.3.8 I checked every sentence after "why:" in the reports for 237 releases from October to December 2025. 11 of 151 were wrong. Six games made with MonoGame were said to need .NET 6 or 8, though their settings allow any newer version. The other mistakes were smaller ones about DLLs for another processor and about debug DLLs. Two more turned up in other releases of the list: a plugin was compared with the DLL of the wrong program, and a library was taken for a program. After that I took 167 more releases. All 107 reasons were right, but two games made with Unreal Engine 4 got a wrong error, because their installer also brings the old DirectX. All of this is fixed.
 
+For version 0.3.9 I checked the lines under "not checked" on 275 releases from April to June 2025. 8 of 207 were wrong. Seven gave too low a number of .NET files, and one named DLLs of .NET 8 for a program for .NET Framework. One zip was damaged, and the report called DLLs missing that are in it but cannot be unpacked. On 258 more releases one of 177 lines was wrong. It took small texts with names that end in `.zip` for archives. Two games made with Unreal Engine 5.3 got a wrong error from 0.3.8, because their installer brings the old DirectX too. All of this is fixed.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
@@ -141,6 +143,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The exceptions are `qwindows.dll`, which Qt programs need to open a window, and the files of .NET programs described above.
 - It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Listed as not checked are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
+- It does not know `DXSETUP.exe` and `dxwebsetup.exe`, Microsoft's installers of the old DirectX. If your package has one of them, use `--allow` for the DLLs it installs. Of about 18,100 zips with Windows files from GitHub, nine have one.
 - It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
 - The list ends with Windows 11 25H2. According to Microsoft, 26H2 has [the same system files as 25H2](https://support.microsoft.com/help/5121794). 26H1, which only comes with some new arm64 PCs, is a different Windows and was not looked at.
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
