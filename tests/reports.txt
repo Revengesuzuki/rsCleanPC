@@ -1188,7 +1188,7 @@ DLLs that a program loads by name while running cannot be seen here.
 === one of each note
 not checked:
   whether optional.dll is needed. Lib.dll refers to it. It is neither in the package nor part of .NET Framework
-  a DLL that only holds data such as icons or texts: icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
+  a DLL in which nothing can be called, so it probably only holds data such as icons or texts: icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
   2 .NET files: rscleanpc does not look at the native DLLs they call
   1 driver or boot program: it does not start like a normal program
   1 installer or archive: what is inside it is not read: a.zip
@@ -1205,7 +1205,7 @@ DLLs that a program loads by name while running cannot be seen here.
 === two of each note
 not checked:
   whether 2 DLLs are needed, for example another.dll. lib/Lib.dll refers to it. They are neither in the package nor part of .NET Framework
-  2 DLLs that only hold data such as icons or texts, for example icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
+  2 DLLs in which nothing can be called, so they probably only hold data such as icons or texts, for example icons.dll. Reading that data works without vcruntime140.dll, which is missing. Loading the DLL like a normal one does not.
   3 .NET files: rscleanpc does not look at the native DLLs they call
   2 drivers or boot programs: they do not start like normal programs
   2 installers or archives: what is inside them is not read, for example a.zip

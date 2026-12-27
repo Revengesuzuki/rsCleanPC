@@ -113,10 +113,14 @@ void folders() {
   write("two.exe", bytesOf("MZ"));
   write("MA.dll", bytesOf("MA"));
   write("Zip.exe", bytesOf("PZ"));
+  // some packages have small texts with the name of an archive
+  for (const auto& [name, start] : std::map<std::string, std::string>{{"a.zip", "PK"}, {"b.7z", "7z"}, {"c.rar", "Ra"}, {"d.msi", "\xD0\xCF"}, {"e.cab", "MS"}, {"f.cab", "IS"}, {"g.tgz", "\x1F\x8B"}, {"h.tar.xz", "\xFD\x37"}, {"i.tar.bz2", "BZ"}, {"j.tar.zst", "\x28\xB5"}, {"k.tar", "ab"}, {"l.zip", "7z"}}) write(name.c_str(), bytesOf(start + "x"));
+  for (const auto& [name, start] : std::map<std::string, std::string>{{"no1.zip", "A8"}, {"no2.zip", "Px"}, {"no3.zip", "xK"}, {"no4.zip", ""}, {"no5.zip", "P"}, {"no6.tar.gz", "ab"}, {"no7.txt", "PK"}}) write(name.c_str(), bytesOf(start));
   Package p = readFolder(dir);
   CHECK(p.unread.empty() && p.files.size() == 1 && p.files[0].path == "sub.exe/App.exe" && p.files[0].folder == "sub.exe" && p.files[0].name == "app.exe");
   CHECK(p.dotNetSettings.size() == 2 && p.dotNetSettings["sub.exe/app.exe.config"].second == "<a/>");
   CHECK((p.notPrograms == Names{"MA.dll", "Zip.exe", "one.exe", "two.exe"}));
+  CHECK((p.containers == Names{"a.zip", "b.7z", "c.rar", "d.msi", "e.cab", "f.cab", "g.tgz", "h.tar.xz", "i.tar.bz2", "j.tar.zst", "k.tar", "l.zip"}));
 #ifndef _WIN32
   // Takes no space here. Windows would write all of it.
   fs::resize_file(dir / "two.exe", kMaxFile + 1);

@@ -79,14 +79,22 @@ class Checker {
         templates++;
         continue;
       }
+      if (pe.isDotNet) dotNet++;
       if (pe.isPureDotNet) {
-        dotNet++;
         if (!pe.isDll && isSupported(pe.machine)) dotNetPrograms.push_back(i);
       } else if (!isSupported(pe.machine)) {
         others++;
       } else {
         (pe.isDll ? dlls : programs).push_back(i);
       }
+    }
+    std::set<std::string_view> read;
+    for (const PackagedFile& f : p_.files) read.insert(f.path);
+    for (const UnreadFile& u : p_.unread) {
+      if (read.contains(u.path)) continue;  // only a part of it could not be read
+      const std::string low = lower(u.path), folder = folderOf(low), name = low.substr(folder.empty() ? 0 : folder.size() + 1);
+      unreadNames_.insert(name);
+      if (name.ends_with(".exe") && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
     }
     r_.programs = programs.size() + dotNetPrograms.size();
     r_.checked = r_.programs + dlls.size();
@@ -124,7 +132,7 @@ class Checker {
     }
 
     if (const size_t n = onlyData_.size())
-      r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
+      r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs in which nothing can be called, so they probably only hold data such as icons or texts, for example " : "a DLL in which nothing can be called, so it probably only holds data such as icons or texts: ") + onlyData_.begin()->first +
                               ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
     note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
@@ -178,7 +186,10 @@ class Checker {
   }
 
   // a package that brings its own .NET runtime has this DLL
-  bool bringsDotNet() const { return byName_.contains("hostfxr.dll"); }
+  bool bringsDotNet() const { return inPackage("hostfxr.dll"); }
+
+  // in any folder, and also when the file is damaged
+  bool inPackage(const std::string& name) const { return byName_.contains(name) || unreadNames_.contains(name); }
 
   // Windows has .NET Framework 4 and no other .NET. The user gets a message about what to install, so this is a warning.
   void dotNetRuntime(size_t i) {
@@ -223,6 +234,7 @@ class Checker {
     const std::string path = lower(f.path), stem = path.substr(0, path.size() - 4), name = f.name.substr(0, f.name.size() - 4);
     // a program can be changed so that it looks in another folder, but not in that of another .NET program
     auto has = [&](const std::string& dll) {
+      if (unreadNames_.contains(dll)) return true;
       const auto all = byName_.find(dll);
       return all != byName_.end() && std::any_of(all->second.begin(), all->second.end(), [&](size_t o) { return file(o).folder == f.folder || !dotNetFolders_.contains(file(o).folder); });
     };
@@ -240,7 +252,7 @@ class Checker {
     const bool own = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](std::string_view dll) { return dll != "hostfxr.dll" && (has(std::string(dll)) || files.contains(std::string(dll))); }) ||
                      (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second));
     // a program with its own runtime starts without this file
-    const bool elsewhere = std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return ("/" + s.first).ends_with("/" + name + ".runtimeconfig.json"); });
+    const bool elsewhere = unreadNames_.contains(name + ".runtimeconfig.json") || std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return ("/" + s.first).ends_with("/" + name + ".runtimeconfig.json"); });
     if (!own && !elsewhere) add(true, name + ".runtimeconfig.json", "settings");
     std::set<std::string> known{name + ".dll"};
     if (own)
@@ -286,9 +298,14 @@ class Checker {
       for (const std::string& r : f.pe.dotNetReferences) {
         const std::string name = lower(r), dll = name + ".dll";
         if (name.empty() || inFramework(name) || !seen.insert(name).second) continue;
-        const auto shipped = byName_.find(dll);
-        if (shipped != byName_.end()) queue.insert(queue.end(), shipped->second.begin(), shipped->second.end());
-        if (shipped != byName_.end() || byName_.contains(name + ".exe")) continue;
+        if (const auto shipped = byName_.find(dll); shipped != byName_.end()) {
+          // a package can have the same program for several versions of .NET, each in a folder of its own
+          const size_t before = queue.size();
+          for (size_t i : shipped->second)
+            if (program.folder.empty() || (file(i).folder + "/").starts_with(program.folder + "/")) queue.push_back(i);
+          if (queue.size() == before) queue.insert(queue.end(), shipped->second.begin(), shipped->second.end());
+        }
+        if (inPackage(dll) || inPackage(name + ".exe")) continue;
         if (allowed(dll)) continue;
         if (at)
           usedByLibraries_.emplace(dll, f.path);
@@ -364,7 +381,7 @@ class Checker {
     if (hasNoCode(i)) {
       for (const ImportedDll& d : file(i).pe.imports) {
         const std::string dll = withExtension(d.name);
-        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
+        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !unreadNames_.contains(dll) && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
       }
       return;
     }
@@ -393,6 +410,8 @@ class Checker {
     }
     if (allowed(dll)) return;
     const Found f = find(dll, folders, from);
+    // nothing is known about a damaged file, except that it is there
+    if (f.place != Place::package && f.place != Place::windows && unreadNames_.contains(dll)) return;
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
       report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
@@ -401,7 +420,7 @@ class Checker {
     switch (f.place) {
       case Place::windows: return;
       case Place::package:
-        if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !byName_.contains(kQtPlugin) && !allowed(kQtPlugin))
+        if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !inPackage(std::string(kQtPlugin)) && !allowed(kQtPlugin))
           report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", way, *root_);
         break;
       case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, way, from); return;
@@ -439,7 +458,7 @@ class Checker {
           howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, folders, from);
           return;
         }
-        if (isInUnreal4Installer(dll))
+        if (isInUnrealInstaller(dll))
           for (const RuntimeInstaller& r : p_.runtimeInstallers)
             if (const PackagedFile* starter = r.directX ? startsInstaller(r.path) : nullptr) {
               installerStarters_[{starter->path, r.path}].second = true;
@@ -464,7 +483,7 @@ class Checker {
     if (hasNoStaticVersion(dll)) f.onlyAsDll.insert(dll);
     else if (visualCppRuntime(dll) && file(from).pe.isDotNet) f.onlyAsDll.insert(file(from).path);
     for (const std::string& n : runtimeNeeds(dll, file(from).pe.machine))
-      if (const Place at = find(n, folders, from).place; at != Place::package && at != Place::windows && !allowed(n)) f.together.emplace(n, dll);
+      if (const Place at = find(n, folders, from).place; at != Place::package && at != Place::windows && !unreadNames_.contains(n) && !allowed(n)) f.together.emplace(n, dll);
   }
 
   // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
@@ -775,6 +794,7 @@ class Checker {
   std::optional<size_t> root_;  // the program or library that start() is looking at
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
   std::map<std::string, std::vector<size_t>> byName_;
+  std::set<std::string> unreadNames_;  // files that are not in byName_, because they are damaged
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::map<std::pair<std::string, std::string>, std::pair<bool, bool>> installerStarters_;  // programs that seem to run an installer, and that installer. Do users need its Visual C++ runtime, and its DirectX?
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each

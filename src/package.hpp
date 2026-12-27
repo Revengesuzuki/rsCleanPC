@@ -48,7 +48,8 @@ struct Package {
   std::map<std::string, std::string> manifests;  // files like app.exe.manifest: the text by the lower-case path of the exe
 
   // Call it for every file. Only Windows programs, DLLs and the files that isSettings names need their bytes, the others can be empty.
-  void add(const std::string& rawPath, std::span<const uint8_t> bytes);
+  // The first two bytes say whether a file with the name of an archive is one. Without them the name counts.
+  void add(const std::string& rawPath, std::span<const uint8_t> bytes, std::span<const uint8_t> start = {});
 };
 
 // Text files next to a program that change how it starts. Takes a lower-case name.

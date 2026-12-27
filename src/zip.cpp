@@ -128,7 +128,7 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   if (e.size >= 2 && e.method == 0) std::copy_n(packed.begin(), 2, start);
   if (e.size >= 2 && e.method != 0 && inflate(packed, start, deflate64).written < 2) return "the zip file is damaged there";
   if ((start[0] != 'M' || start[1] != 'Z') && !isSettings(lower(e.name))) {
-    package.add(e.name, {});
+    package.add(e.name, {}, start);
     return {};
   }
   if (e.size > kMaxFile) return kTooLarge;
