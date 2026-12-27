@@ -785,6 +785,16 @@ static void launcherTemplates() {
   CHECK(has(textReport(r, {}, false), "\n  8 launcher templates of Python's setuptools, which nobody starts from here\n"));
   CHECK(check(Pack().with("app.exe", exe({})).with("setuptools/gui.exe", template_)).notChecked == std::vector<std::string>{"1 launcher template of Python's setuptools, which nobody starts from here"});
   for (const char* n : {"setuptools/clip.exe", "setuptools/sub/cli.exe", "mysetuptools/cli.exe", "setuptools/cli-65.exe", "setuptools/cli.dll"}) CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).findings.size() == 1);
+
+  // Python up to 3.9 has programs that "setup.py bdist_wininst" puts in front of an installer, one for each compiler
+  Pack q;
+  q.with("app.exe", exe({}));
+  for (const char* n : {"wininst-6.0.exe", "wininst-7.1.exe", "wininst-9.0-amd64.exe"}) q.with("lib/distutils/command/" + std::string(n), exe({{"msvcr71.dll", {"x"}}}));
+  CHECK(check(q).findings.empty() && check(q).checked == 1 && check(q).exitCode(true) == 0);
+  CHECK(has(textReport(check(q), {}, false), "\n  3 installer templates of Python's distutils, which nobody starts from here\n"));
+  CHECK(check(Pack().with("app.exe", exe({})).with("setuptools/_distutils/command/WININST-7.1.exe", template_)).notChecked == std::vector<std::string>{"1 installer template of Python's distutils, which nobody starts from here"});
+  for (const char* n : {"distutils/wininst-7.1.exe", "distutils/command/x/wininst-7.1.exe", "mydistutils/command/wininst-7.1.exe", "distutils/command/wininst.exe", "distutils/command/wininst-7.1.dll"})
+    CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).findings.size() == 1);
 }
 
 // One folder that a program does not look into is one problem, however many DLLs are in it.
@@ -1819,7 +1829,68 @@ static void listedForAnotherProcessor() {
   CHECK(textReport(check(p), {}, false).starts_with("warning: 1 DLL is missing, but no program needs it to start\n  core.dll, needed by plugins/old.dll (only there for x64)\n  why: Not in the package, or only for another processor, and not part of Windows 10 22H2."));
 }
 
+// cx_Freeze puts its lib folder into PATH, and the programs it starts inherit that. Its library.zip is there too.
+static void programsOfCxFreeze() {
+  for (const char* top : {"app/", ""})
+    for (const char* library : {"lib/library.zip", "lib/Library.zip", "lib/other.zip", "library.zip", "lib/x/library.zip"})
+      for (const char* main : {"main.exe", "x/main.exe"})
+        for (const char* helper : {"lib/Qt/helper.exe", "helper.exe"}) {
+          Pack p;
+          p.with(std::string(top) + main, exe({{"kernel32.dll", {"Sleep"}}})).with(std::string(top) + "lib/own.dll", dll({{"run", ""}}));
+          p.with(std::string(top) + library, bytes("PK\x03\x04")).with(std::string(top) + helper, exe({{"own.dll", {"run"}}}));
+          // helper.exe itself can be the program on top, and nothing below lib starts that one
+          const bool may = lower(library) == "lib/library.zip" && std::string(helper) == "lib/Qt/helper.exe" && std::string(main) == "main.exe";
+          CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error != may);
+        }
+}
+
+// Unreal packages have this library though nothing in them uses it.
+static void unusedBoostPython() {
+  const auto boost = [] { return dll({{"init", ""}}, {{"python311.dll", {"Py_Initialize"}}, {"kernel32.dll", {"Sleep"}}}); };
+  Pack p;
+  p.with("Game/Game.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("Game/boost_python311-mt-x64.dll", boost());
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.exitCode(true) == 0);
+  CHECK(has(textReport(r, {}, false), "\n  whether Game/boost_python311-mt-x64.dll is needed. No file in the package uses it, and it lacks python311.dll\n"));
+  Options allow;
+  allow.allowed = {"python311.dll"};
+  CHECK(check(p, allow).notChecked.empty() && check(p, allow).allowed == allow.allowed);
+  // a missing runtime is still reported
+  Pack runtime = p;
+  runtime.with("Game/boost_python312.dll", dll({{"init", ""}}, {{"python312.dll", {"Py_Initialize"}}, {"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(only(check(runtime)).rule == Rule::missingRuntime && check(runtime).notChecked.size() >= 2);
+
+  // a file that uses it, at once or later, makes it a DLL like any other
+  Pack used = p, late = p;
+  used.with("Game/module.dll", dll({{"x", ""}}, {{"BOOST_python311-mt-x64.dll", {"init"}}}));
+  CHECK(check(used).findings.size() == 1 && check(used).notChecked.empty());
+  late.with("Game/module.dll", dll({{"x", ""}}, {{"boost_python311-mt-x64.dll", {"init"}, true}}));
+  CHECK(check(late).findings.size() == 1 && check(late).notChecked.empty());
+
+  // so does a program that needs it, and in a package without a program somebody else may
+  CHECK(check(Pack().with("app.exe", exe({{"boost_python311-mt-x64.dll", {"init"}}})).with("boost_python311-mt-x64.dll", boost())).errors() == 1);
+  CHECK(only(check(Pack().with("boost_python311-mt-x64.dll", boost()))).rule == Rule::missingDll);
+  // nothing is said when it has everything, and other names are not known
+  CHECK(check(Pack().with("Game.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("boost_python.dll", dll({{"init", ""}}, {{"kernel32.dll", {"Sleep"}}}))).notChecked.empty());
+  CHECK(check(Pack().with("Game.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("boost_log.dll", boost())).findings.size() == 1);
+}
+
+// "same for" is about the DLLs in the first line. A file that only needs one of those under "also" is named there.
+static void sameForTheSameDlls() {
+  Pack p;
+  p.with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}}));
+  p.with("plugins/a.dll", dll({{"x", ""}}, {{"msvcp140.dll", {"y"}}}));
+  CHECK(has(textReport(check(p), {}, false), " plugins/a.dll needs it.\n\n"));
+  // it still has to be built again
+  CHECK(has(textReport(check(p), {}, false), "link the runtime into every file that needs it"));
+  p.with("plugins/b.dll", dll({{"x", ""}}, {{"msvcp140.dll", {"y"}}, {"VCRUNTIME140.dll", {"memcpy"}}}));
+  CHECK(has(textReport(check(p), {}, false), " plugins/a.dll needs it.\n  same for: plugins/b.dll\n"));
+}
+
 int main() {
+  programsOfCxFreeze();
+  unusedBoostPython();
+  sameForTheSameDlls();
   pluginOfTheNearestProgram();
   listedForAnotherProcessor();
   cleanPackage();
