@@ -1225,6 +1225,28 @@ A check goes into the program only if all of this holds:
 
 If a check fails the second point and a narrower one is made out of what was seen, that one has to pass on at least 1,000 releases that were not looked at before. If none passes, no code is added.
 
+### The count
+
+One exe or DLL in each of 400 releases got a hole of 64 KB at a random multiple of 4,096, drawn like the 400 above. Some of the releases on GitHub have changed since, so it is not exactly the same draw: 338 folders are missed and not 333. "Undamaged" are 41,162 programs and DLLs in 2,500 releases.
+
+| Check | Holes found, of 338 | Undamaged files that it reports |
+|---|---|---|
+| Authenticode digest | 23 | 2 files, in 2 releases |
+| checksum in the header | 87 | 246 files, in 127 releases |
+| lists that the package brings | 1 | 30 files, in 3 releases |
+
+- 314 of the 338 files have no signature. Most signed files in a package are DLLs from Microsoft, and the programs that somebody publishes on GitHub are rarely signed. The two false alarms are both `Qt5Core.dll`, in which Qt's installer and `windeployqt` write another path. The 23 files all have a checksum too, which is wrong after the damage as well.
+- The checksum is 0 in 229 of the 338. Many tools change a program and leave the old checksum, for example those that add an icon or a script.
+- `RECORD` was the only list that named one of the 338 files.
+
+So Authenticode and the lists miss the first point, and the checksum misses the second. No check goes in as it is.
+
+### A narrower rule
+
+A wrong checksum becomes evidence when there is a hole as well: the checksum is not 0 and wrong, and in the section where the program starts there are 4,096 zeros from a multiple of 4,096 in the file on. The rule finds 39 of the 338 and reports none of the 41,162 files, but it was made from them. It goes in only if it reports none in at least 1,000 releases that were published later and not looked at before.
+
+A rule without the checksum would find more. 64 KB of zeros in that section, in a file whose checksum is 0 or wrong, are 130 of the 338. But undamaged files have up to 61,440 zeros there, so it would work for a hole of exactly this size and little else. It is left out.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
