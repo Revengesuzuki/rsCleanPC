@@ -123,10 +123,19 @@ void brokenDownloads() {
   for (const char* name : {"a.exe", "vc_redist.x64.exe"}) CHECK(only(name, page) == "it is not a program for Windows");
   CHECK(only("vc_runtimeMinimum_x64.msi", page) == "it is not an installer" && only("vc_runtimeMinimum_x64.msi", "\xD0\xCF").empty());
   for (const char* name : {"a.dll", "a.zip"}) CHECK(only(name, page).empty());  // some packages have texts with such a name
+  CHECK(only("a.msi", page).empty() && only("a.dll", std::string("\0x", 2)).empty() && only("a.dll", std::string("x\0", 2)).empty());
   for (const char* name : {"._a.exe", "._a.deps.json"}) CHECK(only(name, std::string("\0\5\x16\7", 4)).empty());
 
-  // an installer that does not work installs nothing
+  // programs for DOS are whole, but nothing for this check
+  std::vector<uint8_t> dos(600);
+  dos[0] = 'M', dos[1] = 'Z', dos[4] = 1;
   Package p;
+  p.add("old.exe", dos);
+  p.add("old.com", dos);
+  CHECK(p.unread.empty() && p.notPrograms == Names{"old.exe"});
+
+  // an installer that does not work installs nothing
+  p = {};
   for (const char* name : {"vc_redist.x64.exe", "vc_redist.x86.exe"}) p.add(name, {}, bytesOf(name[11] == '6' ? zeros : page));
   CHECK(p.runtimeInstallers.empty() && p.unread.size() == 2 && p.notPrograms.empty());
   // signed, and the end with the signature is missing
@@ -227,6 +236,13 @@ void cutPrograms() {
   };
   CHECK(archive("Could not load PyInstaller's embedded PKG archive") && !archive("embedded PKG archive ... MEI\x0C\x0B\x0A\x0B\x0E") && !archive("PyInstaller"));
   Package p;
+  PeBuilder dll;
+  dll.isDll = true;
+  std::vector<uint8_t> f = dll.build();
+  for (const std::string& s : {std::string("embedded PKG archive"), std::string("\1\0\0\1\0\0\0\0", 8) + mark}) f.insert(f.end(), s.begin(), s.end());
+  p.add("tool.dll", f);  // one that works with such programs
+  CHECK(p.unread.empty() && !p.files.at(0).lacksArchive);
+  p.add("App.zip", {});
   p.add("Bin/App.PKG", {});
   CHECK(p.pythonArchives == std::set<std::string>{"bin/app.pkg"});
 }

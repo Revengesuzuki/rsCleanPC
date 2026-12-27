@@ -534,8 +534,10 @@ static void zerosAtTheEnd() {
   complains(f, "there are only zeros where it starts");
   f.back() = 1;
   good(f);
-  c.startCode = code + 17;  // not enough bytes to say anything
-  good(c.build());
+  for (uint32_t place : {code + 17, 0x1FF0u}) {  // not enough bytes to say anything, and a place that is only in memory
+    c.startCode = place;
+    good(c.build());
+  }
 }
 
 // Without the signature of a program for Windows it can be one for DOS, or one that was cut off.
@@ -544,7 +546,11 @@ static void programsForDos() {
   dos[0] = 'M', dos[1] = 'Z', dos[2] = 0x90, dos[4] = 3;  // 2 pages of 512 bytes and 0x90 more
   const auto cut = [](const std::vector<uint8_t>& f, size_t size) { return readPe(std::span(f).first(size)).status == PeStatus::damaged; };
   CHECK(!cut(dos, 0x500) && !cut(dos, 0x490) && cut(dos, 0x48F) && cut(dos, 0x80) && cut(dos, 2) && cut(dos, 5));
-  dos[2] = 0;
+  dos[2] = 0xFF, dos[3] = 1;
+  dos.resize(0x600);
+  CHECK(cut(dos, 0x5FE) && !cut(dos, 0x5FF));
+  dos[2] = dos[3] = 0;
+  dos.resize(0x500);
   CHECK(cut(dos, 0x500));
   dos[4] = 2;
   CHECK(!cut(dos, 0x400) && cut(dos, 0x3FF));
@@ -572,18 +578,32 @@ static void signedFiles() {
   CHECK(!isChangedSinceSigning(v));  // not signed
   PeBuilder::set32(v, tableAt(true) + 4 * 8, uint32_t(end)), PeBuilder::set32(v, tableAt(true) + 4 * 8 + 4, 15);
   CHECK(!isChangedSinceSigning(v));  // without a checksum
-  uint32_t sum = 0;
-  for (size_t i = 0; i < v.size(); i++) {
-    sum += uint32_t(v[i]) << (i % 2 * 8);
-    sum = (sum & 0xFFFF) + (sum >> 16);
-  }
-  PeBuilder::set32(v, checksum, sum + uint32_t(v.size()));
+  const auto withChecksum = [&](std::vector<uint8_t> f) {
+    uint32_t sum = 0;
+    PeBuilder::set32(f, checksum, 0);
+    for (size_t i = 0; i < f.size(); i++) {
+      sum += uint32_t(f[i]) << (i % 2 * 8);
+      sum = (sum & 0xFFFF) + (sum >> 16);
+    }
+    PeBuilder::set32(f, checksum, sum + uint32_t(f.size()));
+    return f;
+  };
+  v = withChecksum(v);
   CHECK(!isChangedSinceSigning(v));
   for (size_t at : {size_t(0x30), checksum, checksum + 4, end - 1, v.size() - 1}) {
     std::vector<uint8_t> f = v;
     f[at] ^= 1;
     CHECK(isChangedSinceSigning(f));
   }
+  std::vector<uint8_t> f = v;  // a wrong checksum says nothing about a file without a signature
+  PeBuilder::set32(f, tableAt(true) + 4 * 8, 0), f[0x30] ^= 1;
+  CHECK(!isChangedSinceSigning(f));
+  f = v;  // with an even number of bytes, the last two count together
+  f.push_back(0x55);
+  f = withChecksum(f);
+  CHECK(!isChangedSinceSigning(f));
+  f.back()++;
+  CHECK(isChangedSinceSigning(f));
   std::vector<uint8_t> cut(v.begin(), v.end() - 1);
   CHECK(isChangedSinceSigning(cut));
   PeBuilder::set32(cut, checksum, 0);

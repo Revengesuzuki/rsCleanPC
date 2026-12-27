@@ -324,9 +324,9 @@ void completeTexts() {
 
   for (const char* good : {"<a/>", "<a />", "<a b='c'/>", "<a></a>", "<!-- <x> --><a\n></a >", "\xEF\xBB\xBF<a></a>"}) CHECK(isCompleteXml(good));
   for (const char* bad : {"", "a", "<", "<!-- <a/> -->", "<a>", "<a></b>", "<a><!-- </a> -->", "<?xml?>"}) CHECK(!isCompleteXml(bad));
-  std::string wide = "\xFF\xFE";
-  for (char c : std::string("<a></a>")) wide += c, wide += '\0';
-  CHECK(isCompleteXml(wide) && !isCompleteXml(wide.substr(2)) && !isCompleteXml(wide.substr(0, 8)));
+  std::string wide = "\xFF\xFE", other = "\xFE\xFF";
+  for (char c : std::string("<a></a>")) wide += c, wide += '\0', other += '\0', other += c;
+  CHECK(isCompleteXml(wide) && isCompleteXml(other) && !isCompleteXml(wide.substr(2)) && !isCompleteXml(wide.substr(0, 8)));
 }
 
 }  // namespace

@@ -350,7 +350,7 @@ static void theZipContradictsItself() {
   z.entries = {{"a.exe", program(), {}}, {"b.exe", program(), {}}};
   const std::vector<uint8_t> two = z.build();
   const size_t end = two.size() - 22;
-  for (int n : {0, 1, 3, 0x7FFF}) {
+  for (int n : {0, 1, 3, 0x7FFF, 0x8002}) {
     std::vector<uint8_t> f = two;
     PeBuilder::set16(f, end + 10, uint16_t(n));
     CHECK(failure(f) == "the zip file is damaged");
@@ -358,12 +358,21 @@ static void theZipContradictsItself() {
   std::vector<uint8_t> f = two;
   f[end - 51 + 28]--;  // the last name is one byte shorter, which leaves a byte
   CHECK(failure(f) == "the zip file is damaged");
-  // a signature may follow
   f = two;
-  const std::string signature("PK\5\5\3\0abc", 9);
-  f.insert(f.begin() + ptrdiff_t(end), signature.begin(), signature.end());
-  PeBuilder::set32(f, end + 9 + 12, uint32_t(2 * 51 + 9));
-  CHECK(readZip(f).files.size() == 2 && readZip(f).unread.empty());
+  f[end - 51 + 32] = 1;  // a comment that reaches into the end record
+  CHECK(failure(f) == "the zip file is damaged");
+  // a signature may follow, and nothing else
+  for (const std::string& behind : {std::string("PK\5\5\3\0abc", 9), std::string("PK\5\7\3\0abc", 9)}) {
+    f = two;
+    f.insert(f.begin() + ptrdiff_t(end), behind.begin(), behind.end());
+    PeBuilder::set32(f, end + 9 + 12, uint32_t(2 * 51 + 9));
+    CHECK(failure(f) == (behind[3] == 5 ? "" : "the zip file is damaged"));
+  }
+
+  // what begins like a program is one, also when its name is that of an installer
+  z.entries = {{"vc_redist.x64.exe", program(), {}}};
+  CHECK(readZip(z.build()).runtimeInstallers.size() == 1 && readZip(z.build()).unread.empty());
+  z.entries = {{"a.exe", program(), {}}, {"b.exe", program(), {}}};
 
   for (int flags : {0, 8}) {
     z.entries[1].flags = flags;
@@ -381,6 +390,8 @@ static void theZipContradictsItself() {
     f = good;  // sizes that stand in a zip64 field
     PeBuilder::set32(f, local + 18, 0xFFFFFFFF), PeBuilder::set32(f, local + 22, 0xFFFFFFFF);
     CHECK(readZip(f).files.size() == 2);
+    PeBuilder::set32(f, local + 14, 0xFFFFFFFF);  // but a checksum never does
+    CHECK(readZip(f).files.size() == (flags ? 2 : 1));
   }
 
   // more than 65,535 files, written by a program that knows only 16 bits for the count
