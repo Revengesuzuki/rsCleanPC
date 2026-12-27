@@ -44,6 +44,7 @@ struct Finding {
   std::vector<std::string> chain;  // from the program to the DLL
   std::set<std::string> neededBy;  // every packaged file that has this problem
   std::vector<std::pair<std::string, std::string>> later;  // more DLLs of the same kind that are not needed at start, each with a file that needs it
+  std::set<std::string> needLater;  // those of neededBy that lack only DLLs from later, and none from dlls
   std::set<std::string> onlyAsDll;  // why /MT is no way out for a runtime: DLLs without a static version, and files that are C++/CLI
   std::map<std::string, std::string> together;  // DLLs that the missing ones need themselves, each with the one that needs it
   std::set<std::string> dllUsers;  // those of neededBy that are DLLs, which may come finished from somebody else

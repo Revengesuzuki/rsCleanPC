@@ -25,6 +25,12 @@ bool isLauncherTemplate(const PackagedFile& f) {
   return ("/" + lower(f.folder)).ends_with("/setuptools") && std::binary_search(std::begin(kNames), std::end(kNames), f.name);
 }
 
+// Up to Python 3.9 its distutils has programs that "setup.py bdist_wininst" puts in front of an installer.
+bool isInstallerTemplate(const PackagedFile& f) {
+  const std::string folder = "/" + lower(f.folder);
+  return (folder.ends_with("/distutils/command") || folder.ends_with("/_distutils/command")) && f.name.starts_with("wininst-") && f.name.ends_with(".exe");
+}
+
 using Folders = std::vector<std::string>;
 
 struct Exports {
@@ -62,7 +68,7 @@ class Checker {
         r_.unread.push_back(u);
     }
     std::vector<size_t> programs, dlls, dotNetPrograms;
-    size_t drivers = 0, dotNet = 0, others = 0, templates = 0;
+    size_t drivers = 0, dotNet = 0, others = 0, templates = 0, installerTemplates = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
@@ -77,6 +83,10 @@ class Checker {
       if (skipped) continue;
       if (isLauncherTemplate(p_.files[i])) {
         templates++;
+        continue;
+      }
+      if (isInstallerTemplate(p_.files[i])) {
+        installerTemplates++;
         continue;
       }
       if (pe.isDotNet) dotNet++;
@@ -134,11 +144,13 @@ class Checker {
     if (const size_t n = onlyData_.size())
       r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs in which nothing can be called, so they probably only hold data such as icons or texts, for example " : "a DLL in which nothing can be called, so it probably only holds data such as icons or texts: ") + onlyData_.begin()->first +
                               ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
+    for (const auto& [path, dll] : unused_) r_.notChecked.push_back("whether " + path + " is needed. No file in the package uses it, and it lacks " + dll);
     note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
     if (const auto& all = p_.containers; !all.empty())
       note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
     note(templates, "launcher template of Python's setuptools, which nobody starts from here", "launcher templates of Python's setuptools, which nobody starts from here");
+    note(installerTemplates, "installer template of Python's distutils, which nobody starts from here", "installer templates of Python's distutils, which nobody starts from here");
     note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
          "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
@@ -375,6 +387,16 @@ class Checker {
     return true;
   }
 
+  // Packages made with Unreal Engine have boost_python311-mt-x64.dll without Python, and nothing in them uses it. Whatever uses this library
+  // was built with it and imports it, so it is no plugin that somebody loads by name.
+  bool isUnusedBoostPython(size_t i) const {
+    const std::string& name = file(i).name;
+    if (!name.starts_with("boost_python")) return false;
+    return std::none_of(p_.files.begin(), p_.files.end(), [&](const PackagedFile& f) {
+      return std::any_of(f.pe.imports.begin(), f.pe.imports.end(), [&](const ImportedDll& d) { return withExtension(d.name) == name; });
+    });
+  }
+
   // A DLL no program needs at start. The program may load it from its own folder or from the DLL's.
   void later(size_t i) {
     const Folders where = laterFolders(i);
@@ -385,8 +407,16 @@ class Checker {
       }
       return;
     }
-    for (const ImportedDll& d : file(i).pe.imports)
-      if (!d.delayed) resolve(i, d, where, false, {i, {withExtension(d.name)}}, [](size_t, size_t) {});
+    const bool unused = isUnusedBoostPython(i);
+    for (const ImportedDll& d : file(i).pe.imports) {
+      if (d.delayed) continue;
+      const std::string dll = withExtension(d.name);
+      if (unused && dll.starts_with("python") && find(dll, where, i).place == Place::nowhere && !unreadNames_.contains(dll)) {
+        if (!allowed(dll)) unused_.emplace(file(i).path, dll);
+        continue;
+      }
+      resolve(i, d, where, false, {i, {dll}}, [](size_t, size_t) {});
+    }
   }
 
   void delayed(size_t i) {
@@ -538,17 +568,20 @@ class Checker {
     report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, way, from, alsoWindows ? "Windows" : "");
   }
 
+  static bool hasFile(const std::vector<std::string>& paths, const std::string& path) {
+    return std::any_of(paths.begin(), paths.end(), [&](const std::string& p) { return lower(p) == path; });
+  }
+
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
   // that way, and only the program that loads a plugin knows where it looks.
   bool mayStillStart(size_t dll) const {
     const std::string& folder = file(dll).folder;
     if (file(*root_).pe.isDll || exeFolders_.contains(folder)) return true;
-    // A PyInstaller program calls SetDllDirectory for its _internal folder, and the programs it starts inherit that.
-    constexpr std::string_view kInternal = "_internal";
-    if (!folder.ends_with(kInternal)) return false;
-    std::string program = folder.substr(0, folder.size() - kInternal.size());
-    if (!program.empty() && program.back() != '/') return false;
-    if (!program.empty()) program.pop_back();
+    // A PyInstaller program calls SetDllDirectory for its _internal folder, and cx_Freeze puts its lib folder into PATH
+    // (initscripts/__startup__.py in 6.6 to 8.3). The programs they start inherit that.
+    const size_t slash = folder.rfind('/');
+    const std::string program = slash == std::string::npos ? "" : folder.substr(0, slash), name = folder.substr(slash + 1);
+    if (name != "_internal" && (name != "lib" || !hasFile(p_.containers, folder + "/library.zip"))) return false;
     return exeFolders_.contains(program) && file(*root_).folder.starts_with(folder + "/");
   }
 
@@ -715,6 +748,11 @@ class Checker {
     return f;
   }
 
+  bool importsOneOf(const std::string& path, const std::vector<std::string>& dlls) const {
+    const auto f = std::find_if(p_.files.begin(), p_.files.end(), [&](const PackagedFile& o) { return o.path == path; });
+    return std::any_of(f->pe.imports.begin(), f->pe.imports.end(), [&](const ImportedDll& d) { return std::find(dlls.begin(), dlls.end(), withExtension(d.name)) != dlls.end(); });
+  }
+
   void collect() {
     for (auto& [key, f] : findings_) {
       const auto& [rule, error, group] = key;
@@ -723,7 +761,9 @@ class Checker {
         auto same = findings_.find({rule, !group.ends_with(kLater), withoutLater(group)});
         if (same != findings_.end()) {
           Finding& e = same->second;
-          e.neededBy.insert(f.neededBy.begin(), f.neededBy.end());
+          const bool others = std::any_of(f.dlls.begin(), f.dlls.end(), [&](const std::string& d) { return std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end(); });
+          for (const std::string& path : f.neededBy)
+            if (e.neededBy.insert(path).second && others && !importsOneOf(path, e.dlls)) e.needLater.insert(path);
           e.dllUsers.insert(f.dllUsers.begin(), f.dllUsers.end());
           e.together.insert(f.together.begin(), f.together.end());
           e.programs.insert(f.programs.begin(), f.programs.end());
@@ -798,6 +838,7 @@ class Checker {
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::map<std::pair<std::string, std::string>, std::pair<bool, bool>> installerStarters_;  // programs that seem to run an installer, and that installer. Do users need its Visual C++ runtime, and its DirectX?
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
+  std::map<std::string, std::string> unused_;             // DLLs that nothing in the package uses, each with one that it lacks
   std::set<size_t> started_;
   std::map<std::string, std::string> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL
   std::set<std::string> usedByDotNet_;
