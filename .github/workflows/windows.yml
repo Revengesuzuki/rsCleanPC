@@ -259,9 +259,6 @@ jobs:
       # Does the advice in the reports help?
       - shell: pwsh
         run: ./tests/start/advice.ps1
-      # Does Windows refuse the files that are reported as damaged?
-      - shell: pwsh
-        run: ./tests/start/damaged.ps1
       - uses: ./
         with:
           path: ${{ github.workspace }}\start\cases\s*c
@@ -270,3 +267,6 @@ jobs:
           name: rscleanpc-windows-x64
           path: build/Release/rscleanpc.exe
           retention-days: 5
+      # Does Windows refuse the files that are reported as damaged?
+      - shell: pwsh
+        run: ./tests/start/damaged.ps1
