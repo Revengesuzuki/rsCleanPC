@@ -1130,6 +1130,40 @@ static void unreadableIsNotClean() {
   CHECK(only(check(program)).error);
   program.unread = {{"bin/app.exe", damaged}};
   CHECK(!only(check(program)).error);
+  program.unread = {{"bin/vc_redist.x64.exe", damaged}, {"bin/other.dll", damaged}};  // but these are no programs of it
+  CHECK(only(check(program)).error);
+
+  // a damaged file next to the program, and a good one where Windows does not look
+  for (const bool x86 : {false, true}) {
+    Pack two;
+    two.with("bin/app.exe", exe({{"own.dll", {"x"}}})).with(x86 ? "bin/x86/own.dll" : "old/own.dll", dll({{"x", ""}}, {}, !x86));
+    CHECK(check(two).findings.size() == 1);
+    two.unread = {{"bin/own.dll", damaged}};
+    CHECK(check(two).findings.empty());
+  }
+  // the other way round the good one counts as before
+  Pack good;
+  good.with("bin/app.exe", exe({{"own.dll", {"x"}}})).with("bin/own.dll", dll({{"x", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  good.unread = {{"old/own.dll", damaged}};
+  CHECK(only(check(good)).rule == Rule::missingRuntime && only(check(good)).error);
+  // with only a part of a file unread, the rest is known
+  good.unread = {{"bin/own.dll", "its export table cannot be read"}};
+  CHECK(only(check(good)).rule == Rule::missingRuntime && only(check(good)).error);
+  Pack part;
+  part.with("app.exe", exe({{"own.dll", {"x"}}})).with("lib/own.dll", dll({{"x", ""}})).unread = {{"lib/own.dll", "its export table cannot be read"}};
+  CHECK(only(check(part)).rule == Rule::otherFolder);
+
+  // what a runtime DLL needs is not named when it is there, and data can be read without it
+  Pack together;
+  together.with("app.exe", exe({{"msvcp140.dll", {"x"}}}));
+  CHECK(only(check(together)).together.contains("vcruntime140_1.dll"));
+  together.unread = {{"vcruntime140_1.dll", damaged}};
+  CHECK(!only(check(together)).together.contains("vcruntime140_1.dll"));
+  Pack icons;
+  icons.with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("icons.dll", dll({}, {{"vcruntime140.dll", {"memset"}}}));
+  CHECK(check(icons).notChecked.size() == 1);
+  icons.unread = {{"vcruntime140.dll", damaged}};
+  CHECK(check(icons).notChecked.empty());
 
   PeBuilder framework, library;
   framework.dotNet = library.dotNet = library.isDll = true;
@@ -1138,6 +1172,8 @@ static void unreadableIsNotClean() {
   net.with("App.exe", framework.build());
   CHECK(only(check(net)).rule == Rule::dotNetReference);
   net.unread = {{"Own.dll", damaged}};
+  CHECK(check(net).findings.empty());
+  net.unread = {{"Own.exe", damaged}};
   CHECK(check(net).findings.empty());
   net.with("Own.dll", library.build()).unread = {{"Far.dll", damaged}};
   CHECK(check(net).notChecked.size() == 1);
@@ -1386,8 +1422,13 @@ static void dotNetFilesOfTheProgram() {
   Pack shared;
   shared.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed());
   CHECK(only(check(shared, dotnet)).error && only(check(shared, dotnet)).dlls[0] == "app.runtimeconfig.json");
+  Pack settings = shared;
+  settings.unread = {{"App.runtimeconfig.json", "the zip file is damaged there"}};
+  CHECK(check(settings, dotnet).findings.empty());
   shared.with("App.runtimeconfig.json", bytes(separate));
-  CHECK(check(shared, dotnet).findings.empty());
+  CHECK(check(shared, dotnet).findings.empty() && !check(shared).findings.empty());
+  shared.unread = {{"hostfxr.dll", "the zip file is damaged there"}};  // so it brings its own .NET
+  CHECK(check(shared).findings.empty());
 
   // Costura packs DLLs into the program as resources, and .deps.json still lists them
   std::vector<uint8_t> packed = managed();
@@ -1405,6 +1446,13 @@ static void dotNetFilesOfTheProgram() {
   listed.replace(listed.find("\"App.dll\": {}"), 13, "\"App.dll\": {}, \"coreclr.dll\": {}, \"hostpolicy.dll\": {}");
   update.with("App.exe", dotNetHost("App.dll")).with("App.dll", managed()).with("App.deps.json", bytes(listed)).with("Lib.dll", managed()).with("native.dll", dll({})).with("more.dll", dll({}));
   CHECK(only(check(update)).error && only(check(update)).detail == "runtime" && only(check(update)).dlls.size() == 5);
+
+  // a damaged file is there, even if nobody knows what is in it
+  for (const char* name : {"App.dll", "hostfxr.dll", "coreclr.dll", "Lib.dll", "native.dll"}) {
+    Pack hurt = without(name, own);
+    hurt.unread = {{std::string("bin/") + name, "the zip file is damaged there"}};
+    CHECK(check(hurt).findings.empty() && check(hurt).exitCode(false) == 2);
+  }
 
   // one that was moved to a folder is there, and only a changed program can know that
   Pack moved = without("Lib.dll", own);
@@ -1564,6 +1612,14 @@ static void dllsOfFrameworkPrograms() {
   Pack twice;
   twice.with("net48/App.exe", b.build()).with("net48/tool.exe", b.build()).with("net48/lib/Newtonsoft.Json.dll", library({"mscorlib"})).with("net8/Newtonsoft.Json.dll", library({"System.Runtime", "Optional"}));
   CHECK(check(twice).findings.empty() && check(twice).notChecked.size() == 1);
+  for (const char* other : {"net48x/Newtonsoft.Json.dll", "net8/Newtonsoft.Json.dll"}) {
+    Pack beside;
+    beside.with("net48/App.exe", b.build()).with("net48/tool.exe", b.build()).with("net48/Newtonsoft.Json.dll", library({"mscorlib"})).with(other, library({"System.Runtime", "Optional"}));
+    CHECK(check(beside).notChecked.size() == 1);
+  }
+  Pack top;  // everything is below the top folder
+  top.with("App.exe", b.build()).with("tool.exe", b.build()).with("Newtonsoft.Json.dll", library({"mscorlib"})).with("lib/Newtonsoft.Json.dll", library({"mscorlib", "Optional"}));
+  CHECK(check(top).notChecked.size() == 2);
   Pack above;  // with none next to it, every one may be the right one
   above.with("bin/App.exe", b.build()).with("bin/tool.exe", b.build()).with("lib/Newtonsoft.Json.dll", library({"mscorlib", "Optional"}));
   CHECK(check(above).findings.empty() && check(above).notChecked.size() == 2);

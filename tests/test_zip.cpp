@@ -248,6 +248,9 @@ static void inflating64() {
 
   z.entries = {{"a.exe.manifest", {'<', 'a', '/', '>'}, {}}};
   CHECK(readZip(z.build()).manifests.at("a.exe") == "<a/>");
+
+  z.entries = {{"data.zip", {'P', 'K'}, {}}, {"text.zip", {'h', 'i'}, {}}, {"none.zip", {}, {}}};
+  CHECK(readZip(z.build()).containers == std::vector<std::string>{"data.zip"});
 }
 
 static void everyWayToStoreAFile() {
