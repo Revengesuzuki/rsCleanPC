@@ -234,6 +234,7 @@ void cutPrograms() {
     p.add("app.exe", program(behind));
     return p.files.at(0).lacksArchive;
   };
+  for (const char* says : {"Could not load PyInstaller's embedded PKG archive from", "Cannot open PyInstaller archive from"}) CHECK(archive(says) && !archive(says + std::string(" MEI\x0C\x0B\x0A\x0B\x0E")));
   CHECK(archive("Could not load PyInstaller's embedded PKG archive") && !archive("embedded PKG archive ... MEI\x0C\x0B\x0A\x0B\x0E") && !archive("PyInstaller"));
   Package p;
   PeBuilder dll;
