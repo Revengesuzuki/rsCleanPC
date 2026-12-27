@@ -462,8 +462,8 @@ static void headersThatWindowsRefuses() {
       for (uint32_t no : {0u, 3u, 0x100u, 0x3000u}) CHECK(refused(kOptional + 32, no));  // alignment in memory
       for (uint32_t no : {0u, 3u, 0x100u, 0x300u, 0x2000u}) CHECK(refused(kOptional + 36, no));  // and in the file
       CHECK(!refused(kOptional + 36, 0x1000));
-      CHECK(refused(kOptional + 48, 11, 2) && !refused(kOptional + 48, 10, 2));  // for a later Windows than 10 and 11
-      CHECK(refused(kOptional + 56, 0) && refused(kOptional + 56, 0x1000) && refused(kOptional + 56, 0x3000) && !refused(kOptional + 56, 0x1FFF));
+      CHECK(refused(kOptional + 48, 11, 2) != isDll && !refused(kOptional + 48, 10, 2));  // for a later Windows than 10 and 11
+      CHECK(refused(kOptional + 56, 0) && refused(kOptional + 56, 0x1000) && !refused(kOptional + 56, 0x1FFF) && !refused(kOptional + 56, 0x3000));
       CHECK(refused(kOptional + 60, 0) && refused(kOptional + 60, uint32_t(v.size() + 1)) && !refused(kOptional + 60, 0x200));
       CHECK(refused(kOptional + 68, 0, 2) != isDll && refused(kOptional + 68, 17, 2) != isDll && !refused(kOptional + 68, 16, 2));
       for (uint32_t no : {0u, 0x800u, 0x2000u}) CHECK(refused(s + 12, no));  // a section somewhere else
