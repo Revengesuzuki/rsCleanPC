@@ -82,6 +82,9 @@ class Checker {
       // a .NET program without native code can run as any of them
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
       if (skipped) continue;
+      const std::string& path = p_.files[i].path;
+      const bool pyInstaller = ("/" + p_.files[i].folder).find("/pyinstaller/bootloader/") != std::string::npos;  // PyInstaller itself
+      if (p_.files[i].lacksArchive && !pyInstaller && !p_.pythonArchives.contains(lower(path.substr(0, path.rfind('.'))) + ".pkg")) r_.unread.push_back({path, "the end of the file is missing"});
       if (isLauncherTemplate(p_.files[i])) {
         templates++;
         continue;
@@ -104,7 +107,7 @@ class Checker {
     for (const UnreadFile& u : p_.unread) {
       if (read.contains(u.path)) continue;  // only a part of it could not be read
       const std::string low = lower(u.path), folder = folderOf(low), name = low.substr(folder.empty() ? 0 : folder.size() + 1);
-      unreadNames_.insert(name);
+      if (!u.noProgram) unreadNames_.insert(name);
       if (name.ends_with(".exe") && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
     }
     r_.programs = programs.size() + dotNetPrograms.size();

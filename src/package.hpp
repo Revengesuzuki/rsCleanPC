@@ -20,6 +20,7 @@ struct PackagedFile {
   std::vector<std::string> runtimeInstallers;  // the ones that a program names in its text, lower case, with the folder if it says one
   bool startsDotNet = false;   // the small exe of a .NET program, which starts the DLL of the same name
   std::set<std::string> packedDlls;  // DLLs that Costura has put into this .NET file, lower case
+  bool lacksArchive = false;  // made with PyInstaller, and the Python files are not behind the program. They can be in a .pkg file next to it.
   std::string separateDotNet;  // the .NET runtime that a program packed into a single file needs and does not have
 };
 
@@ -28,6 +29,7 @@ constexpr const char* kTooLarge = "it is larger than 2 GB";
 
 struct UnreadFile {
   std::string path, why;
+  bool noProgram = false;  // Windows cannot load anything like it, so for a program that needs this DLL it is missing
 };
 
 struct RuntimeInstaller {
@@ -42,6 +44,7 @@ struct Package {
   std::vector<UnreadFile> unread;
   std::vector<RuntimeInstaller> runtimeInstallers;
   std::vector<std::string> containers;   // installers and archives, whose content is not read
+  std::set<std::string> pythonArchives;  // files that end in .pkg, lower case
   std::vector<std::string> notPrograms;  // named .exe or .dll, but nothing that 64-bit Windows could load
   std::map<std::string, std::pair<std::string, std::string>> dotNetSettings;  // by lower-case path: the path and the text
 

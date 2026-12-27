@@ -3,11 +3,22 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
 
 namespace cleanpc {
 namespace {
 
 constexpr unsigned kFastBits = 10;
+
+uint64_t little64(const uint8_t* b) {
+  uint64_t v = 0;
+  if constexpr (std::endian::native == std::endian::little)
+    std::memcpy(&v, b, 8);
+  else
+    for (int i = 0; i < 8; i++) v |= uint64_t(b[i]) << (8 * i);
+  return v;
+}
 
 class Huffman {
  public:
@@ -92,6 +103,14 @@ class Inflater {
 
  private:
   void fill() {
+    if (in_.size() - next_ >= 8) {
+      // Bits that do not count yet can stay in hold_, because the same ones are added again later.
+      hold_ |= little64(in_.data() + next_) << have_;
+      const unsigned bytes = (63 - have_) / 8;
+      next_ += bytes;
+      have_ += bytes * 8;
+      return;
+    }
     while (have_ <= 56) {
       if (next_ < in_.size()) {
         hold_ |= uint64_t(in_[next_++]) << have_;
@@ -196,7 +215,12 @@ class Inflater {
       if (distance > at_ || past_) return false;
       const bool fits = length <= out_.size() - at_;
       if (!fits) length = out_.size() - at_;
-      for (; length; length--, at_++) out_[at_] = out_[at_ - distance];
+      if (distance >= length) {
+        std::memcpy(&out_[at_], &out_[at_ - distance], length);
+        at_ += length;
+      } else {
+        for (; length; length--, at_++) out_[at_] = out_[at_ - distance];
+      }
       if (!fits) return false;
     }
     return false;
@@ -215,5 +239,27 @@ class Inflater {
 }  // namespace
 
 Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64) { return Inflater(in, out, deflate64).run(); }
+
+uint32_t crc32(std::span<const uint8_t> b) {
+  // tables[n][v] is what the byte v does to the checksum when n more bytes follow it, so eight bytes can be done at once
+  static const auto tables = [] {
+    std::array<std::array<uint32_t, 256>, 8> t{};
+    for (uint32_t i = 0; i < 256; i++) {
+      t[0][i] = i;
+      for (int k = 0; k < 8; k++) t[0][i] = t[0][i] & 1 ? t[0][i] >> 1 ^ 0xEDB88320 : t[0][i] >> 1;
+    }
+    for (size_t n = 1; n < 8; n++)
+      for (size_t i = 0; i < 256; i++) t[n][i] = t[n - 1][i] >> 8 ^ t[0][t[n - 1][i] & 0xFF];
+    return t;
+  }();
+  uint32_t c = 0xFFFFFFFF;
+  for (; b.size() >= 8; b = b.subspan(8)) {
+    const uint64_t v = little64(b.data()) ^ c;
+    c = 0;
+    for (size_t n = 0; n < 8; n++) c ^= tables[7 - n][v >> (8 * n) & 0xFF];
+  }
+  for (uint8_t v : b) c = tables[0][(c ^ v) & 0xFF] ^ c >> 8;
+  return ~c;
+}
 
 }  // namespace cleanpc

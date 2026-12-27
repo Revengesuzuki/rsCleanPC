@@ -15,12 +15,19 @@ namespace cleanpc {
 // Takes a lower-case name.
 bool isDotNetSettings(std::string_view name);
 
+// Whether the text of such a file, or of a manifest, has its end. A program does not start when it is damaged.
+bool isCompleteJson(std::string_view text);
+bool isCompleteXml(std::string_view text);
+
 // From the text of a runtimeconfig.json: the runtime that has to be installed, such as ".NET 8.0 Desktop Runtime".
 // Empty when the program brings its own.
 std::string separateRuntime(std::string_view runtimeConfig);
 
 // The runtimeconfig.json inside a .NET program that was packed into a single file. Empty for every other file.
 std::string_view bundledRuntimeConfig(std::span<const uint8_t> exe);
+
+// Whether such a program was cut off, so that what was packed into it is missing.
+bool lacksBundle(std::span<const uint8_t> exe);
 
 // Whether this is the small exe that "dotnet publish" makes to start a DLL of the given lower-case name.
 // False when the program and .NET are packed into it.

@@ -4,6 +4,7 @@
 #include "dotnet.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 
 namespace cleanpc {
@@ -18,9 +19,8 @@ constexpr size_t kMaxDllName = 260;
 constexpr size_t kMaxSymbolName = 1 << 16;
 constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
-constexpr size_t kMaxMixedSections = 1000;
 
-enum Directory { kExport = 0, kImport = 1, kResource = 2, kSettings = 10, kDelay = 13, kDotNet = 14 };
+enum Directory { kExport = 0, kImport = 1, kResource = 2, kSignature = 4, kRelocations = 5, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
 struct Section {
   uint32_t address, virtualSize, rawOffset, rawSize, flags;
@@ -35,18 +35,45 @@ class Reader {
     if (!at(0, mz) || mz != 0x5A4D) return {};
     uint32_t pe = 0, signature = 0;
     // DOS programs also start with MZ and are not our business
-    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return {};
-    if (signature != 0x4550 || !headers(uint64_t(pe) + 4)) return {PeStatus::damaged, {}};
+    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return {isForDos(uint16_t(signature)) ? PeStatus::notPe : PeStatus::damaged, {}};
+    if (signature != 0x4550 || pe % 4 || !headers(uint64_t(pe) + 4)) return {PeStatus::damaged, {}};
     imports();
     delayedImports();
     exports();
     dotNet();
     resources();
     hybrid();
+    relocations();
+    entryPoint();
     return {PeStatus::ok, std::move(f_)};
   }
 
+  // Only signed files, because many others have a wrong checksum.
+  bool isChangedSinceSigning() {
+    uint32_t pe = 0, checksum = 0;
+    if (read().status != PeStatus::ok || !dirs_[kSignature].rva || !at(0x3C, pe)) return false;
+    const uint64_t place = uint64_t(pe) + 24 + 64;  // the one directory entry with a place in the file and not in memory
+    if (uint64_t(dirs_[kSignature].rva) + dirs_[kSignature].size > b_.size()) return true;
+    if (!at(place, checksum) || !checksum) return false;
+    uint64_t sum = 0;
+    for (size_t i = 0; i < b_.size(); i += 2)
+      if (i < place || i >= place + 4) sum += b_[i] | (i + 1 < b_.size() ? b_[i + 1] << 8 : 0);
+    while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+    return uint32_t(sum + b_.size()) != checksum;
+  }
+
  private:
+  // Or for 16-bit Windows or OS/2, where another signature stands in the same place.
+  bool isForDos(uint16_t signature) const {
+    if (signature == 0x454E || signature == 0x454C || signature == 0x584C) return true;  // NE, LE and LX
+    // Nearly every program for Windows begins with a small one for DOS that says one of these. The rest of it is missing here.
+    const std::string_view start(reinterpret_cast<const char*>(b_.data()), std::min(b_.size(), size_t(512)));
+    for (std::string_view says : {"program cannot be run in DOS mode", "program must be run under Win"})
+      if (start.find(says) != std::string_view::npos) return false;
+    uint16_t last, pages;  // how large the file is, in pages of 512 bytes
+    return at(2, last) && at(4, pages) && uint64_t(pages) * 512 <= b_.size() + (last ? 512u - last % 512 : 0);
+  }
+
   template <class T>
   bool at(uint64_t offset, T& value) const {
     if (offset > b_.size() || b_.size() - offset < sizeof(T)) return false;
@@ -57,17 +84,10 @@ class Reader {
 
   // Turns an address in the loaded program into an offset in the file.
   uint64_t offset(uint64_t rva) const {
-    auto s = sections_.begin();
-    if (inOrder_) {
-      s = std::upper_bound(s, sections_.end(), rva, [](uint64_t a, const Section& x) { return a < x.address; });
-      if (s != sections_.begin()) s--;
-    }
-    for (; s != sections_.end(); s++) {
-      if (rva >= s->address && rva - s->address < span(*s)) {
-        const uint64_t into = rva - s->address;
-        return into < s->rawSize ? s->rawOffset + into : kNowhere;
-      }
-      if (inOrder_) break;
+    auto s = std::upper_bound(sections_.begin(), sections_.end(), rva, [](uint64_t a, const Section& x) { return a < x.address; });
+    if (s != sections_.begin() && rva - (--s)->address < span(*s)) {
+      const uint64_t into = rva - s->address;
+      return into < s->rawSize ? s->rawOffset + into : kNowhere;
     }
     return rva < headerSize_ ? rva : kNowhere;
   }
@@ -75,9 +95,10 @@ class Reader {
   // Windows maps whole pages, and nothing after the last one. Godot puts its data into a section that claims 8 bytes,
   // and its other sections begin at addresses that the rest of that data would cover.
   uint64_t span(const Section& s) const {
-    const uint64_t page = std::max(alignment_, 1u);
-    return s.virtualSize ? (s.virtualSize + page - 1) / page * page : s.rawSize;
+    return s.virtualSize ? aligned(s.virtualSize) : s.rawSize;
   }
+
+  uint64_t aligned(uint64_t size) const { return (size + alignment_ - 1) / alignment_ * alignment_; }
 
   template <class T>
   bool atRva(uint64_t rva, T& value) const {
@@ -105,18 +126,24 @@ class Reader {
     if (f_.problems.size() < 50 && std::find(f_.problems.begin(), f_.problems.end(), what) == f_.problems.end()) f_.problems.push_back(std::move(what));
   }
 
+  // Returns false for what Windows refuses before it looks at anything else (tried in windows.yml). A file that was damaged in the
+  // middle of its headers can break one of these rules. None of 16,830 programs and DLLs from 1,298 releases did.
   bool headers(uint64_t o) {
-    uint16_t sectionCount, optionalSize, flags, magic;
+    uint16_t sectionCount, optionalSize, flags, magic, system;
     if (!at(o, f_.machine) || !at(o + 2, sectionCount) || !at(o + 16, optionalSize) || !at(o + 18, flags)) return false;
     f_.isDll = flags & 0x2000;
     const uint64_t opt = o + 20;
     if (!at(opt, magic) || (magic != 0x10B && magic != 0x20B)) return false;
     is64_ = magic == 0x20B;
+    if (!(flags & 2) || !sectionCount || (is64_ ? f_.machine == 0x14C : f_.machine == 0x8664 || f_.machine == 0xAA64)) return false;
     uint8_t major, minor;
     if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 32, alignment_) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
-    uint32_t code, start;
-    if (!at(opt + 4, code) || !at(opt + 16, start)) return false;
-    f_.hasCode = code || start;
+    uint32_t code, fileAlignment;
+    if (!at(opt + 4, code) || !at(opt + 16, start_) || !at(opt + 36, fileAlignment) || !at(opt + 48, system) || !at(opt + 56, imageSize_)) return false;
+    if (!std::has_single_bit(alignment_) || !std::has_single_bit(fileAlignment) || fileAlignment > alignment_ || (fileAlignment < 0x200 && fileAlignment != alignment_)) return false;
+    if (!headerSize_ || headerSize_ > b_.size() || headerSize_ >= imageSize_ || start_ >= imageSize_ || system > 10) return false;
+    if (!f_.isDll && (!f_.subsystem || f_.subsystem > 16)) return false;
+    f_.hasCode = code || start_;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
     if (!is64_ && !at(opt + 28, imageBase_)) return false;
@@ -127,24 +154,21 @@ class Reader {
       if (table + i * 8 + 8 > opt + optionalSize) break;
       if (!at(table + i * 8, dirs_[i].rva) || !at(table + i * 8 + 4, dirs_[i].size)) return false;
     }
+    const bool pages = alignment_ >= 0x1000;
+    uint64_t next = pages ? aligned(headerSize_) : 0;
     for (uint32_t i = 0; i < sectionCount; i++) {
       const uint64_t s = opt + optionalSize + i * 40ull;
       Section x;
       if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset) || !at(s + 36, x.flags)) return false;
-      if (alignment_ >= 0x1000) x.rawOffset &= ~0x1FFu;  // the loader rounds down as well, but not for sections smaller than a page
-      inOrder_ = inOrder_ && (sections_.empty() || x.address >= sections_.back().address + span(sections_.back()));
+      if (pages) x.rawOffset &= ~0x1FFu;  // the loader rounds down as well, but not for sections smaller than a page
+      if (pages ? x.address != next : x.address < next) return false;  // one after the other, without a gap
+      next = pages ? aligned(x.address + span(x)) : x.address + span(x);
       sections_.push_back(x);
       // Windows refuses a file that ends before its last section does, also when the tables are intact.
       const uint32_t needed = x.virtualSize ? std::min(x.rawSize, x.virtualSize) : x.rawSize;
       if (uint64_t(x.rawOffset) + needed > b_.size()) problem("the end of the file is missing");
     }
-    // Every address would have to be compared with all of them. Compilers write them in order, and a real file has far fewer.
-    if (!inOrder_ && sections_.size() > kMaxMixedSections) {
-      problem("its sections are not in order");
-      sections_.clear();
-      std::fill(std::begin(dirs_), std::end(dirs_), Place{});
-    }
-    return true;
+    return !pages || next == aligned(imageSize_);
   }
 
   bool functions(uint64_t rva, ImportedDll& dll, uint64_t base) {
@@ -273,8 +297,8 @@ class Reader {
     uint32_t flags;
     if (!atRva(dirs_[kDotNet].rva + 16ull, flags)) return problem("the .NET header cannot be read");
     f_.isPureDotNet = flags & 1;
-    uint32_t metadata;
-    if (!atRva(dirs_[kDotNet].rva + 8ull, metadata) || !text(metadata + 16ull, 255, f_.dotNetVersion)) return problem("the .NET header cannot be read");
+    uint32_t metadata, signature;
+    if (!atRva(dirs_[kDotNet].rva + 8ull, metadata) || !atRva(metadata, signature) || signature != 0x424A5342 || !text(metadata + 16ull, 255, f_.dotNetVersion)) return problem("the .NET header cannot be read");
     const uint64_t o = offset(metadata);
     if (o >= b_.size()) return;
     DotNetNames names = dotNetNames(b_.subspan(size_t(o)));
@@ -290,10 +314,28 @@ class Reader {
     f_.isHybrid = is64_ && dirs_[kSettings].rva && atRva(dirs_[kSettings].rva, size) && size >= 0xD0 && atRva(dirs_[kSettings].rva + 0xC8ull, metadata) && metadata;
   }
 
+  // A download that was cut short can have its full size and only zeros at the end. What Windows needs first is often intact then,
+  // but this table and the resources are nearly always behind it.
+  void relocations() {
+    const auto [rva, size] = dirs_[kRelocations];
+    for (uint64_t at = 0; rva && at + 8 <= size;) {
+      uint32_t page, length;
+      if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) return problem("the relocation table cannot be read to its end");
+      at += length;
+    }
+  }
+
+  void entryPoint() {
+    const uint64_t o = start_ ? offset(start_) : kNowhere;
+    if (o < b_.size() && b_.size() - o >= 16 && std::all_of(b_.begin() + ptrdiff_t(o), b_.begin() + ptrdiff_t(o + 16), [](uint8_t b) { return !b; })) problem("there are only zeros where it starts");
+  }
+
   // Resources are a tree of type, name and language. Only the first version block and manifest matter.
   void resources() {
     const uint64_t root = dirs_[kResource].rva;
     if (!root) return;
+    uint32_t entries;
+    if (dirs_[kResource].size && atRva(root + 12, entries) && !entries) return problem("the resources cannot be read");
     for (uint32_t type : {16u, 24u}) {
       uint32_t node = 0;
       bool found = child(root, node, type, node) && child(root, node, 0, node) && child(root, node, 0, node);
@@ -349,9 +391,8 @@ class Reader {
   PeFile f_;
   bool is64_ = false;
   uint32_t imageBase_ = 0;  // only read for 32-bit files
-  uint32_t headerSize_ = 0, alignment_ = 0;
-  std::vector<Section> sections_;
-  bool inOrder_ = true;  // and no section reaches into the next one
+  uint32_t headerSize_ = 0, alignment_ = 0, imageSize_ = 0, start_ = 0;
+  std::vector<Section> sections_;  // in the order of their addresses, and none reaches into the next one
   struct Place {
     uint32_t rva = 0, size = 0;
   } dirs_[16];
@@ -361,6 +402,8 @@ class Reader {
 }  // namespace
 
 PeResult readPe(std::span<const uint8_t> bytes) { return Reader(bytes).read(); }
+
+bool isChangedSinceSigning(std::span<const uint8_t> bytes) { return Reader(bytes).isChangedSinceSigning(); }
 
 std::string machineName(uint16_t machine) {
   switch (machine) {
