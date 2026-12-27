@@ -99,7 +99,7 @@ Directory readDirectory(Bytes zip) {
     if (packed > zip.size()) throw std::runtime_error("files in the zip file overlap");
     d.entries.push_back(std::move(e));
   }
-  if ((d.entries.size() ^ count) & 0xFFFF || (at < list.size() && number(list, at, 4) != 0x05054B50)) throw std::runtime_error("the zip file is damaged");  // the last one is a signature
+  if ((d.entries.size() ^ count) & 0xFFFF || (at != list.size() && number(list, at, 4) != 0x05054B50)) throw std::runtime_error("the zip file is damaged");  // the last one is a signature
   return d;
 }
 
@@ -112,12 +112,12 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   if (e.offset > limit) return "the zip file is damaged there";
   const uint64_t header = before + e.offset;
   // What stands in front of the file has to agree with the list. With flag 8 some of it is only written behind the file.
-  const auto agrees = [&](uint64_t at, unsigned size, uint64_t listed) {
-    const uint64_t v = number(zip, header + at, size);
-    return v == listed || (size == 4 && v == 0xFFFFFFFF);
+  const auto agrees = [&](uint64_t at, uint64_t listed) {
+    const uint64_t v = number(zip, header + at, 4);
+    return v == listed || v == 0xFFFFFFFF;  // then the size stands in a zip64 field
   };
-  if (number(zip, header, 4) != 0x04034B50 || !agrees(8, 2, e.method)) return "the zip file is damaged there";
-  if (!(number(zip, header + 6, 2) & 8) && !(agrees(14, 4, e.crc) && agrees(18, 4, e.packed) && agrees(22, 4, e.size))) return "the zip file is damaged there";
+  if (number(zip, header, 4) != 0x04034B50 || number(zip, header + 8, 2) != e.method) return "the zip file is damaged there";
+  if (!(number(zip, header + 6, 2) & 8) && (number(zip, header + 14, 4) != e.crc || !agrees(18, e.packed) || !agrees(22, e.size))) return "the zip file is damaged there";
   const Bytes packed = part(zip, header + 30 + number(zip, header + 26, 2) + number(zip, header + 28, 2), e.packed);
 
   if (e.method == 0 && e.size != e.packed) return "the zip file is damaged there";

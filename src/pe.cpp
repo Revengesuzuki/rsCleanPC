@@ -140,8 +140,8 @@ class Reader {
     if (!at(opt + 2, major) || !at(opt + 3, minor) || !at(opt + 32, alignment_) || !at(opt + 60, headerSize_) || !at(opt + 68, f_.subsystem)) return false;
     uint32_t code, fileAlignment;
     if (!at(opt + 4, code) || !at(opt + 16, start_) || !at(opt + 36, fileAlignment) || !at(opt + 48, system) || !at(opt + 56, imageSize_)) return false;
-    if (!std::has_single_bit(alignment_) || !std::has_single_bit(fileAlignment) || fileAlignment > alignment_ || (fileAlignment < 0x200 && fileAlignment != alignment_)) return false;
-    if (!headerSize_ || headerSize_ > b_.size() || headerSize_ >= imageSize_ || start_ >= imageSize_ || system > 10) return false;
+    if (!std::has_single_bit(fileAlignment) || fileAlignment > alignment_ || (fileAlignment < 0x200 && fileAlignment != alignment_)) return false;
+    if (headerSize_ > b_.size() || start_ >= imageSize_ || system > 10) return false;
     if (!f_.isDll && (!f_.subsystem || f_.subsystem > 16)) return false;
     f_.hasCode = code || start_;
     f_.linkerMajor = major;
