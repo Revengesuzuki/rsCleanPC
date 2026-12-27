@@ -126,8 +126,8 @@ class Reader {
     if (f_.problems.size() < 50 && std::find(f_.problems.begin(), f_.problems.end(), what) == f_.problems.end()) f_.problems.push_back(std::move(what));
   }
 
-  // Returns false for what Windows refuses before it looks at anything else (tried in windows.yml). A file that was damaged in the
-  // middle of its headers can break one of these rules. None of 16,830 programs and DLLs from 1,298 releases did.
+  // Returns false for headers with which Windows does not start a program or load a DLL (tried in windows.yml, except for sections that
+  // are smaller than a page). None of 16,830 programs and DLLs from 1,298 releases has any of them.
   bool headers(uint64_t o) {
     uint16_t sectionCount, optionalSize, flags, magic, system;
     if (!at(o, f_.machine) || !at(o + 2, sectionCount) || !at(o + 16, optionalSize) || !at(o + 18, flags)) return false;
@@ -141,8 +141,8 @@ class Reader {
     uint32_t code, fileAlignment;
     if (!at(opt + 4, code) || !at(opt + 16, start_) || !at(opt + 36, fileAlignment) || !at(opt + 48, system) || !at(opt + 56, imageSize_)) return false;
     if (!std::has_single_bit(fileAlignment) || fileAlignment > alignment_ || (fileAlignment < 0x200 && fileAlignment != alignment_)) return false;
-    if (headerSize_ > b_.size() || start_ >= imageSize_ || system > 10) return false;
-    if (!f_.isDll && (!f_.subsystem || f_.subsystem > 16)) return false;
+    if (headerSize_ > b_.size() || start_ >= imageSize_) return false;
+    if (!f_.isDll && (!f_.subsystem || f_.subsystem > 16 || system > 10)) return false;  // a DLL is loaded all the same
     f_.hasCode = code || start_;
     f_.linkerMajor = major;
     f_.linkerMinor = minor;
@@ -168,7 +168,7 @@ class Reader {
       const uint32_t needed = x.virtualSize ? std::min(x.rawSize, x.virtualSize) : x.rawSize;
       if (uint64_t(x.rawOffset) + needed > b_.size()) problem("the end of the file is missing");
     }
-    return !pages || next == aligned(imageSize_);
+    return !pages || next <= aligned(imageSize_);
   }
 
   bool functions(uint64_t rva, ImportedDll& dll, uint64_t base) {
