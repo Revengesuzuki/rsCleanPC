@@ -1014,6 +1014,27 @@ So the lines about `.deps.json` and about data were seen once each, those about 
 
 On the 542 releases that are still here, these last two changes make a difference in one report, the one with the checksums. Between 0.3.8 and this code the errors and exit codes changed for three of them: the damaged zip and the two games made with Unreal Engine 5.3.
 
+## Are the errors and warnings right? 0.3.9 on the same releases
+
+In the last round only the lines under "not checked" were compared with the files. Nobody went through the errors and warnings of those 533 releases one by one.
+
+### The rule
+
+Written down on 27 December and put into this repository before any of these errors and warnings was read:
+
+- The releases are the 275 and the 258 of "Are the notes right?", from the same list. The list is made again from GH Archive, and the SHA-256 of its addresses has to be the one that is written there. Which releases are in the samples follows from the names of their files, by the rule from there. A release that is gone since then is counted and not replaced.
+- Every zip is checked with 0.3.9 and without any option. One block that starts with `error:` or `warning:` is one finding.
+- The findings are put in the order of the list and of the reports, and shuffled by Python's `random` with seed 20270112. The first 120 are read, but no more than three from one release, so that a single package cannot decide the result.
+- For each of them the zip is opened and the files are read: with pefile, with dnfile for .NET, and where that does not settle it by looking at texts, scripts and settings in the package. Whether Windows has a DLL is looked up in the list of delvewheel and in Microsoft's pages, and not only in the list of rscleanpc.
+- Every finding gets one of four words. *Right*: every sentence is true, and a user with a new Windows would notice the problem. *Harmless*: every sentence is true, but the package shows that no user would notice, for example because the file is a leftover that nothing loads. *Wrong*: a sentence is not true, or an error is about a program that would start. *Open*: the files do not settle it.
+- *Wrong* ones are false alarms. The share of them is given for errors and for warnings, with the one-sided 95% limit. The *harmless* ones are counted next to it with their reasons, because whoever gets such a line has to look into it all the same.
+- If more than 1 in 50 are wrong, every cause is corrected, with a failing test first, and a second round follows with 100 findings from places after 16,000 of the same list. What makes a finding *harmless* is changed only if the package shows it in a way that a program can read, and if it happens in at least three releases.
+- A second script walks through the imports of every program in all 533 releases and names the DLLs that are missing at the start. Where it and the report do not name the same, the files are read. This shows errors that should be there and are not.
+
+For the installer of Unreal Engine 5: the names of the files are read for the whole list, and the version of the engine is taken from the program of each Unreal release that has `UEPrereqSetup_x64.exe`. Up to three installers of each version that was not looked at yet, 5.0 to 5.2 and 5.6 or later, are fetched and unpacked with 7-Zip and msitools. Nothing is run. If a version is not in the list, releases from later months are searched. The question is whether the same nine DLLs of the old DirectX are in it. If one of them is not, the report may no longer count on that version.
+
+For the line about the program that a plugin needs, "whether the plugins fit X, which loads them and is not in the package": all releases of the list up to 100 MB that have a DLL and no program are downloaded in the order of the list, until 40 have this line or the list ends. pefile decides on its own which DLLs import functions from an `.exe` that is not there. A line is *wrong* if no DLL imports from the program that it names or if that program is in the package, and *missing* if there is such an import and no line.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
