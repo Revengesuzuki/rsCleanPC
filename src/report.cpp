@@ -213,7 +213,7 @@ std::string details(const Finding& f, const std::string& indent, const std::stri
   const std::set<std::string>& all = f.programs.size() > 1 ? f.programs : f.neededBy;
   std::vector<std::string> others;
   for (const std::string& n : all)
-    if (n != f.chain.front() && !f.needLater.contains(n) && (f.programs.size() > 1 || std::find(f.chain.begin(), f.chain.end(), n) == f.chain.end())) others.push_back(n);
+    if (!f.needLater.contains(n) && std::find(f.chain.begin(), f.chain.end(), n) == f.chain.end()) others.push_back(n);
   if (!others.empty()) {
     const size_t more = others.size() > 4 ? others.size() - 3 : 0;
     if (more) others.resize(3), others.push_back(std::to_string(more) + " more");

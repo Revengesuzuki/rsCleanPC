@@ -89,10 +89,8 @@ Directory readDirectory(Bytes zip) {
     e.size = number(list, at + 24, 4);
     const uint64_t nameSize = number(list, at + 28, 2), extraSize = number(list, at + 30, 2), commentSize = number(list, at + 32, 2);
     e.offset = number(list, at + 42, 4);
-    const Bytes name = part(list, at + 46, nameSize), extra = part(list, at + 46 + nameSize, extraSize);
-    e.name.assign(name.begin(), name.end());
-    std::replace(e.name.begin(), e.name.end(), '\\', '/');  // written by old Windows tools
-    while (e.name.starts_with("./")) e.name.erase(0, 2);
+    const Bytes extra = part(list, at + 46 + nameSize, extraSize);
+    Bytes name = part(list, at + 46, nameSize), unicode;
     for (uint64_t x = 0; x + 4 <= extra.size();) {
       const uint64_t id = number(extra, x, 2), length = number(extra, x + 2, 2);
       if (id == 1) {  // sizes that need 64 bits
@@ -100,9 +98,16 @@ Directory readDirectory(Bytes zip) {
         uint64_t w = 0;
         for (uint64_t* v : {&e.size, &e.packed, &e.offset})
           if (*v == 0xFFFFFFFF) *v = number(wide, w, 8), w += 8;
+      } else if (id == 0x7075 && unicode.empty() && length > 5 && length <= extra.size() - x - 4 && extra[x + 4] == 1) {
+        unicode = part(extra, x + 5, length - 1);
       }
       x += 4 + length;
     }
+    // Names without the UTF-8 flag can be in any code page. Some tools add the name in UTF-8, and the checksum of the one that it stands for.
+    if (!unicode.empty() && number(unicode, 0, 4) == crc32(name)) name = unicode.subspan(4);
+    e.name.assign(name.begin(), name.end());
+    std::replace(e.name.begin(), e.name.end(), '\\', '/');  // written by old Windows tools
+    while (e.name.starts_with("./")) e.name.erase(0, 2);
     at += 46 + nameSize + extraSize + commentSize;
     // a small zip could otherwise hold the same large file thousands of times
     if (e.packed <= zip.size()) packed += e.packed;  // a wrong size is noticed later, for that file alone

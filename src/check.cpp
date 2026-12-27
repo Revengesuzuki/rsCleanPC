@@ -22,16 +22,17 @@ const std::string kLater = " later";
 // Python's setuptools copies these launchers when it installs another package. They are programs, but nobody starts them where they are.
 bool isLauncherTemplate(const PackagedFile& f) {
   static constexpr std::string_view kNames[] = {"cli-32.exe", "cli-64.exe", "cli-arm64.exe", "cli.exe", "gui-32.exe", "gui-64.exe", "gui-arm64.exe", "gui.exe"};
-  return ("/" + lower(f.folder)).ends_with("/setuptools") && std::binary_search(std::begin(kNames), std::end(kNames), f.name);
+  return ("/" + f.folder).ends_with("/setuptools") && std::binary_search(std::begin(kNames), std::end(kNames), f.name);
 }
 
 // Up to Python 3.9 its distutils has programs that "setup.py bdist_wininst" puts in front of an installer.
 bool isInstallerTemplate(const PackagedFile& f) {
-  const std::string folder = "/" + lower(f.folder);
+  const std::string folder = "/" + f.folder;
   return (folder.ends_with("/distutils/command") || folder.ends_with("/_distutils/command")) && f.name.starts_with("wininst-") && f.name.ends_with(".exe");
 }
 
 using Folders = std::vector<std::string>;
+using FindingKey = std::tuple<Rule, bool, std::string>;  // the rule, whether it is an error, and what belongs together
 
 struct Exports {
   std::map<std::string, const Export*> byName;
@@ -475,17 +476,17 @@ class Checker {
             return;
           }
           // the installer may put it there, but nothing shows that it runs
-          const auto& all = p_.runtimeInstallers;
-          const auto installer = std::find_if(all.begin(), all.end(), [&](const RuntimeInstaller& r) { return (!r.version || r.version == v) && (!r.machine || r.machine == file(from).pe.machine); });
-          const bool found = installer != all.end();
-          if (found) {
-            if (const PackagedFile* starter = startsInstaller(installer->path)) {
-              installerStarters_[{starter->path, installer->path}].first = true;
+          const RuntimeInstaller* found = nullptr;
+          for (const RuntimeInstaller& r : p_.runtimeInstallers) {
+            if ((r.version && r.version != v) || (r.machine && r.machine != file(from).pe.machine)) continue;
+            if (const PackagedFile* starter = startsInstaller(r.path)) {
+              installerStarters_[{starter->path, r.path}].first = true;
               return;
             }
+            if (!found) found = &r;
           }
-          const std::string group = std::to_string(v) + (found ? " " + installer->path + (atStart ? "" : kLater) : "");
-          howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? installer->path : "", way, from, f.detail), dll, folders, from);
+          const std::string group = std::to_string(v) + (found ? " " + found->path + (atStart ? "" : kLater) : "");
+          howToShip(report(Rule::missingRuntime, atStart && !found, group, dll, found ? found->path : "", way, from, f.detail), dll, folders, from);
           return;
         }
         if (isInUnrealInstaller(dll))
@@ -748,9 +749,18 @@ class Checker {
     return f;
   }
 
-  bool importsOneOf(const std::string& path, const std::vector<std::string>& dlls) const {
-    const auto f = std::find_if(p_.files.begin(), p_.files.end(), [&](const PackagedFile& o) { return o.path == path; });
-    return std::any_of(f->pe.imports.begin(), f->pe.imports.end(), [&](const ImportedDll& d) { return std::find(dlls.begin(), dlls.end(), withExtension(d.name)) != dlls.end(); });
+  // A file needs a DLL that it imports, and one that it passes a function on to.
+  bool needsOneOf(const std::string& path, const std::vector<std::string>& dlls) const {
+    const auto isOne = [&](const std::string& name) { return std::find(dlls.begin(), dlls.end(), withExtension(name)) != dlls.end(); };
+    const PeFile& f = std::find_if(p_.files.begin(), p_.files.end(), [&](const PackagedFile& o) { return o.path == path; })->pe;
+    return std::any_of(f.imports.begin(), f.imports.end(), [&](const ImportedDll& d) { return isOne(d.name); }) ||
+           std::any_of(f.exports.begin(), f.exports.end(), [&](const Export& e) { return isOne(lower(e.forwardedTo.substr(0, e.forwardedTo.rfind('.')))); });
+  }
+
+  // Where a DLL lies in another folder, the warnings are about programs that may start all the same.
+  auto sameAtStart(const FindingKey& key) {
+    const auto& [rule, error, group] = key;
+    return rule == Rule::otherFolder ? findings_.end() : findings_.find({rule, !group.ends_with(kLater), withoutLater(group)});
   }
 
   void collect() {
@@ -758,12 +768,10 @@ class Checker {
       const auto& [rule, error, group] = key;
       if (!error) {
         // the same problem at start already says it all
-        auto same = findings_.find({rule, !group.ends_with(kLater), withoutLater(group)});
-        if (same != findings_.end()) {
+        if (const auto same = sameAtStart(key); same != findings_.end()) {
           Finding& e = same->second;
-          const bool others = std::any_of(f.dlls.begin(), f.dlls.end(), [&](const std::string& d) { return std::find(e.dlls.begin(), e.dlls.end(), d) == e.dlls.end(); });
           for (const std::string& path : f.neededBy)
-            if (e.neededBy.insert(path).second && others && !importsOneOf(path, e.dlls)) e.needLater.insert(path);
+            if (e.neededBy.insert(path).second && !needsOneOf(path, e.dlls)) e.needLater.insert(path);
           e.dllUsers.insert(f.dllUsers.begin(), f.dllUsers.end());
           e.together.insert(f.together.begin(), f.together.end());
           e.programs.insert(f.programs.begin(), f.programs.end());
@@ -777,7 +785,7 @@ class Checker {
     }
     for (auto& [key, f] : findings_) {
       const auto& [rule, error, group] = key;
-      if (!error && findings_.contains({rule, !group.ends_with(kLater), withoutLater(group)})) continue;
+      if (!error && sameAtStart(key) != findings_.end()) continue;
       // a Release build gets rid of these too
       if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
@@ -846,7 +854,7 @@ class Checker {
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
   std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_, usedSettings_;
-  std::map<std::tuple<Rule, bool, std::string>, Finding> findings_;
+  std::map<FindingKey, Finding> findings_;
   std::map<std::pair<std::string, std::string>, std::string> firstUser_;  // group and DLL of a warning, and the first file that needs it
 };
 
