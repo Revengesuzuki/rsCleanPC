@@ -2,7 +2,7 @@
 
 Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
 
-Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
+Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
 Will your Windows build start on a PC that has never seen Visual Studio?
 
@@ -1013,6 +1013,76 @@ The 500 others have 23 lines of the rare kinds: 7 about files for another proces
 So the lines about `.deps.json` and about data were seen once each, those about libraries for .NET Framework four times, and the one about the program that a plugin needs not at all.
 
 On the 542 releases that are still here, these last two changes make a difference in one report, the one with the checksums. Between 0.3.8 and this code the errors and exit codes changed for three of them: the damaged zip and the two games made with Unreal Engine 5.3.
+
+## Are the errors and warnings right? 0.3.9 on the same releases
+
+In the last round only the lines under "not checked" were compared with the files. Nobody went through the errors and warnings of those 533 releases one by one.
+
+### The rule
+
+Written down on 27 December and put into this repository before any of these errors and warnings was read:
+
+- The releases are the 275 and the 258 of "Are the notes right?", from the same list. The list is made again from GH Archive, and the SHA-256 of its addresses has to be the one that is written there. Which releases are in the samples follows from the names of their files, by the rule from there. A release that is gone since then is counted and not replaced.
+- Every zip is checked with 0.3.9 and without any option. One block that starts with `error:` or `warning:` is one finding.
+- The findings are put in the order of the list and of the reports, and shuffled by Python's `random` with seed 20270112. The first 120 are read, but no more than three from one release, so that a single package cannot decide the result.
+- For each of them the zip is opened and the files are read: with pefile, with dnfile for .NET, and where that does not settle it by looking at texts, scripts and settings in the package. Whether Windows has a DLL is looked up in the list of delvewheel and in Microsoft's pages, and not only in the list of rscleanpc.
+- Every finding gets one of four words. *Right*: every sentence is true, and a user with a new Windows would notice the problem. *Harmless*: every sentence is true, but the package shows that no user would notice, for example because the file is a leftover that nothing loads. *Wrong*: a sentence is not true, or an error is about a program that would start. *Open*: the files do not settle it.
+- *Wrong* ones are false alarms. The share of them is given for errors and for warnings, with the one-sided 95% limit. The *harmless* ones are counted next to it with their reasons, because whoever gets such a line has to look into it all the same.
+- If more than 1 in 50 are wrong, every cause is corrected, with a failing test first, and a second round follows with 100 findings from places after 16,000 of the same list. What makes a finding *harmless* is changed only if the package shows it in a way that a program can read, and if it happens in at least three releases.
+- A second script walks through the imports of every program in all 533 releases and names the DLLs that are missing at the start. Where it and the report do not name the same, the files are read. This shows errors that should be there and are not.
+
+For the installer of Unreal Engine 5: the names of the files are read for the whole list, and the version of the engine is taken from the program of each Unreal release that has `UEPrereqSetup_x64.exe`. Up to three installers of each version that was not looked at yet, 5.0 to 5.2 and 5.6 or later, are fetched and unpacked with 7-Zip and msitools. Nothing is run. If a version is not in the list, releases from later months are searched. The question is whether the same nine DLLs of the old DirectX are in it. If one of them is not, the report may no longer count on that version.
+
+For the line about the program that a plugin needs, "whether the plugins fit X, which loads them and is not in the package": all releases of the list up to 100 MB that have a DLL and no program are downloaded in the order of the list, until 40 have this line or the list ends. pefile decides on its own which DLLs import functions from an `.exe` that is not there. A line is *wrong* if no DLL imports from the program that it names or if that program is in the package, and *missing* if there is such an import and no line.
+
+### Results
+
+27 December. The list came out the same, with the same SHA-256, and so did the two samples: 275 and 258 releases, and none of them is gone. 0.3.9 has 95 errors and 150 warnings for 163 of them. The 120 that were drawn are from 95 releases.
+
+| | Errors | Warnings |
+|---|---|---|
+| drawn | 50 | 70 |
+| right | 44 | 28 |
+| harmless | 3 | 17 |
+| open | 1 | 25 |
+| wrong | 2 | 0 |
+
+- So 2 of 120 are wrong, or 1.7%, and both are errors. With 2 of 120 the true rate could still be up to 5.2% (one-sided 95% limit), and for errors alone, with 2 of 50, up to 12%.
+- The first one is a false alarm. A program made with cx_Freeze has the runtime in its `lib` folder and Qt with ten helper programs below that. The report said that `QtWebEngineProcess.exe` and the others will not start, because Windows does not look in `lib`. But the start code of cx_Freeze puts `lib` into `PATH`, in all versions from 6.6 to 8.3 that were looked at, and the programs that it starts inherit that. For PyInstaller this was known.
+- In the second one the error is right, and one line below it is not. "same for" named a DLL that does not need the missing DLL of the headline, but another one, which "also" names.
+- That is not more than 1 in 50, so there was no second round.
+
+What was *harmless*:
+
+- `boost_python311-mt-x64.dll` lacks `python311.dll`, three times. Eight of the 35 Unreal releases have that file, and no other file in them imports it or has its name in it, apart from a list of all files. What uses this library was built with it and imports it. So it is a line under "not checked" now, unless something in the package uses it.
+- Six findings are about files for something older that lie next to newer ones: plugins of VLC 2.1 next to VLC 3.0.18, and freeglut and gle for x86 or for old versions of Python in a program for x64.
+- Three are about a debug build next to the release build. Leaving it out is what the author should do, so the findings stay.
+- The other eight have eight different reasons.
+
+Most of the *open* ones are about a runtime older than the compiler, ten in all, and about the runtime of 2005 and 2008, five. Nobody can see in the files whether a user notices.
+
+The second script looked at 1,161 programs. Every DLL that it finds missing at the start is in the reports too, as a finding or in the line about the installer of an Unreal game, and the reports name none that it does not find. One game was left out, because its zip has a compression that cannot be read, which the report says. pefile stops after 8,192 exported functions, so what it said about missing functions was checked again without it, and none is missing.
+
+The other 125 findings were only compared by a script and not read one by one. That was enough to show two more mistakes:
+
+- For a DLL packed with UPX the report said that DLLs with names such as `this program must be run under win64??$7.dll` are missing. UPX packs the table of the DLLs that a program loads later and leaves its old address behind, where there is something else until the program runs. For three programs in the same release the same table "could not be read", and that alone ends with exit code 2. Windows does not read this table, only the program does. So it is ignored now when it makes no sense and lies where the program can unpack code.
+- `wininst-7.1.exe` "will not start". Python up to 3.9 has it in `distutils/command`, as the first part of installers that `setup.py bdist_wininst` makes, and nobody starts it there. At least 14 releases of the whole list have it. 0.3.9 has an error for all of them, and in eight there is no other error. These files are left out now like the templates of setuptools.
+
+All of this is corrected in 0.3.10, with a failing test first. On the 208 releases of the two samples that had a finding or an unread file, only the ones named here changed: the eight with `boost_python` and one each with cx_Freeze, UPX and `wininst-7.1.exe`. After that 0.3.9 and the new code ran on 700 releases that nobody had looked at, from place 16,001 on. One report changed, about `wininst-7.1.exe`.
+
+Unreal Engine. The list has 87 releases with `UEPrereqSetup_x64.exe`, and for 84 of them the program says which version of the engine it was made with: one with 5.0, three with 5.2, one with 5.6, none with 5.1, and the rest with 5.3 to 5.5. More came from February 2023, because 5.1 is older than the list and not newer as the rule expects, and from 2026.
+
+| Version | Installers unpacked | The nine DLLs of the old DirectX |
+|---|---|---|
+| 5.0 | 3 | all, x64 and x86 |
+| 5.1 | 3 | all, x64 and x86 |
+| 5.2 | 3 | all, x64 and x86 |
+| 5.6 | 1 | all, x64 and x86 |
+
+- They are the same files as in 5.3, by their SHA-256. So nothing changes for `UEPrereqSetup_x64.exe`.
+- Of 28 Unreal releases from February, May and June 2026, 21 were made with 5.6 or 5.7, and none of these has that installer. 16 have Microsoft's `vc_redist.x64.exe` in the same folder instead, and the small exe at the top names it and asks "Would you like to install them now?". rscleanpc knows that file, and all 16 get the note and no error. It brings no DirectX, and none of the 21 needs the old one. The other five have no installer at all and lack the runtime, which is an error.
+
+The program that a plugin needs. The list ended before there were 40. It has 2,607 zips up to 100 MB with a DLL and without a program, and 945 of them have a DLL that is not only .NET. Six have the line. They are plugins for PostgreSQL, three times, for Orbiter, for Battlezone and for Open Ephys. All six are right, and pefile finds no other DLL that imports from a program at its start. Eight more only load `node.exe` later, which every module of Node.js does and which is no news.
 
 ## What the tests do not notice
 

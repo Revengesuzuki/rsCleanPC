@@ -373,7 +373,46 @@ static void damagedResources() {
   complains(v, "the manifest cannot be read");
 }
 
+// UPX packs the table of delayed DLLs with everything else and leaves its old address behind. Only the unpacked program reads it.
+static void packedDelayLoads() {
+  for (bool is64 : {true, false}) {
+    PeBuilder b;
+    b.is64 = is64;
+    b.dlls = {{"kernel32.dll", {"Sleep"}}, {"a.dll", {"first", "second"}, true}, {"b.dll", {"f"}, true}};
+    const std::vector<uint8_t> v = b.build();
+    const size_t flags = sectionAt(is64) + 36, directory = tableAt(is64) + 13 * 8, row = startOf(v, 13, is64);
+    const auto written = [&](uint32_t how, auto change) {
+      std::vector<uint8_t> f = v;
+      PeBuilder::set32(f, flags, how);
+      change(f);
+      return f;
+    };
+    const auto nothing = [](std::vector<uint8_t>&) {};
+    const auto noName = [&](std::vector<uint8_t>& f) { PeBuilder::set32(f, row + 32 + 4, 0x7FFFFFFF); };
+    const auto noFunctions = [&](std::vector<uint8_t>& f) { PeBuilder::set32(f, row + 32 + 16, 0x7FFFFFFF); };
+    const auto noTable = [&](std::vector<uint8_t>& f) { PeBuilder::set32(f, directory, PeBuilder::kBase + uint32_t(f.size() - PeBuilder::kRaw) - 4); };
+    for (uint32_t how : {0xE0000040u, 0xE0000020u}) {
+      CHECK(good(written(how, nothing)).imports.size() == 3);  // a table that can be read is not packed
+      CHECK(good(written(how, noName)).imports.size() == 1 && good(written(how, noFunctions)).imports.size() == 1 && good(written(how, noTable)).imports.size() == 1);
+    }
+    // where a program cannot unpack anything the file is broken
+    for (uint32_t how : {0x60000020u, 0xC0000040u, 0x40000040u}) {
+      complains(written(how, noName), "an imported DLL has no readable name");
+      complains(written(how, noTable), "the delay-load table cannot be read to its end");
+    }
+    // Windows reads the other table before any of the program runs
+    std::vector<uint8_t> f = written(0xE0000040u, nothing);
+    PeBuilder::set32(f, startOf(f, 1, is64) + 12, 0x7FFFFFFF);
+    complains(f, "an imported DLL has no readable name");
+    // the same problem in both tables
+    noName(f);
+    complains(f, "an imported DLL has no readable name");
+    CHECK(readPe(f).file.imports.empty());
+  }
+}
+
 int main() {
+  packedDelayLoads();
   for (bool is64 : {true, false})
     for (bool packed : {true, false}) readsEverything(is64, packed);
   readsEverything(true, false, 0x5000);

@@ -23,7 +23,7 @@ constexpr size_t kMaxMixedSections = 1000;
 enum Directory { kExport = 0, kImport = 1, kResource = 2, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
 struct Section {
-  uint32_t address, virtualSize, rawOffset, rawSize;
+  uint32_t address, virtualSize, rawOffset, rawSize, flags;
 };
 
 class Reader {
@@ -130,7 +130,7 @@ class Reader {
     for (uint32_t i = 0; i < sectionCount; i++) {
       const uint64_t s = opt + optionalSize + i * 40ull;
       Section x;
-      if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset)) return false;
+      if (!at(s + 8, x.virtualSize) || !at(s + 12, x.address) || !at(s + 16, x.rawSize) || !at(s + 20, x.rawOffset) || !at(s + 36, x.flags)) return false;
       if (alignment_ >= 0x1000) x.rawOffset &= ~0x1FFu;  // the loader rounds down as well, but not for sections smaller than a page
       inOrder_ = inOrder_ && (sections_.empty() || x.address >= sections_.back().address + span(sections_.back()));
       sections_.push_back(x);
@@ -191,7 +191,29 @@ class Reader {
     }
   }
 
+  // Whether the program can write its own code there, as packers do.
+  bool isUnpackedLater(uint64_t rva) const {
+    constexpr uint32_t kExecute = 0x20000000, kWrite = 0x80000000;
+    return std::any_of(sections_.begin(), sections_.end(), [&](const Section& s) { return rva >= s.address && rva - s.address < span(s) && (s.flags & kExecute) && (s.flags & kWrite); });
+  }
+
+  // Not Windows but the program itself reads this table, when it first needs one of these DLLs. UPX packs it and leaves its old
+  // address behind, where there is something else until the program runs.
   void delayedImports() {
+    const size_t imports = f_.imports.size(), nameBytes = nameBytes_, functionCount = functionCount_;
+    std::vector<std::string> others;
+    others.swap(f_.problems);
+    readDelayedImports();
+    others.swap(f_.problems);
+    if (!others.empty() && isUnpackedLater(dirs_[kDelay].rva)) {
+      f_.imports.resize(imports);
+      nameBytes_ = nameBytes, functionCount_ = functionCount;
+      return;
+    }
+    for (std::string& p : others) problem(std::move(p));
+  }
+
+  void readDelayedImports() {
     if (!dirs_[kDelay].rva) return;
     for (uint64_t i = 0, d = dirs_[kDelay].rva;; i++, d += 32) {
       uint32_t attributes, name, table;

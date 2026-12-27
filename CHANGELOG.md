@@ -2,6 +2,16 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.10, 27 December 2026
+
+120 of the 245 errors and warnings that 0.3.9 gives for 533 releases were compared with the files. Two were wrong. This is corrected:
+
+- In a package made with cx_Freeze, the programs below its `lib` folder "will not start" when a DLL is in `lib` itself. cx_Freeze puts that folder into `PATH`, so this is a warning now, like the `_internal` folder of PyInstaller.
+- "same for" also named files that do not need the DLL in the first line, but only one of those under "also".
+- In a program or DLL packed with UPX, the table of the DLLs that it loads later is packed too. The report took what lies at its old address for names of missing DLLs, or said that the file cannot be read and ended with exit code 2.
+- `wininst-7.1.exe` and the other installer templates in the `distutils` folder of a bundled Python are no longer errors. Nobody starts them there. The report says how many were left out.
+- Packages made with Unreal Engine can have `boost_python311-mt-x64.dll` without Python. When nothing in the package uses it, that is a line under "not checked" and no warning.
+
 ## 0.3.9, 27 December 2026
 
 The lines under "not checked" were compared with the files of 533 releases that had never been opened. This is corrected:

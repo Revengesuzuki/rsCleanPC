@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.9
+- uses: Revengesuzuki/rsCleanPC@v0.3.10
   with:
     path: dist/*.zip
 ```
@@ -59,7 +59,7 @@ rscleanpc --windows 1809 --allow vulkan-1.dll app.zip
 rscleanpc --skip "*/tools/*" app.zip
 ```
 
-A package can contain programs that nobody starts, such as a tool that some library brought along. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program. The launcher templates of setuptools in a bundled Python are left out without that, and the report says so.
+A package can contain programs that nobody starts, such as a tool that some library brought along. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program. The templates for launchers and installers that a bundled Python has in `setuptools` and `distutils` are left out without that, and the report says so.
 
 It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
 
@@ -114,6 +114,8 @@ For version 0.3.6 I took 205 releases from January to March 2026, 125 of them ma
 For version 0.3.8 I checked every sentence after "why:" in the reports for 237 releases from October to December 2025. 11 of 151 were wrong. Six games made with MonoGame were said to need .NET 6 or 8, though their settings allow any newer version. The other mistakes were smaller ones about DLLs for another processor and about debug DLLs. Two more turned up in other releases of the list: a plugin was compared with the DLL of the wrong program, and a library was taken for a program. After that I took 167 more releases. All 107 reasons were right, but two games made with Unreal Engine 4 got a wrong error, because their installer also brings the old DirectX. All of this is fixed.
 
 For version 0.3.9 I checked the lines under "not checked" on 275 releases from April to June 2025. 8 of 207 were wrong. Seven gave too low a number of .NET files, and one named DLLs of .NET 8 for a program for .NET Framework. One zip was damaged, and the report called DLLs missing that are in it but cannot be unpacked. On 258 more releases one of 177 lines was wrong. It took small texts with names that end in `.zip` for archives. Two games made with Unreal Engine 5.3 got a wrong error from 0.3.8, because their installer brings the old DirectX too. All of this is fixed.
+
+For version 0.3.10 I took the same 533 releases, for which 0.3.9 has 245 errors and warnings, drew 120 of them and read the files behind each one. Two were wrong. One was an error about helper programs in a package made with cx_Freeze, which do start. The other was an error with one wrong name in it. 20 more were true, but nobody would notice, such as a missing Python for a library that Unreal Engine packs and no game uses. The rest showed two more mistakes, about files packed with UPX and about templates for installers in a bundled Python. All of this is fixed.
 
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
