@@ -2,6 +2,15 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.11, 27 December 2026
+
+The other 125 errors and warnings that 0.3.9 gives for those 533 releases were compared with the files, and 100 from 251 new releases. Three and one were wrong. This is corrected:
+
+- When a program lacks a DLL that lies in another folder, and a program that PyInstaller or cx_Freeze starts needs the same one, the second was named under "same for" of the error. It has a warning of its own now, because it may start.
+- With several installers of the Visual C++ runtime in a package, the report looked only at the first one. It said that no program seems to run it, though one offers to run another.
+- Zips made in China or Japan can have the names of the files in an old code page and once more in UTF-8. The report shows the second ones now, and no longer `????.exe`.
+- "same for" left out a DLL that needs the missing one only because it passes a function on to it.
+
 ## 0.3.10, 27 December 2026
 
 120 of the 245 errors and warnings that 0.3.9 gives for 533 releases were compared with the files. Two were wrong. This is corrected:

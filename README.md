@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.10
+- uses: Revengesuzuki/rsCleanPC@v0.3.11
   with:
     path: dist/*.zip
 ```
@@ -116,6 +116,8 @@ For version 0.3.8 I checked every sentence after "why:" in the reports for 237 r
 For version 0.3.9 I checked the lines under "not checked" on 275 releases from April to June 2025. 8 of 207 were wrong. Seven gave too low a number of .NET files, and one named DLLs of .NET 8 for a program for .NET Framework. One zip was damaged, and the report called DLLs missing that are in it but cannot be unpacked. On 258 more releases one of 177 lines was wrong. It took small texts with names that end in `.zip` for archives. Two games made with Unreal Engine 5.3 got a wrong error from 0.3.8, because their installer brings the old DirectX too. All of this is fixed.
 
 For version 0.3.10 I took the same 533 releases, for which 0.3.9 has 245 errors and warnings, drew 120 of them and read the files behind each one. Two were wrong. One was an error about helper programs in a package made with cx_Freeze, which do start. The other was an error with one wrong name in it. 20 more were true, but nobody would notice, such as a missing Python for a library that Unreal Engine packs and no game uses. The rest showed two more mistakes, about files packed with UPX and about templates for installers in a bundled Python. All of this is fixed.
+
+For version 0.3.11 I read the other 125 too. Three were wrong, and 0.3.10 had already corrected two of them. The third was the error about cx_Freeze again, which came back when another program in the package lacks the same DLL. Then I took 251 more releases from the same months. They have 126 errors and warnings, and I read 100 of them. One was wrong. A game made with Unreal Engine had two installers of the runtime next to each other, and the report said that nothing runs them, though the game offers to run the second one. All of this is fixed.
 
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 

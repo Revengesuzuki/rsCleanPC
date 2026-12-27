@@ -94,6 +94,7 @@ static void missingRuntime() {
     CHECK(only(check(q)).error);
     installer.version = {14, 44, 1, 0};
   }
+  CHECK(!only(check(Pack().with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}})).with("vc_redist.x64.exe", installer.build()))).error);
 }
 
 // The program needs one DLL and a plugin needs another one. The error must not blame the program for both.
@@ -426,6 +427,14 @@ static void notWhereWindowsLooks() {
       const bool may = (folder == std::string("app/_internal") && main == std::string("app/main.exe")) || (folder == std::string("_internal") && main == std::string("main.exe"));
       CHECK(only(check(q)).rule == Rule::otherFolder && only(check(q)).error != may);
     }
+
+  // another program without that help is no reason to say that the helper will not start either
+  Pack both;
+  both.with("app/main.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("app/_internal/own.dll", dll({{"run", ""}})).with("app/_internal/tool/helper.exe", exe({{"own.dll", {"run"}}}));
+  both.with("other.exe", exe({{"own.dll", {"run"}}}));
+  const std::string s = textReport(check(both), {}, false);
+  CHECK(s.starts_with("error: other.exe will not start: own.dll is in another folder\n") && has(s, "\nwarning: app/_internal/tool/helper.exe may not start: own.dll is in another folder\n"));
+  CHECK(check(both).findings.size() == 2 && s.find("same for") == std::string::npos);
 
   // what a DLL of the program needs is looked at once
   Pack once;
@@ -792,7 +801,8 @@ static void launcherTemplates() {
   for (const char* n : {"wininst-6.0.exe", "wininst-7.1.exe", "wininst-9.0-amd64.exe"}) q.with("lib/distutils/command/" + std::string(n), exe({{"msvcr71.dll", {"x"}}}));
   CHECK(check(q).findings.empty() && check(q).checked == 1 && check(q).exitCode(true) == 0);
   CHECK(has(textReport(check(q), {}, false), "\n  3 installer templates of Python's distutils, which nobody starts from here\n"));
-  CHECK(check(Pack().with("app.exe", exe({})).with("setuptools/_distutils/command/WININST-7.1.exe", template_)).notChecked == std::vector<std::string>{"1 installer template of Python's distutils, which nobody starts from here"});
+  for (const char* n : {"setuptools/_distutils/command/WININST-7.1.exe", "Lib/DistUtils/Command/wininst-7.1.exe", "distutils/command/wininst-7.1.exe", "_distutils/command/wininst-7.1.exe"})
+    CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).notChecked == std::vector<std::string>{"1 installer template of Python's distutils, which nobody starts from here"});
   for (const char* n : {"distutils/wininst-7.1.exe", "distutils/command/x/wininst-7.1.exe", "mydistutils/command/wininst-7.1.exe", "distutils/command/wininst.exe", "distutils/command/wininst-7.1.dll"})
     CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).findings.size() == 1);
 }
@@ -1032,6 +1042,17 @@ static void aProgramThatRunsTheInstaller() {
   }
 
   // Unreal Engine has an installer that brings parts of the old DirectX as well, and Visual C++ for x86
+  // Unreal Engine 5.6 can put two installers there. What counts is the one that the small exe at the top names.
+  for (const std::string named : {"", "UEPrereqSetup_x64.exe", "vc_redist.x64.exe", "vc_redist.arm64.exe"}) {
+    Pack two;
+    two.with("Game.exe", launcher(named, true)).with("Game/Binaries/Win64/Game.exe", exe({{"vcruntime140.dll", {"memcpy"}}}));
+    for (const char* name : {"UEPrereqSetup_x64.exe", "vc_redist.arm64.exe", "vc_redist.x64.exe"}) two.with("Engine/Extras/Redist/en-us/" + std::string(name), exe({{"kernel32.dll", {"Sleep"}}}));
+    const Report r = check(two);
+    if (named.ends_with("x64.exe"))
+      CHECK(r.findings.empty() && has(textReport(r, {}, false), "/" + named));
+    else
+      CHECK(!only(r).error && only(r).detail == "Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe");
+  }
   for (const std::string setupName : {"UE4PrereqSetup_x64.exe", "UEPrereqSetup_x64.exe"}) {
     const std::string at = "Game/Engine/Extras/Redist/en-us/";
     const char* const dlls[] = {"D3DCOMPILER_43.dll", "XINPUT1_3.dll", "X3DAudio1_7.dll", "XAPOFX1_5.dll", "XAudio2_7.dll", "d3dx9_43.dll", "d3dx10_43.dll", "d3dx11_43.dll", "d3dcsx_43.dll"};
@@ -1831,7 +1852,7 @@ static void listedForAnotherProcessor() {
 
 // cx_Freeze puts its lib folder into PATH, and the programs it starts inherit that. Its library.zip is there too.
 static void programsOfCxFreeze() {
-  for (const char* top : {"app/", ""})
+  for (const char* top : {"app/", "a/b/", ""})
     for (const char* library : {"lib/library.zip", "lib/Library.zip", "lib/other.zip", "library.zip", "lib/x/library.zip"})
       for (const char* main : {"main.exe", "x/main.exe"})
         for (const char* helper : {"lib/Qt/helper.exe", "helper.exe"}) {
@@ -1842,6 +1863,13 @@ static void programsOfCxFreeze() {
           const bool may = lower(library) == "lib/library.zip" && std::string(helper) == "lib/Qt/helper.exe" && std::string(main) == "main.exe";
           CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error != may);
         }
+  // the package may have other archives as well, and a library.zip in some other folder means nothing
+  for (const std::string folder : {"lib", "bin"}) {
+    Pack p;
+    p.with("main.exe", exe({{"kernel32.dll", {"Sleep"}}})).with(folder + "/own.dll", dll({{"run", ""}})).with(folder + "/Qt/helper.exe", exe({{"own.dll", {"run"}}}));
+    for (const char* archive : {"/a.zip", "/library.zip", "/z.zip"}) p.with(folder + archive, bytes("PK\x03\x04"));
+    CHECK(only(check(p)).rule == Rule::otherFolder && only(check(p)).error == (folder == "bin"));
+  }
 }
 
 // Unreal packages have this library though nothing in them uses it.
@@ -1867,6 +1895,22 @@ static void unusedBoostPython() {
   late.with("Game/module.dll", dll({{"x", ""}}, {{"boost_python311-mt-x64.dll", {"init"}, true}}));
   CHECK(check(late).findings.size() == 1 && check(late).notChecked.empty());
 
+  // also when it uses other DLLs first or leaves out ".dll"
+  for (const char* name : {"boost_python311-mt-x64.dll", "boost_python311-mt-x64"}) {
+    Pack q = p;
+    q.with("Game/module.dll", dll({{"x", ""}}, {{"kernel32.dll", {"Sleep"}}, {name, {"init"}}}));
+    CHECK(check(q).findings.size() == 1 && check(q).notChecked.empty());
+  }
+
+  // a Python that is there is not missing, wherever it is and even if it is damaged
+  Pack next = p, elsewhere = p, damaged = p;
+  next.with("Game/python311.dll", dll({{"Py_Initialize", ""}}));
+  CHECK(check(next).findings.empty() && check(next).notChecked.empty());
+  elsewhere.with("Python/python311.dll", dll({{"Py_Initialize", ""}}));
+  CHECK(check(elsewhere).findings.empty() && has(textReport(check(elsewhere), {}, false), "\n  1 DLL: it uses DLLs from other folders") && textReport(check(elsewhere), {}, false).find("it lacks") == std::string::npos);
+  damaged.unread = {{"Game/python311.dll", "the zip file is damaged there"}};
+  CHECK(check(damaged).findings.empty() && textReport(check(damaged), {}, false).find("it lacks") == std::string::npos);
+
   // so does a program that needs it, and in a package without a program somebody else may
   CHECK(check(Pack().with("app.exe", exe({{"boost_python311-mt-x64.dll", {"init"}}})).with("boost_python311-mt-x64.dll", boost())).errors() == 1);
   CHECK(only(check(Pack().with("boost_python311-mt-x64.dll", boost()))).rule == Rule::missingDll);
@@ -1885,12 +1929,29 @@ static void sameForTheSameDlls() {
   CHECK(has(textReport(check(p), {}, false), "link the runtime into every file that needs it"));
   p.with("plugins/b.dll", dll({{"x", ""}}, {{"msvcp140.dll", {"y"}}, {"VCRUNTIME140.dll", {"memcpy"}}}));
   CHECK(has(textReport(check(p), {}, false), " plugins/a.dll needs it.\n  same for: plugins/b.dll\n"));
+  // it needs vcruntime140.dll too, written without ".dll" or because it passes a function on to it
+  p.with("plugins/c.dll", dll({{"x", ""}}, {{"msvcp140.dll", {"y"}}, {"vcruntime140", {"memcpy"}}}));
+  p.with("plugins/d.dll", dll({{"copy", "vcruntime140.memcpy"}, {"own", ""}}, {{"msvcp140.dll", {"y"}}}));
+  p.with("plugins/e.dll", dll({{"x", ""}}, {{"d.dll", {"copy"}}}));
+  CHECK(has(textReport(check(p), {}, false), " plugins/a.dll needs it.\n  same for: plugins/b.dll, plugins/c.dll and plugins/d.dll\n"));
+  p.with("plugins/f.dll", dll({{"wait", "kernel32.Sleep"}}, {{"msvcp140.dll", {"y"}}}));
+  CHECK(has(textReport(check(p), {}, false), "\n  same for: plugins/b.dll, plugins/c.dll and plugins/d.dll\n"));
+}
+
+// "how:" names the DLLs between the program and the missing one, so "same for" does not.
+static void sameForLeavesOutTheWay() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(has(textReport(check(p), {}, false), "\n  how: app.exe -> own.dll -> vcruntime140.dll\n") && textReport(check(p), {}, false).find("same for") == std::string::npos);
+  p.with("own2.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}}));
+  CHECK(has(textReport(check(p), {}, false), "\n  same for: own2.dll\n"));
 }
 
 int main() {
   programsOfCxFreeze();
   unusedBoostPython();
   sameForTheSameDlls();
+  sameForLeavesOutTheWay();
   pluginOfTheNearestProgram();
   listedForAnotherProcessor();
   cleanPackage();

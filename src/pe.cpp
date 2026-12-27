@@ -200,14 +200,13 @@ class Reader {
   // Not Windows but the program itself reads this table, when it first needs one of these DLLs. UPX packs it and leaves its old
   // address behind, where there is something else until the program runs.
   void delayedImports() {
-    const size_t imports = f_.imports.size(), nameBytes = nameBytes_, functionCount = functionCount_;
+    const size_t imports = f_.imports.size();
     std::vector<std::string> others;
     others.swap(f_.problems);
     readDelayedImports();
     others.swap(f_.problems);
     if (!others.empty() && isUnpackedLater(dirs_[kDelay].rva)) {
       f_.imports.resize(imports);
-      nameBytes_ = nameBytes, functionCount_ = functionCount;
       return;
     }
     for (std::string& p : others) problem(std::move(p));

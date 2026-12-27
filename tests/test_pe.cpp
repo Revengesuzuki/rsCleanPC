@@ -408,11 +408,40 @@ static void packedDelayLoads() {
     noName(f);
     complains(f, "an imported DLL has no readable name");
     CHECK(readPe(f).file.imports.empty());
+
+    // with two sections, only the one that has the table counts, from its first byte to its last page
+    b.gameData = 0x200;
+    const std::vector<uint8_t> two = b.build();
+    const size_t table = PeBuilder::kRaw + startOf(two, 13, is64) - place(PeBuilder::kBase + 0x1000);
+    for (uint32_t first : {0xE0000040u, 0x40000040u})
+      for (uint32_t second : {0xE0000040u, 0x40000040u}) {
+        std::vector<uint8_t> g = two;
+        PeBuilder::set32(g, flags, first), PeBuilder::set32(g, flags + 40, second);
+        PeBuilder::set32(g, table + 4, 0x7FFFFFFF);
+        const auto check = [&](bool ignored) {
+          if (ignored) CHECK(good(g).imports.size() == 1);
+          else CHECK(!readPe(g).file.problems.empty());
+        };
+        check(second == 0xE0000040u);
+        PeBuilder::set32(g, PeBuilder::kRaw + 4, 0x7FFFFFFF);  // a field that Windows does not read in the table that begins there
+        PeBuilder::set32(g, directory, PeBuilder::kBase + 0x1000);
+        check(second == 0xE0000040u);
+        PeBuilder::set32(g, directory, PeBuilder::kBase + 0x1000 - 32);
+        check(first == 0xE0000040u);
+      }
   }
+}
+
+// The table of sections is the last thing that has to be complete.
+static void cutInTheSections() {
+  const std::vector<uint8_t> v = PeBuilder{}.build();
+  for (size_t n = sectionAt(true); n < sectionAt(true) + 40; n++) CHECK(readPe(std::span(v).first(n)).status == PeStatus::damaged);
+  CHECK(readPe(std::span(v).first(sectionAt(true) + 40)).status == PeStatus::ok);
 }
 
 int main() {
   packedDelayLoads();
+  cutInTheSections();
   for (bool is64 : {true, false})
     for (bool packed : {true, false}) readsEverything(is64, packed);
   readsEverything(true, false, 0x5000);
