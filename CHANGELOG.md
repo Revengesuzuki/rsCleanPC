@@ -2,6 +2,23 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.12, 27 December 2026
+
+Exe, DLL, zip, settings and installer files were damaged on purpose in more than 2,900 ways, to see whether the report still says that everything is fine. This is corrected:
+
+- An exe or DLL that is empty or has only zeros, and an exe that is something else, such as the web page of a failed download, was a line under "not checked" with exit code 0. It could not be read, and that is exit code 2.
+- The same for a program or DLL that has its full size but only zeros from some place on, for one that was cut off after its first bytes, and for headers that Windows refuses, such as sections that do not follow each other.
+- Programs made with PyInstaller, single-file .NET programs, and installers made with Inno Setup or NSIS have most of their data behind the program. When that was cut off, the report did not notice.
+- A `vc_redist` that was cut off, damaged or replaced by a web page counted as an installer of the runtime. The report then had only a warning, or a note when a program runs it, although the runtime is missing.
+- `.runtimeconfig.json`, `.deps.json`, `.exe.config` and `.exe.manifest` files that end too early were read as far as they went.
+- In a zip, a program with a damaged first byte was taken for some other kind of file. The list of files could be longer than the end of the zip says, and then the last files were left out without a word. A file whose own header does not agree with the list is reported too, because other programs refuse to unpack it.
+
+Also changed:
+
+- An exe that is marked as a DLL is reported, because Windows does not start it.
+- The files that macOS adds to some zips, such as `._app.exe`, are ignored.
+- Large packages take about a third less time.
+
 ## 0.3.11, 27 December 2026
 
 The other 125 errors and warnings that 0.3.9 gives for those 533 releases were compared with the files, and 100 from 251 new releases. Three and one were wrong. This is corrected:
