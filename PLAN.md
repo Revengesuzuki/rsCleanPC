@@ -967,6 +967,41 @@ Two doubts came up while the script was written. They stay in the code for the m
 
 While Unreal Engine 5 was searched for, the names of the files in 957 zips over 60 MB from the first six days of April had been read. Two of them have `dxwebsetup.exe`, both visual novels with the same engine, and five have `UEPrereqSetup_x64.exe`. None of the 957 was checked with rscleanpc.
 
+Results for DirectX, 27 December. The file names of 34,327 zips could be read. 11,168 addresses no longer exist and 128 failed for other reasons. About 18,100 of the zips have Windows programs or DLLs, and nine have one of the two installers:
+
+- Two of the nine lack a DLL of the old DirectX. Both are visual novels made with Ren'Py, with the same `libGLESv2.dll` for x86, and the report already has only a warning there. The other seven do not need any such DLL, or no file in them says so. Two of them are collections of installers.
+- In the sample three of 275 releases lack such a DLL, and one of the three has the installer.
+- So it stays as it is. An author who brings `DXSETUP.exe` and gets an error for `d3dx9_43.dll` can use `--allow`.
+- 90 of the 98 Unreal releases in the list have the prerequisites installer, 87 of them `UEPrereqSetup_x64.exe`. None of the 17 in the sample needs the old DirectX, so what the program now knows about that installer changed no report there.
+
+Results for the lines under "not checked". The sample has 40 Unity, 17 Unreal, 38 Godot, 100 small-engine and 80 other releases, 275 in all with 11,466 Windows files. The Unity group was full at place 1,936 and the others at 227. All could be downloaded. 125 of the reports have 207 such lines:
+
+| What the line is about | Lines | Wrong |
+|---|---|---|
+| .NET files whose native calls are not followed | 79 | 7 |
+| API sets that rscleanpc does not know | 37 | 0 |
+| DLLs that use DLLs from other folders | 36 | 0 |
+| installers and archives that are not opened | 24 | 0 |
+| an installer of the runtime that a program names | 15 | 0 |
+| files that are named like programs and are none | 5 | 0 |
+| DLLs that a library for .NET Framework refers to | 4 | 1 |
+| settings that ask for a .NET runtime | 3 | 0 |
+| drivers | 2 | 0 |
+| files for another processor | 2 | 0 |
+
+- 8 of 207 are wrong, or 4%, so there is a second round. No line was missing.
+- The seven are the first doubt from above. Between 2 and 141 .NET files with native code were left out of the number. Most were compiled in advance and belong to .NET itself, in games made with MonoGame or Godot.
+- In the eighth, a package has the same program for .NET Framework 4.6.2, .NET 6 and .NET 8, each in a folder of its own. The libraries of the one for .NET 8 were taken for those of the one for .NET Framework, so eight DLLs were named that are part of .NET 8.
+- The second doubt could not be settled. Both drivers in the sample are drivers.
+- One zip came out of its workflow damaged. `Qt6Core.dll`, `Qt6Gui.dll` and three more cannot be unpacked. The report said so and still had five warnings that those DLLs are "not in the package". The only programs are damaged too, so the package was taken for a library, and a missing runtime was an error for its plugins.
+- The first version of the script took pefile's limit of 8,192 imported functions for the end of the table and missed DLLs in large Python modules of Qt. rscleanpc was right there.
+
+Nobody went through the errors and warnings of these 275 releases one by one.
+
+All of this is corrected, with a failing test first for each. The number has all .NET files, a program for .NET Framework gets the libraries below its own folder if there are any, and a damaged file counts as a file of the package. Of the 284 releases with the nine above, only the reports of these nine cases and of one more with a wrong number changed.
+
+Rule for a second round with this code, written down on 27 December and put into this repository with it before any of these releases was opened: the same list from place 8,001 to 16,000, the first 30 Unity, 30 Unreal, 30 Godot and 60 small-engine releases and the first 120 others. Several kinds of lines had fewer than five cases, and those about `.deps.json`, about DLLs that only hold data, about the program that a plugin needs and about the templates of setuptools had none. So the next 500 others up to place 16,000 are checked too, and only lines of a kind with fewer than five cases in both samples are read there. The script now also looks for each kind of line where the report has none, except for the installers of the runtime. Everything else is as above.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
