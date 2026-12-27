@@ -58,6 +58,13 @@ bool isContainer(std::string_view name) {
   return std::any_of(std::begin(kEndings), std::end(kEndings), [&](std::string_view e) { return name.ends_with(e); });
 }
 
+// Some packages have small texts with such a name. A tar file starts with the name of its first file, which can be anything.
+bool canBeContainer(std::string_view name, std::span<const uint8_t> start) {
+  if (start.size() < 2 || name.ends_with(".tar")) return true;
+  static constexpr std::string_view kStarts[] = {"PK", "7z", "Ra", "\xD0\xCF", "MS", "IS", "\x1F\x8B", "\xFD\x37", "BZ", "\x28\xB5"};  // MS and IS are cab files
+  return std::any_of(std::begin(kStarts), std::end(kStarts), [&](std::string_view s) { return uint8_t(s[0]) == start[0] && uint8_t(s[1]) == start[1]; });
+}
+
 }  // namespace
 
 bool isSettings(std::string_view name) { return isDotNetSettings(name) || name.ends_with(kManifestEnding); }
@@ -92,7 +99,7 @@ std::string printable(std::string name) {
   return name;
 }
 
-void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
+void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, std::span<const uint8_t> start) {
   const std::string path = printable(rawPath);
   const std::string low = lower(path);
   const size_t slash = low.rfind('/');
@@ -104,7 +111,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes) {
     const auto has = [&](const char* s) { return f.name.find(s) != std::string::npos; };
     const bool unreal = isUnrealInstaller(f.name);
     runtimeInstallers.push_back({path, 0, uint16_t(unreal ? 0 : has("arm64") ? 0xAA64 : has("x64") ? 0x8664 : has("x86") ? 0x14C : 0), unreal});
-  } else if (isContainer(f.name)) {
+  } else if (isContainer(f.name) && canBeContainer(f.name, start)) {
     containers.push_back(path);
   }
   if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, std::string(bytes.begin(), bytes.end())};
@@ -149,7 +156,7 @@ Package readFolder(const fs::path& folder) {
     in.read(start, 2);
     if (in.gcount() < 2 || ((start[0] != 'M' || start[1] != 'Z') && !isSettings(lower(name)))) {
       if (in.bad()) package.unread.push_back({printable(name), "the file cannot be read"});
-      package.add(name, {});
+      package.add(name, {}, std::span(reinterpret_cast<const uint8_t*>(start), 2));
       continue;
     }
     in.seekg(0, std::ios::end);

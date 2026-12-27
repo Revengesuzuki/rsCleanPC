@@ -132,7 +132,7 @@ class Checker {
     }
 
     if (const size_t n = onlyData_.size())
-      r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs that only hold data such as icons or texts, for example " : "a DLL that only holds data such as icons or texts: ") + onlyData_.begin()->first +
+      r_.notChecked.push_back((n > 1 ? std::to_string(n) + " DLLs in which nothing can be called, so they probably only hold data such as icons or texts, for example " : "a DLL in which nothing can be called, so it probably only holds data such as icons or texts: ") + onlyData_.begin()->first +
                               ". Reading that data works without " + onlyData_.begin()->second + ", which is missing. Loading the DLL like a normal one does not.");
     note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
