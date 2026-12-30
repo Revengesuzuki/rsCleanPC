@@ -1709,6 +1709,15 @@ static void dllsOfFrameworkPrograms() {
   CHECK(with("AssemblyResolve", {"costura.newtonsoft.json.dll.compressed"}) && with("AssemblyResolve", {"App.Json.ZIP"}) && with("AssemblyResolve", {}, stub + stub));
   CHECK(!with("AssemblyResolve", {"App.Form.resources", "App.icon.png"}) && !with("AssemblyResolve", {}, stub) && !with("", {"App.manual.zip"}) && !with("Click", {}, stub + stub));
 
+  // or in a zip whose name does not say so, as in a release of December 2026
+  const auto zipped = [](const std::string& name) { return "PK\x03\x04" + std::string(22, 'x') + char(name.size() % 256) + char(name.size() / 256) + std::string(2, '\0') + name; };
+  CHECK(with("AssemblyResolve", {"Bundle"}, zipped("readme.txt") + zipped("lib/Newtonsoft.Json.DLL") + zipped("page.html")) && with("AssemblyResolve", {"Bundle"}, zipped("a.exe")));
+  CHECK(!with("AssemblyResolve", {"Bundle"}, zipped("readme.txt") + "a.dll" + zipped("page.html")) && !with("Click", {"Bundle"}, zipped("a.dll")));
+  const std::string cut = zipped("abc.dll");
+  CHECK(with("AssemblyResolve", {"Bundle"}, zipped(std::string(300, 'a') + ".dll")) && !with("AssemblyResolve", {"Bundle"}, zipped(std::string(300, 'a') + ".dll").substr(0, 100)));
+  CHECK(!with("AssemblyResolve", {"Bundle"}, zipped("abc.dll.txt").substr(0, 37)));  // the name goes on behind the end
+  for (size_t size : {size_t(4), size_t(27), cut.size() - 1}) CHECK(!with("AssemblyResolve", {"Bundle"}, cut.substr(0, size)));
+
   // .NET 8 and the like have their own rule
   PeBuilder c = b;
   c.references = {"System.Runtime", "Newtonsoft.Json"};
