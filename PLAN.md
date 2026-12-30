@@ -1386,7 +1386,7 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 ## What is left for 1.0
 
-As of 31 December, nothing is left to do before 10 January except the release of 0.3.13. It waits on the branch `holes` for the job `start`, which has not run for it yet.
+As of 31 December, 0.3.13 is out, and nothing is left to do before 10 January.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.
