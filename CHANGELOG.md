@@ -2,6 +2,11 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.13, 31 December 2026
+
+- A program or DLL with a hole of zeros in the middle of its code is reported as damaged when the checksum in its header is wrong as well. That is exit code 2. Of 338 folders with such a file for which 0.3.12 gives exit code 0, it finds 39. Most of the others have no checksum, or the hole is not in the code.
+- None of 59,841 programs and DLLs in 3,716 releases that nobody damaged is reported by this.
+
 ## 0.3.12, 27 December 2026
 
 Exe, DLL, zip, settings and installer files were damaged on purpose in more than 2,800 ways, to see whether the report still says that everything is fine. This is corrected:

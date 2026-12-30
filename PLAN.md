@@ -1159,7 +1159,7 @@ What is left:
 
 - A web page in place of a DLL. Some packages have texts with such a name, so that stays a line under "not checked". If a program needs the DLL at its start, it is an error as before.
 - The 24 files that were cut and still get exit code 0 have everything that Windows loads. What is missing was looked up for each of them: it is a part of the signature or of the names for a debugger. A 25th was a program from an older PyInstaller, with another text in it than the newer ones have, and that is corrected. Programs from PyInstaller 3.6 cannot be told apart from cut ones.
-- A hole in the middle of a program. Windows does not notice it either until the code there runs. Only a zip, a signature or the checksum of NSIS shows it.
+- A hole in the middle of a program. Windows does not notice it either until the code there runs. See "A hole in the middle" below for what 0.3.13 finds.
 - In the header: tables that are switched off, sections without their data, and processors that are not supported, which the report names under "not checked".
 - In a zip: damage in files that are no programs, and changes that 7-Zip and unzip do not mind.
 
@@ -1247,6 +1247,25 @@ A wrong checksum becomes evidence when there is a hole as well: the checksum is 
 
 A rule without the checksum would find more. 64 KB of zeros in that section, in a file whose checksum is 0 or wrong, are 130 of the 338. But undamaged files have up to 61,440 zeros there, so it would work for a hole of exactly this size and little else. It is left out.
 
+### The narrower rule on new releases
+
+The list comes from GH Archive, from 13 July to 23 August 2026, made like the one of the sample before. No repository of the 2,500 releases is in it. It was fetched in two parts, because the first three weeks had only 405 releases that could be downloaded. The seed is 20270117 for both, and the SHA-256 sums of the addresses begin with `7bbcddbc457a7a54` and `0ad33318401687c5`. 1,216 releases were downloaded.
+
+| | made from | new |
+|---|---|---|
+| releases | 2,500 | 1,216 |
+| programs and DLLs | 41,162 | 18,679 |
+| with a wrong checksum | 246 | 127 |
+| reported by the rule | 0 | 0 |
+| folders with a hole, missed by 0.3.12 | 338 of 400 | 326 of 400 |
+| found by the rule | 39 | 49 |
+
+- 0.3.12 and 0.3.13 give the same report and exit code for all 3,716 releases.
+- No case in 1,216 releases means a true rate of up to 0.25% (one-sided 95% limit).
+- The 14 large zips take 39.1 s, and 40.5 s with 0.3.12 on the same day, which is no difference. The most memory is the same, 1,416 MB. The checksum is only computed when there is a hole.
+
+All three points are met, so the rule is in 0.3.13. 299 of the 400 folders still get exit code 0. In most of them the file has no checksum, or the hole is in the data and not in the code. Zeros are normal in data: 53 undamaged files with a wrong checksum have 64 KB or more of them somewhere.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1313,11 +1332,13 @@ For 0.3.10 the script went over the new lines again, on 27 December: 325 changes
 
 For 0.3.12 it was 1,449 changes in the new lines of the readers, 1,380 of which could be built. 172 were not noticed at first. About a dozen of them showed something that no test tried, such as a program for DOS, a DLL that has the mark of a .NET program in it, a signature after the list of a zip, or UTF-16 with the bytes the other way round. There are tests for these now. Three conditions were not needed and are gone. Most of the others are about speed, about a byte more or less in places where that makes no difference, or about the order of bytes on processors that this was never built for.
 
+For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at first. One showed a condition that was not needed, two showed missing tests, and the last three make no difference in files that Windows starts. libFuzzer ran 1.3 million times on the program reader, with holes and wrong checksums among its first files. Nothing crashed.
+
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
 ## What is left for 1.0
 
-As of 27 December, nothing is left to do before 10 January. Damaged files, the README from the start and the time for large packages were the last three points, and their results are in 0.3.12.
+As of 31 December, nothing is left to do before 10 January. The hole in the middle of a program was the last point, and what can be done about it is in 0.3.13.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
