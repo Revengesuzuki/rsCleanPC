@@ -45,15 +45,23 @@ class Reader {
     hybrid();
     relocations();
     entryPoint();
+    hole();
     return {PeStatus::ok, std::move(f_)};
   }
 
   // Only signed files, because many others have a wrong checksum.
   bool isChangedSinceSigning() {
+    if (read().status != PeStatus::ok || !dirs_[kSignature].rva) return false;
+    // the one directory entry with a place in the file and not in memory
+    return uint64_t(dirs_[kSignature].rva) + dirs_[kSignature].size > b_.size() || hasWrongChecksum();
+  }
+
+ private:
+  // False when it has none.
+  bool hasWrongChecksum() const {
     uint32_t pe = 0, checksum = 0;
-    if (read().status != PeStatus::ok || !dirs_[kSignature].rva || !at(0x3C, pe)) return false;
-    const uint64_t place = uint64_t(pe) + 24 + 64;  // the one directory entry with a place in the file and not in memory
-    if (uint64_t(dirs_[kSignature].rva) + dirs_[kSignature].size > b_.size()) return true;
+    if (!at(0x3C, pe)) return false;
+    const uint64_t place = uint64_t(pe) + 24 + 64;
     if (!at(place, checksum) || !checksum) return false;
     uint64_t sum = 0;
     for (size_t i = 0; i < b_.size(); i += 2)
@@ -62,7 +70,6 @@ class Reader {
     return uint32_t(sum + b_.size()) != checksum;
   }
 
- private:
   // Or for 16-bit Windows or OS/2, where another signature stands in the same place.
   bool isForDos(uint16_t signature) const {
     if (signature == 0x454E || signature == 0x454C || signature == 0x584C) return true;  // NE, LE and LX
@@ -328,6 +335,20 @@ class Reader {
   void entryPoint() {
     const uint64_t o = start_ ? offset(start_) : kNowhere;
     if (o < b_.size() && b_.size() - o >= 16 && std::all_of(b_.begin() + ptrdiff_t(o), b_.begin() + ptrdiff_t(o + 16), [](uint8_t b) { return !b; })) problem("there are only zeros where it starts");
+  }
+
+  // A part that was never written, in whole blocks of a disk. Windows starts the program all the same, until the code there runs.
+  // Some tools leave such blocks in good files, and others change a file without a new checksum, so neither says anything alone.
+  void hole() {
+    constexpr uint64_t kBlock = 4096;
+    auto s = std::find_if(sections_.begin(), sections_.end(), [&](const Section& x) { return start_ >= x.address && start_ - x.address < span(x); });
+    if (s == sections_.end()) return;
+    const uint64_t end = std::min<uint64_t>(b_.size(), uint64_t(s->rawOffset) + (s->virtualSize ? std::min(s->rawSize, s->virtualSize) : s->rawSize));
+    for (uint64_t o = (uint64_t(s->rawOffset) + kBlock - 1) / kBlock * kBlock; o + kBlock <= end; o += kBlock)
+      if (std::all_of(b_.begin() + ptrdiff_t(o), b_.begin() + ptrdiff_t(o + kBlock), [](uint8_t b) { return !b; })) {
+        if (hasWrongChecksum()) problem("there is a hole in its code, and its checksum is wrong");
+        return;
+      }
   }
 
   // Resources are a tree of type, name and language. Only the first version block and manifest matter.
