@@ -6,6 +6,7 @@ Versions before 0.2.0 are also described in their releases. How each number was 
 
 - A program or DLL with a hole of zeros in the middle of its code is reported as damaged when the checksum in its header is wrong as well. That is exit code 2. Of 338 folders with such a file for which 0.3.12 gives exit code 0, it finds 39. Most of the others have no checksum, or the hole is not in the code.
 - None of 59,841 programs and DLLs in 3,716 releases that nobody damaged is reported by this.
+- A program for .NET Framework that has its DLLs inside in a zip got a warning that they are missing, unless the name of the zip said what it is.
 
 ## 0.3.12, 27 December 2026
 

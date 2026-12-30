@@ -1291,6 +1291,29 @@ The limits:
 
 Every mistake gets a failing test before it is fixed, also when the limits are kept. A mistake that is fixed still counts for 0.3.13.
 
+### Results
+
+The first 286 addresses of the list were looked at. 24 no longer existed, 112 zips have no exe and no DLL, and the other 150 were all downloaded. Eleven of them had another size than in the list, so somebody had replaced them since. They were taken as they are now.
+
+| | |
+|---|---|
+| releases | 150 |
+| exit code 0, 1 and 2 | 107, 36 and 7 |
+| releases with an error | 36 |
+| releases with a wrong error | 0 |
+| releases with a warning | 24 |
+| releases with a wrong warning | 1 |
+| releases with a wrong "could not be read" | 0 |
+| releases with a missed DLL | 0 |
+
+- All 36 errors are about a missing Visual C++ runtime. pefile finds each import, and none of the packages has the DLLs or their installer.
+- The wrong warning is one of 32. A program for .NET Framework was said to lack two DLLs. It has them inside, in a zip that is a resource with the name `Bundle`, and loads them from there. The rule for such programs looked at the names of the resources and for a second program that is not compressed. It looks for a zip with an exe or a DLL in it now, under any name. A test showed the mistake first, and the reports for the other 149 releases stay the same.
+- Seven times the exit code is 2. One zip uses LZMA, one is encrypted, and five have only .NET DLLs, for which the report says that there is nothing to check.
+- The second script looked at 321 programs and found 149 cases where one lacks a DLL at its start. The report names all of them. It named 12 more that Windows 10 22H2 has and the list of delvewheel does not, such as `combase.dll`, `dcomp.dll` and `icuuc.dll`. It also said that functions were missing in DLLs of Qt and in one other, because pefile stops reading a long list of exports. A third reader found every one of them.
+- That script does not look at what .NET programs refer to. Another one with dnfile did, for all programs in the 47 packages with .NET files. It found nothing that the report does not have.
+
+All four limits are kept. No case in 150 releases means a true rate of up to 2.0% (one-sided 95% limit), so this says less than the 300 releases for 0.3.4 did.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1363,7 +1386,7 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 ## What is left for 1.0
 
-As of 31 December, nothing is left to do before 10 January. The hole in the middle of a program was the last point, and what can be done about it is in 0.3.13.
+As of 31 December, nothing is left to do before 10 January except the release of 0.3.13. It waits on the branch `holes` for the job `start`, which has not run for it yet.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.

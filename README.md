@@ -121,6 +121,8 @@ For version 0.3.10 I took the same 533 releases, for which 0.3.9 has 245 errors 
 
 For version 0.3.11 I read the other 125 too. Three were wrong, and 0.3.10 had already corrected two of them. The third was the error about cx_Freeze again, which came back when another program in the package lacks the same DLL. Then I took 251 more releases from the same months. They have 126 errors and warnings, and I read 100 of them. One was wrong. A game made with Unreal Engine had two installers of the runtime next to each other, and the report said that nothing runs them, though the game offers to run the second one. All of this is fixed.
 
+For version 0.3.13 I took 150 releases from the last week of December 2026. 36 have an error, all because of the Visual C++ runtime, and none of these was wrong. One of 32 warnings was, about a .NET program that has its DLLs inside in a zip. That is fixed. A second program found no missing DLL that the report did not have.
+
 I compared the errors with a second list of Windows DLLs and a second program that reads the files. [PLAN.md](PLAN.md) has the details, and a comparison with two similar tools.
 
 If you get an error for a program that does start on a new Windows, please open an issue with the report and a link to the release.
