@@ -406,9 +406,17 @@ bool bringsDlls(std::span<const uint8_t> exe, const DotNetNames& names) {
     const std::string name = lower(r);
     if (std::any_of(std::begin(kParts), std::end(kParts), [&](std::string_view part) { return name.find(part) != std::string::npos; })) return true;
   }
+  const std::string_view all(reinterpret_cast<const char*>(exe.data()), exe.size());
+  // a zip under any name; the name of each file in it is not compressed
+  for (size_t at = 0; (at = all.find("PK\x03\x04", at)) != std::string_view::npos; at += 4) {
+    const std::string_view header = all.substr(at, 30);
+    if (header.size() < 30) break;
+    const size_t length = uint8_t(header[26]) | uint8_t(header[27]) << 8;
+    const std::string name = lower(all.substr(at + 30, length));
+    if (name.size() == length && (name.ends_with(".dll") || name.ends_with(".exe"))) return true;
+  }
   // every program begins with this sentence, so a second one belongs to a DLL inside
   static constexpr std::string_view kStart = "This program cannot be run";
-  const std::string_view all(reinterpret_cast<const char*>(exe.data()), exe.size());
   const std::boyer_moore_horspool_searcher search(kStart.begin(), kStart.end());
   const auto first = std::search(all.begin(), all.end(), search);
   return first != all.end() && std::search(first + 1, all.end(), search) != all.end();

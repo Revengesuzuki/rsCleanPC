@@ -568,26 +568,81 @@ static void programsForDos() {
   }
 }
 
+constexpr size_t kChecksum = kOptional + 64;
+
+static std::vector<uint8_t> withChecksum(std::vector<uint8_t> f) {
+  uint32_t sum = 0;
+  PeBuilder::set32(f, kChecksum, 0);
+  for (size_t i = 0; i < f.size(); i++) {
+    sum += uint32_t(f[i]) << (i % 2 * 8);
+    sum = (sum & 0xFFFF) + (sum >> 16);
+  }
+  PeBuilder::set32(f, kChecksum, sum + uint32_t(f.size()));
+  return f;
+}
+
+// Zeros in the middle of the code, which Windows does not notice either.
+static void holes() {
+  const std::string hole = "there is a hole in its code, and its checksum is wrong";
+  const auto zeros = [](std::vector<uint8_t> f, size_t from, size_t count) {
+    std::fill_n(f.begin() + ptrdiff_t(from), count, uint8_t(0));
+    return f;
+  };
+  for (bool is64 : {true, false}) {
+    PeBuilder b;
+    b.is64 = is64, b.dlls = {{"a.dll", {"f"}}}, b.code = 0x5000;
+    std::vector<uint8_t> v = b.build();
+    std::fill(v.end() - 0x4F00, v.end(), uint8_t(0x90));
+    v = withChecksum(v);
+    good(v);
+    complains(zeros(v, 0x2000, 0x1000), hole);
+    complains(zeros(v, 0x3000, 0x2000), hole);
+    complains(zeros(v, 0x1801, 0x1FFE), hole);  // one whole block in it
+    good(zeros(v, 0x2000, 0xFFF));
+    good(zeros(v, 0x2001, 0x1FFE));  // of no block everything
+    good(zeros(v, v.size() - 0x3FF, 0x3FF));
+    good(withChecksum(zeros(v, 0x2000, 0x1000)));  // it was made like that
+    std::vector<uint8_t> f = zeros(v, 0x2000, 0x1000);
+    PeBuilder::set32(f, kChecksum, 0);
+    good(f);  // nothing to compare
+    f = v;
+    f[0x2000] ^= 1;
+    good(f);  // a wrong checksum alone is common
+    f = zeros(v, 0x2000, 0x1000);
+    PeBuilder::set32(f, kOptional + 16, 0);
+    good(f);  // no code of its own
+    // what lies behind the part that Windows loads
+    f = zeros(v, 0x3000, 0x1000);
+    const size_t section = kOptional + (is64 ? 240 : 224);
+    PeBuilder::set32(f, section + 8, 0x3000 - 0x400 + 0xFFF);
+    PeBuilder::setImageSize(f);
+    good(f);
+    PeBuilder::set32(f, section + 8, 0x3000 - 0x400 + 0x1000);
+    PeBuilder::setImageSize(f);
+    complains(f, hole);
+    PeBuilder::set32(f, section + 8, 0);  // then only the size in the file counts
+    PeBuilder::setImageSize(f);
+    complains(f, hole);
+    // and what lies behind the section
+    f = v;
+    f.resize(f.size() + 0x3000);
+    good(f);
+    PeBuilder::set32(f, section + 8, 0x9000);
+    PeBuilder::setImageSize(f);
+    good(f);
+  }
+}
+
 static void signedFiles() {
   PeBuilder b;
   b.dlls = {{"a.dll", {"f"}}};
   std::vector<uint8_t> v = b.build();
   v.resize((v.size() + 7) / 8 * 8);
-  const size_t end = v.size(), checksum = kOptional + 64;
+  const size_t end = v.size(), checksum = kChecksum;
   v.insert(v.end(), 15, 's');
   CHECK(!isChangedSinceSigning(v));  // not signed
   PeBuilder::set32(v, tableAt(true) + 4 * 8, uint32_t(end)), PeBuilder::set32(v, tableAt(true) + 4 * 8 + 4, 15);
   CHECK(!isChangedSinceSigning(v));  // without a checksum
-  const auto withChecksum = [&](std::vector<uint8_t> f) {
-    uint32_t sum = 0;
-    PeBuilder::set32(f, checksum, 0);
-    for (size_t i = 0; i < f.size(); i++) {
-      sum += uint32_t(f[i]) << (i % 2 * 8);
-      sum = (sum & 0xFFFF) + (sum >> 16);
-    }
-    PeBuilder::set32(f, checksum, sum + uint32_t(f.size()));
-    return f;
-  };
   v = withChecksum(v);
   CHECK(!isChangedSinceSigning(v));
   for (size_t at : {size_t(0x30), checksum, checksum + 4, end - 1, v.size() - 1}) {
@@ -615,6 +670,7 @@ int main() {
   headersThatWindowsRefuses();
   zerosAtTheEnd();
   signedFiles();
+  holes();
   programsForDos();
   packedDelayLoads();
   cutInTheSections();

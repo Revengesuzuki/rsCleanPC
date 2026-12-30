@@ -2,6 +2,12 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.13, 31 December 2026
+
+- A program or DLL with a hole of zeros in the middle of its code is reported as damaged when the checksum in its header is wrong as well. That is exit code 2. Of 338 folders with such a file for which 0.3.12 gives exit code 0, it finds 39. Most of the others have no checksum, or the hole is not in the code.
+- None of 59,841 programs and DLLs in 3,716 releases that nobody damaged is reported by this.
+- A program for .NET Framework that has its DLLs inside in a zip got a warning that they are missing, unless the name of the zip said what it is.
+
 ## 0.3.12, 27 December 2026
 
 Exe, DLL, zip, settings and installer files were damaged on purpose in more than 2,800 ways, to see whether the report still says that everything is fine. This is corrected:
@@ -150,7 +156,7 @@ New:
 Fixed:
 
 - A program or DLL over 2 GB in a folder was read into memory as a whole. It is named as not read now, as in a zip.
-- A damaged version block ended the check with exit code 2. Windows ignores it, and now rsCleanPC does too, except in a Visual C++ runtime. Five of 100 .NET releases had such a file, from the Python package clr_loader.
+- A damaged version block ended the check with exit code 2. Windows ignores it, and now rsCleanPC does too, except in a Visual C++ runtime. Five of 100 .NET releases had such a file, from a Python package.
 - When a DLL that is needed later lacks a function, the report could say that Windows has its own copy of it, which was not true.
 - A package with nothing but .NET DLLs was said to have no DLL that could be read. The report says now that such DLLs need a program to be checked.
 - A missing `microsoft.windowsappruntime.dll` is said to come with the Windows App Runtime.
