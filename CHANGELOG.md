@@ -155,7 +155,7 @@ New:
 Fixed:
 
 - A program or DLL over 2 GB in a folder was read into memory as a whole. It is named as not read now, as in a zip.
-- A damaged version block ended the check with exit code 2. Windows ignores it, and now rsCleanPC does too, except in a Visual C++ runtime. Five of 100 .NET releases had such a file, from the Python package clr_loader.
+- A damaged version block ended the check with exit code 2. Windows ignores it, and now rsCleanPC does too, except in a Visual C++ runtime. Five of 100 .NET releases had such a file, from a Python package.
 - When a DLL that is needed later lacks a function, the report could say that Windows has its own copy of it, which was not true.
 - A package with nothing but .NET DLLs was said to have no DLL that could be read. The report says now that such DLLs need a program to be checked.
 - A missing `microsoft.windowsappruntime.dll` is said to come with the Windows App Runtime.

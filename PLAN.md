@@ -10,12 +10,12 @@ Will your Windows build start on a PC that has never seen Visual Studio?
 
 Go, with a narrow scope. No maintained tool was found that reads a whole release folder on Linux, knows which DLLs a clean Windows has, fails the build when the Visual C++ runtime is missing, and compares runtime versions.
 
-Two small tools from December 2026 come close. They were run on the same releases, see "Comparison with the two closest tools" below.
+Two small tools from December 2026 come close. They are called A and B here, because what follows is about their mistakes too. They were run on the same releases, see "Comparison with the two closest tools" below.
 
 | Tool | What it covers | What it leaves open |
 |---|---|---|
-| steam-release-doctor | Whole folder, runs on Linux, exit code 1, has an Action | A missing Visual C++ runtime is information only and a debug runtime is a warning. No runtime version check. Made for Steam builds. |
-| PEDep | Static, exit code 1 | Takes named files, not a folder. On Windows it also looks in the current PC's System32. No runtime version check. |
+| tool A | Whole folder, runs on Linux, exit code 1, has an Action | A missing Visual C++ runtime is information only and a debug runtime is a warning. No runtime version check. Made for Steam builds. |
+| tool B | Static, exit code 1 | Takes named files, not a folder. On Windows it also looks in the current PC's System32. No runtime version check. |
 | delvewheel | Good Windows DLL list, "runtime too old" rule | Python wheels only. |
 | dependency_runner | Runs on Linux | Needs a copy of a real Windows folder. No failing exit code found. |
 | checkdll, dll-resolution-explainer, WinDepends | Inspect the current PC | A developer's PC already has the missing file. |
@@ -96,9 +96,9 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
-3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. steam-release-doctor and PEDep were run on the same releases, also on 25 December.
+3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Tools A and B were run on the same releases, also on 25 December.
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
-5. Open, on 10 January 2027: look at new versions of steam-release-doctor and PEDep, run them on the same releases if they changed, and write the result here.
+5. Open, on 10 January 2027: look at new versions of tools A and B, run them on the same releases if they changed, and write the result here.
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
@@ -159,7 +159,7 @@ Results of step 3, 25 December:
 - 15 Python packages for Windows from PyPI, which are zip files of up to 82 MB, gave the same report when read as a zip and as a folder unpacked by Python. The slowest took 1.3 seconds.
 - Five minutes of libFuzzer on two cores (12.1 million runs) with the address and undefined behaviour sanitizers found no crash or hang in the zip reader.
 - Installers made with Inno Setup or NSIS, MSI files and nested archives are named as not read. Other kinds of setup programs are not recognised and are checked like any program.
-- The Action builds from source, because a downloaded program would have to be trusted separately. The example from the README ran with the published `v0.1.1` and `v0.1.3`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`, tried again after every release). That was a workflow of this repository. Using the Action from another one has to be tried when the repository is public.
+- The Action builds from source, because a downloaded program would have to be trusted separately. The example from the README ran with the published `v0.1.1` and `v0.1.3`: it passed the good zip and stopped at the bad one (job `readme` in `windows.yml`, tried again after every release). That was a workflow of this repository. The repository is public since 31 December, but the Action was not used from another one yet.
 - Python packages show many errors for DLLs that Python itself provides. They are not what this tool is for.
 
 Results of the runtime version rule, 25 December:
@@ -211,11 +211,11 @@ A Qt program without `qwindows.dll` is a new warning. Under Wine, Qt Linguist wi
 
 ## Comparison with the two closest tools
 
-Done on 25 December with steam-release-doctor 1.7.0 (commit cc03880) and PEDep 0.2.0 (commit 4246dc6), on Linux. The 150 releases of the trial were drawn again from the same Scoop commits with the same seed and downloaded again. The same 142 could be analysed, with the same 2,325 files, and rscleanpc gave the same 30 releases with errors as before.
+Done on 25 December with tool A in version 1.7.0 (commit cc03880) and tool B in version 0.2.0 (commit 4246dc6), on Linux. The 150 releases of the trial were drawn again from the same Scoop commits with the same seed and downloaded again. The same 142 could be analysed, with the same 2,325 files, and rscleanpc gave the same 30 releases with errors as before.
 
-steam-release-doctor got the unpacked folder, and only its findings about DLLs count here. It also looks for passwords, Steam files and other things, which is not compared. PEDep takes single files, so it got every exe of a release, or every DLL if there was no exe. The one release it misses has a program without the ending .exe, which it was not given.
+Tool A got the unpacked folder, and only its findings about DLLs count here. It also looks for passwords, Steam files and other things, which is not compared. Tool B takes single files, so it got every exe of a release, or every DLL if there was no exe. The one release it misses has a program without the ending .exe, which it was not given.
 
-| | rscleanpc | steam-release-doctor | PEDep |
+| | rscleanpc | tool A | tool B |
 |---|---|---|---|
 | **First sample, 30 releases with a program that lacks a DLL** | | | |
 | names every missing DLL, as an error | 30 | 2 | 30 |
@@ -233,9 +233,9 @@ The numbers for rscleanpc are from 0.1.3. It was adjusted on both samples, so it
 What this means, without making it look better than it is:
 
 - Both tools find nearly the same programs. Nobody needs rscleanpc to learn that `vcruntime140.dll` is imported and not in the package.
-- PEDep fails almost every release on Linux, because it reports `kernel32.dll` and other parts of Windows as missing there. On Windows it uses the DLLs of the PC it runs on. A small test with a stand-in for that folder showed that a runtime on that PC turns the error into a warning with exit code 0, and developer PCs and GitHub's Windows runners have it.
-- If every DLL that Windows has is taken out of PEDep's output, it finds the same releases and has no false alarm. It then also fails 1 and 7 releases for which rscleanpc only warns. So on a Windows PC without the runtime it would do this job about as well. If it learns which DLLs Windows has, this project has little left that is special. With its own shorter list taken out, 21 and 31 of the other releases still fail.
-- steam-release-doctor calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
+- Tool B fails almost every release on Linux, because it reports `kernel32.dll` and other parts of Windows as missing there. On Windows it uses the DLLs of the PC it runs on. A small test with a stand-in for that folder showed that a runtime on that PC turns the error into a warning with exit code 0, and developer PCs and GitHub's Windows runners have it.
+- If every DLL that Windows has is taken out of the output of tool B, it finds the same releases and has no false alarm. It then also fails 1 and 7 releases for which rscleanpc only warns. So on a Windows PC without the runtime it would do this job about as well. If it learns which DLLs Windows has, this project has little left that is special. With its own shorter list taken out, 21 and 31 of the other releases still fail.
+- Tool A calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
 - What only rscleanpc has is the list of what each Windows version contains, an exit code that can be used on any machine, the runtime version rules and reading zip files.
 
 Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Look at both again on 10 January, because both are new and change quickly.
@@ -1182,7 +1182,7 @@ All 18 programs made with NSIS or Inno Setup in the first 1,300 releases have th
 
 Then both versions ran on 2,514 releases, 14 of them zips from 287 to 711 MB. Six reports differ:
 
-- `rskm.exe` is a program for Linux with the name of one for Windows. That was a line under "not checked" and is exit code 2 now, which is right.
+- One file is a program for Linux with the name of one for Windows. That was a line under "not checked" and is exit code 2 now, which is right.
 - Four packages have files such as `._app.exe` that macOS adds, and these are no longer counted.
 - One was a false alarm of the new code. The package brings PyInstaller itself, which has its start program four times without anything behind it. A test failed first, and these are left out now.
 
@@ -1266,6 +1266,31 @@ The list comes from GH Archive, from 13 July to 23 August 2026, made like the on
 
 All three points are met, so the rule is in 0.3.13. 299 of the 400 folders still get exit code 0. In most of them the file has no checksum, or the hole is in the data and not in the code. Zeros are normal in data: 53 undamaged files with a wrong checksum have 64 KB or more of them somewhere.
 
+## A blind round for 0.3.13
+
+### The rule
+
+Written on 31 December, before any of these releases was downloaded.
+
+- The question is how often 0.3.13 (commit 76d529bf of the branch `holes`) is wrong on releases that did not exist when its rules were written, and what it misses in them.
+- The list comes from GH Archive, from 25 December to 30 December 2026, 21:59 UTC. Every earlier sample ends on 24 December or before, so no release was in one. An earlier release of the same project may have been. To make that rare, repositories are left out that are in Scoop's Main or Extras or in winget on 31 December, or that had a release with a zip from 1 June to 23 August, the months from which the last samples came.
+- One zip for each repository, from its newest release, chosen and sorted as for the last samples, up to 300 MB. Shuffled by Python's `random` with seed 20270118. That gives 4,185 addresses, and the SHA-256 of the list, one address in each line, is `fcdda1856e9c8f18bd980adf2ad6b9c2ad0521a6db6e3de4bc03088223705ba0`.
+- The first 150 that have an exe or a DLL are taken. A download that fails is counted and not replaced. If fewer than 100 can be analysed, the sample goes on until there are 100.
+- Every zip is checked without any option. Nothing is started.
+- An error is wrong if the DLL is not imported at the start, or is in the package where Windows finds it, or is part of Windows. A warning is wrong if what it says is not true of the files. "Could not be read" is wrong for a sound file. Each one is checked with pefile and the list of delvewheel, and where that does not settle it by reading the files.
+- Missed is counted on its own: a DLL that a program needs at its start, that is not where Windows finds it and not part of Windows, and that the report does not name in an error or a warning. A second script that shares no code with rscleanpc looks for these in every program.
+
+The limits:
+
+| | too many |
+|---|---|
+| releases with a wrong error | more than 1 in 50 |
+| releases with a wrong "could not be read" | more than 1 in 50 |
+| releases with a missed DLL | more than 1 in 50 |
+| releases with a wrong warning | more than 1 in 10 |
+
+Every mistake gets a failing test before it is fixed, also when the limits are kept. A mistake that is fixed still counts for 0.3.13.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1341,7 +1366,7 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 As of 31 December, nothing is left to do before 10 January. The hole in the middle of a program was the last point, and what can be done about it is in 0.3.13.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
-- The Action was only used in workflows of this repository. Using it from another one can be tried when the repository is public.
+- The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.
 - Look again whether Winbindex has install images of Windows 11 26H1 or 26H2, and make the list again if it does.
 - Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
 
@@ -1382,7 +1407,7 @@ Results of 0.1.11, 26 December. The 60th arm64 release was at place 74 of its li
 | nothing to check, because there are only .NET DLLs | 0 | 0 | 20 |
 
 - For an arm64 release the first run nearly always ended with exit code 2, which stops a build. That is a failure, and it hides real problems: in 11 of the 60 a program or DLL needs the Visual C++ runtime, and the package does not have it. So arm64 is supported now, see the next section.
-- Five .NET releases have a DLL of clr_loader, a Python package, whose version block lies at a wrong address. Windows does not care about it. Only the version of a Visual C++ runtime is ever used, so only there it is still a reason to stop. The sixth zip uses LZMA, which the README names as not supported.
+- Five .NET releases have a DLL from a Python package whose version block lies at a wrong address. Windows does not care about it. Only the version of a Visual C++ runtime is ever used, so only there it is still a reason to stop. The sixth zip uses LZMA, which the README names as not supported.
 - The wrong warning in the arm64 group was found only in the second round, see there.
 - The one in the dotnet group was right about the missing functions, but it said that Windows has its own copy of `libglib-2.0-0.dll`. That sentence belongs to DLLs that Windows really has.
 - 20 of the 100 are plugins without a program. The report said that no DLL could be read, which was not true. It says now that a .NET DLL needs a program to be checked, and it still ends with exit code 2, because nothing was checked.
@@ -1473,7 +1498,7 @@ Limits: single-file programs from .NET Core 3 are not recognised, and only the n
 
 ## When to stop
 
-- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. PEDep would if it knew what Windows contains.
+- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. Tool B would if it knew what Windows contains.
 - If more than 1 in 50 releases in the second or third sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
 
 ## Known limits
