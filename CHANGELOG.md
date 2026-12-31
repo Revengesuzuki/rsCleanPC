@@ -9,6 +9,8 @@ Versions before 0.2.0 are also described in their releases. How each number was 
 - A new line near the end names the oldest Windows that has everything the programs load at start, and what the version before it lacks.
 - There is a warning when the Windows given with `--windows` lacks a function or a whole API set that is needed at start. With `--fail-on-warnings` such a release ends with 1 now.
 - The list of API sets is newer and has 175 more names. Some releases had a line under "not checked" because of a name that was not in the old one.
+- The DLLs of a debug build that are in the package are followed like all others. Before, a program could end with 0 although one of these DLLs lacked another one, or a function.
+- A folder and a zip with the same files give the same report. In a folder, a program with the name of an `.msi` installer of the runtime counted as that installer, one with the name of an archive was listed as one, and a file of one byte could be read in another way than in a zip.
 
 ## 0.3.15, 31 December 2026
 

@@ -1653,6 +1653,20 @@ The files of the 534 zips were gone, and their order could not be made again. So
 
 One case stays as it is. A DLL that only versions older than the supported ones had is an error, and the line about the oldest Windows does not count it.
 
+The thirteenth audit read the source, `action.yml` and the workflows, and for the first time the parts of `test_check`, `test_effort` and `test_hostile` that nobody had read. Three kinds of random packages were compared in two ways as well, and those found two of the three mistakes. Each has a test that failed first:
+
+- What a DLL of the debug runtime needs itself was not looked at when it is in the package. When `vcruntime140d.dll` is there and `ucrtbased.dll` is not, a program that imports only the first one had a warning and exit code 0. A real debug build imports both, and then there was an error already. In 60,000 random packages a plain loader disagreed 756 times, and in 100,000 with the new code never.
+- The same files could give another report in a folder than in a zip. A program with the name `vc_redist.x64.msi` counted as an installer in a folder, one with the name of an archive was listed as an archive, and files of one byte were read in another way. That was so for 1,511 of 4,000 random packages, 60 of them with another exit code, and for none of 6,000 now.
+- When a program needs an API set that is not in the list, the line about the oldest Windows said 1607 all the same. It is left out now, and the set is named under "not checked" as before.
+
+The oldest Windows was also compared for 200,000 random packages with one program that imports everything itself. Six differ, all because of the DLL case that the twelfth audit left as it is.
+
+With the corrected code all 20 tests passed with the sanitizers. `tests/audit.py` (seed 1919), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and `fuzz_package` ran 60,000 rounds with seed 1919. The three lists are sorted and have no impossible values. The jobs `start` (run 111) and `arm64` (run 112) passed with commit fc217da.
+
+libFuzzer ran nine minutes on each reader and found nothing, but without files to start from it hardly gets past the headers: it reached 81 places in the reader of programs and 382 in that of zips. With 140 small programs and 107 zips to start from it reached more than 1,200 and 5,500, and nine more minutes on each found nothing either. The next audits start with such files.
+
+Not read in this round: `tools`, `tests/start/advice.ps1` and `damaged.ps1`, `command.cmake`, `action.sh`, most of `audit.py`, the second half of `reports.txt`, and the unit tests that the twelfth audit had read. The real releases were not checked again.
+
 The count of clean audits is zero.
 
 Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
