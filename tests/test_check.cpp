@@ -364,6 +364,22 @@ static void debugBuild() {
   // with all of them the program starts, but nobody may ship them
   p.with("vcruntime140d.dll", dll({{"x", ""}}));
   CHECK(only(check(p)).rule == Rule::debugRuntime && !only(check(p)).error);
+
+  // what such a DLL needs itself is loaded at start as well
+  Pack part;
+  part.with("app.exe", exe({{"vcruntime140d.dll", {"x"}}})).with("vcruntime140d.dll", dll({{"x", ""}}, {{"ucrtbased.dll", {"x"}}}));
+  CHECK(only(check(part)).rule == Rule::debugRuntime && only(check(part)).error && only(check(part)).dlls == std::vector<std::string>{"ucrtbased.dll"} && only(check(part)).chain.size() == 3);
+  CHECK(has(textReport(check(part), {}, false), "\n  fix: Build the Release configuration and ship that.\n"));
+  Pack other;
+  other.with("app.exe", exe({{"vcruntime140d.dll", {"x"}}})).with("vcruntime140d.dll", dll({{"x", ""}}, {{"gone.dll", {"x"}}}));
+  CHECK(check(other).errors() == 1 && check(other).findings[0].rule == Rule::missingDll);
+  Pack old;
+  old.with("app.exe", exe({{"vcruntime140d.dll", {"x", "y"}}})).with("vcruntime140d.dll", dll({{"x", ""}}));
+  CHECK(check(old).errors() == 1 && check(old).findings[0].rule == Rule::missingFunction);
+  // but nothing is said about its version, because nobody may ship a newer one either
+  PeBuilder version;
+  version.isDll = true, version.exports = {{"x", ""}}, version.version = {14, 30, 1, 0};
+  CHECK(only(check(Pack().with("app.exe", exe({{"vcruntime140d.dll", {"x"}}})).with("vcruntime140d.dll", version.build()))).rule == Rule::debugRuntime);
 }
 
 static void missingFunction() {
@@ -1022,6 +1038,19 @@ static void newerFunctions() {
   for (o = {}, o.maxSteps = 0; o.maxSteps < 1000; o.maxSteps += 10) {
     const Report stopped = check(part, o);
     CHECK(!stopped.oldest.looked || stopped.unread.empty());
+  }
+
+  // nor when an API set is needed that the list does not have. The ones that begin with ext- can be missing by design.
+  for (const std::string unknown : {"api-ms-win-made-up-l1-1-0.dll", "ext-ms-win-made-up-l1-1-0.dll"}) {
+    const bool optional = unknown[0] == 'e';
+    const auto needs = exe({{unknown, {"x"}}}), plugin = dll({{"x", ""}}, {{unknown, {"x"}}});
+    CHECK(check(Pack().with("app.exe", needs)).oldest.looked == optional);
+    CHECK(check(Pack().with("app.exe", needs).with(unknown, dll({{"x", ""}}))).oldest.looked);
+    CHECK(check(Pack().with("app.exe", exe({{unknown, {"x"}, true}}))).oldest.looked);
+    CHECK(check(Pack().with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("own.dll", plugin)).oldest.looked);
+    CHECK(check(Pack().with("app.exe", exe({{"qt6gui.dll", {"x"}}})).with("qt6gui.dll", dll({{"x", ""}})).with("platforms/qwindows.dll", plugin)).oldest.looked == optional);
+    o = {}, o.allowed = {unknown};
+    CHECK(check(Pack().with("app.exe", needs), o).oldest.looked);
   }
 
   // no list for arm64, and data with another ending is not a program that has to start

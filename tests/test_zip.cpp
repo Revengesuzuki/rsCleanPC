@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/check.hpp"
 #include "../src/inflate.hpp"
 #include "../src/package.hpp"
+#include "../src/report.hpp"
 #include "check.hpp"
 #include "zip_builder.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 
 using namespace cleanpc;
@@ -498,6 +502,28 @@ static void namesCannotAddLines() {
   CHECK(p.unread.size() == 1 && p.unread[0].path == "c?[2J.exe");
 }
 
+// The same files give the same report, whether they are in a folder or in a zip, also when they are very short or have the wrong name.
+static void theSameAsAFolder() {
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "rscleanpc-test-same";
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  std::vector<std::vector<uint8_t>> contents{program()};
+  for (const std::string& s : {std::string(), std::string(1, '\0'), std::string("M"), std::string("P"), std::string("{"), std::string("MZ"), std::string("PK"), std::string("{}"), std::string("<a/>"), std::string(4, '\0'), std::string("text")})
+    contents.emplace_back(s.begin(), s.end());
+  for (const char* name : {"a.exe", "a.dll", "a.scr", "a.zip", "a.7z", "a.tar", "a.msi", "a.pkg", "a.txt", "vc_redist.x64.exe", "vc_redist.x64.msi", "vcruntime140.dll", "app.exe.config", "app.exe.manifest", "app.deps.json", "app.runtimeconfig.json"})
+    for (const std::vector<uint8_t>& content : contents) {
+      std::ofstream(folder / name, std::ios::binary).write(reinterpret_cast<const char*>(content.data()), std::streamsize(content.size()));
+      ZipBuilder z;
+      z.entries = {{name, content, {}}};
+      const std::string one = textReport(check(readFolder(folder)), {}, false), two = textReport(check(readZip(z.build())), {}, false);
+      std::filesystem::remove(folder / name);
+      if (one == two) continue;
+      failures++;
+      fprintf(stderr, "%s with %zu bytes in a folder:\n%s\nand in a zip:\n%s\n", name, content.size(), one.c_str(), two.c_str());
+    }
+  std::filesystem::remove_all(folder);
+}
+
 int main() {
   theZipContradictsItself();
   inflating();
@@ -512,5 +538,6 @@ int main() {
   notAZip();
   namesInUnicode();
   namesCannotAddLines();
+  theSameAsAFolder();
   return failures != 0;
 }

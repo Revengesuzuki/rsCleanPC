@@ -1372,7 +1372,6 @@ not checked:
   API set names this version does not know: api-ms-win-made-up-l1-1-0.dll
 
 5 files checked for Windows 10 22H2 and later: 0 errors, 0 warnings
-oldest Windows: Windows 10 1607 with its updates, or an older one that was not looked at.
 DLLs that a program loads by name while running cannot be seen here.
 
 === two of each note
@@ -1391,7 +1390,6 @@ not checked:
   API set names this version does not know: api-ms-win-made-up-l1-1-0.dll ext-ms-made-up-l1-1-0.dll
 
 8 files checked for Windows 10 22H2 and later: 0 errors, 0 warnings
-oldest Windows: Windows 10 1607 with its updates, or an older one that was not looked at.
 DLLs that a program loads by name while running cannot be seen here.
 
 === a list of files with "one.dll": {}
