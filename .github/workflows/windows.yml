@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.15
+      - uses: Revengesuzuki/rsCleanPC@v1.0.0
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.15
+      - uses: Revengesuzuki/rsCleanPC@v1.0.0
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.15
+      - uses: Revengesuzuki/rsCleanPC@v1.0.0
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.15
+      - uses: Revengesuzuki/rsCleanPC@v1.0.0
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.15
+      - uses: Revengesuzuki/rsCleanPC@v1.0.0
         id: nothing
         continue-on-error: true
         with:
@@ -151,7 +151,8 @@ jobs:
             sidebyside = "starts 0"; dataonly = "starts 0"; badexports = "starts 0"
             manifestfile = "starts 0"; nomanifest = "fails 1"; beside90 = "fails 0"; folder90 = "starts 0"
             wronglib = "fails 1"; wrongsystem = "starts 0"
-            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1" }
+            passed = "starts 0"; passedgone = "fails 1"; passedold = "fails 1"; passeddots = "fails 1"
+            function22 = "starts 0"; function25 = "fails 0"; set25 = "fails 0" }  # for the last two there is a warning, see below
           New-Item -ItemType Directory start/cases/self | Out-Null
           Copy-Item build/Release/rscleanpc.exe start/cases/self/app.exe
           python -m pip download -q --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.11 -d old msvc-runtime==14.34.31931
@@ -187,6 +188,13 @@ jobs:
           # its DLL needs the missing runtime, and that is worth a note but not a warning
           & build/Release/rscleanpc.exe --fail-on-warnings start/cases/dataonly
           if ($LASTEXITCODE) { $bad++ }
+          # functions of Windows that this container has or lacks
+          $says = [ordered]@{ function22 = "oldest Windows: Windows 10 1809 "; function25 = "will not start on Windows 10 22H2, which does not have BuildIoRingWriteFile in kernel32.dll"
+            set25 = "will not start on Windows 10 22H2, which does not have api-ms-win-core-ioring-l1-1-0.dll" }
+          foreach ($name in $says.Keys) {
+            $text = & build/Release/rscleanpc.exe --fail-on-warnings "start/cases/$name" | Out-String
+            if ($LASTEXITCODE -ne [int]($name -ne "function22") -or -not $text.Contains($says[$name])) { $bad++; "${name}: $LASTEXITCODE $text" }
+          }
           foreach ($path in "\\?\$PWD\start\cases\shipped", "\\localhost\$("$PWD".Replace(":", "$"))\start\cases\shipped") {
             $text = & build/Release/rscleanpc.exe $path 2>&1 | Out-String
             if ($LASTEXITCODE) { $bad++; "${path}: $LASTEXITCODE $text" }
