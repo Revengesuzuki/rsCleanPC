@@ -1640,6 +1640,21 @@ The eleventh audit read the source, `action.yml`, the scripts and the workflows,
 
 With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1717, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The lists were read by a script. The jobs `start` (run 108) and `arm64` (run 107) passed with commit e689db9. Run 106 failed because Docker was not running on that PC of GitHub. The 534 zips were not checked again. The count of clean audits is zero.
 
+The twelfth audit read the source, `action.yml`, the scripts and the workflows, and `test_pe`, `test_zip`, `test_package`, `test_dotnet` and the first 868 lines of `test_check` for the first time. It found two more mistakes about the plugin of a Qt program. Both made the line about the oldest Windows say 1607 where the program needs a newer one, and each has a test that failed first:
+
+- When a DLL of Windows also lies in some other folder of the package, where the plugin does not look, what the plugin needs from it was left out.
+- When the plugin calls a function that a packaged DLL passes on to a DLL of Windows, that function was not looked at. The same for a DLL that could not be read.
+
+The plugin now goes the same way as everything else that is loaded at start. To check that, 195,000 random packages were compared with the same ones whose program imports from the plugin itself. The old code gave another line in 609 of 20,000, and the new code in none.
+
+With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1818, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. `fuzz_package` ran 60,000 rounds with seed 1818. The jobs `start` (run 109) and `arm64` (run 110) passed with commit 5916be6.
+
+The files of the 534 zips were gone, and their order could not be made again. So 560 were taken from the same list of 1,608 in another order. 534 of them could be read, which is a coincidence, and 22 have `qwindows.dll`. With `--windows` 22H2, 1607, 1803, 2004 and 11-24H2 the reports before and after the correction are the same for all. 23 need something newer than 1607. These lines were not read one by one.
+
+One case stays as it is. A DLL that only versions older than the supported ones had is an error, and the line about the oldest Windows does not count it.
+
+The count of clean audits is zero.
+
 Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
 
 ### 2.0.0: look into installers
