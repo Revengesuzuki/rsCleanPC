@@ -1504,6 +1504,21 @@ Three audits in a row found packages that keep the program busy, so it now has a
 
 374 zips from Scoop's lists, up to 40 MB each, were downloaded and only read. Their reports and exit codes before and after are the same. They used at most 0.11 % of the first limit, and none reaches the second one when it is a hundred times lower.
 
+### Fourth audit, 31 December
+
+Reading found four more, so the count is still zero:
+
+| What | Before | Now |
+|---|---|---|
+| built with `-D_GLIBCXX_ASSERTIONS`, a repeat that begins where the output is already full | aborts on nearly every zip | works, and the tests with the sanitizers are built like that now |
+| .NET files with paths of 60,000 letters that refer to 120,000 missing DLLs | more than 7 GB of memory | keeps the path once |
+| 760 programs with a path of 6,000 letters that load the same 760 DLLs, each with an old runtime of its own | more than 7 GB of memory | stops after 3 s with exit code 2 |
+| 250 programs with 8,000 functions each that are missing | 4.7 GB of memory, and a report of 640 MB | stops after 1 s, 1.2 GB |
+
+The published programs were never built with that option. It only checks places in memory that nothing is read from or written to here.
+
+`tests/audit.py` with the seed 505 had found nothing in the code after the third audit. The reports of the 374 zips are still the same after these corrections, and none of them reaches the second limit when it is a hundred times lower.
+
 ## What is left for 3.0.0
 
 The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
@@ -1515,7 +1530,7 @@ It is published as soon as all of this holds, on 5 January at the latest:
 4. No pull request and no draft is open.
 5. README, CHANGELOG and the limits are up to date.
 
-Where this stands on 31 December: the first three audits found mistakes, so two clean ones are still needed (1). With the last correction all tests passed with the sanitizers. Nobody has read all of the source again since then. Most of the mistakes were in loops that did not count what they do, or not how long the names in them are, so the next audit begins with every loop in `src/check.cpp`, `src/package.cpp`, `src/pe.cpp` and `src/dotnet.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
+Where this stands on 31 December: the first four audits found mistakes, so two clean ones are still needed (1). With the last correction all tests passed with the sanitizers, `tests/audit.py` (seed 606, 4,997 inputs) and `tests/audit_action.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since then. Most of the mistakes were in loops that did not count what they do, or not how long the names in them are, and the last ones in lists that keep a path or a text again for each entry. The next audit begins with every loop and every list in `src/check.cpp`, `src/package.cpp`, `src/pe.cpp` and `src/dotnet.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
 
 What stays open and is no reason to wait:
 

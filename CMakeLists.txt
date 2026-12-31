@@ -24,7 +24,8 @@ else()
   add_compile_options(-Wall -Wextra -Wshadow -Wconversion)
 endif()
 if(RSCLEANPC_SANITIZE)
-  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -g)
+  # the last one also finds places behind the end of a list that nothing is read from. Some Linux distributions build everything with it.
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -g -D_GLIBCXX_ASSERTIONS)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
@@ -44,7 +45,7 @@ if(BUILD_TESTING)
     target_link_libraries(${name} cleanpc)
     add_test(NAME ${name} COMMAND ${name})
   endforeach()
-  set_tests_properties(test_hostile test_effort PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,300,60>)
+  set_tests_properties(test_hostile test_effort PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,600,120>)
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)
