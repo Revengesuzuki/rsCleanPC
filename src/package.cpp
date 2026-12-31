@@ -26,6 +26,7 @@ std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
     // the plain character at this place in lower case, or 0
     auto at = [&](size_t i) { return i + step <= b.size() && (step == 1 || !b[i + 1]) && b[i] >= 32 && b[i] < 127 ? char(b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]) : '\0'; };
     const uint8_t* const begin = b.data();
+    size_t before = 0;  // where the last such ending stops, because a file can have nothing but these
     for (size_t i = 0; i < b.size(); i++) {
       const void* dot = std::memchr(begin + i, '.', b.size() - i);
       if (!dot) break;
@@ -34,11 +35,12 @@ std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
       const std::string ending{'.', at(i + step), at(i + 2 * step), at(i + 3 * step)};
       if (!at(i) || (ending != ".exe" && ending != ".msi")) continue;
       std::string text;
-      for (size_t o = i; o >= step && text.size() < kMaxPath; o -= step) {
+      for (size_t o = i; o >= before + step && text.size() < kMaxPath; o -= step) {
         const char c = at(o - step);
         if (!c || std::string_view("\"'<>|*?%$={},;").find(c) != std::string_view::npos) break;
         text += c == '\\' ? '/' : c;
       }
+      before = i + 4 * step;
       std::reverse(text.begin(), text.end());
       text += ending;
       if (text.find("://") != std::string::npos) continue;  // a download
@@ -53,6 +55,20 @@ std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
     }
   }
   return found;
+}
+
+// Roughly how much memory it takes to keep what was read from a file.
+size_t weight(const PackagedFile& f) {
+  size_t n = 1000 + f.pe.manifest.size();
+  for (const ImportedDll& d : f.pe.imports) {
+    n += 100 + d.functions.size() * 100;
+    for (const ImportedFunction& fn : d.functions) n += fn.name.size();
+  }
+  for (const Export& e : f.pe.exports) n += 200 + 2 * e.name.size() + e.forwardedTo.size();
+  for (const auto* list : {&f.pe.dotNetReferences, &f.pe.dotNetCalls, &f.runtimeInstallers})
+    for (const std::string& s : *list) n += 50 + s.size();
+  for (const std::string& s : f.packedDlls) n += 100 + s.size();
+  return n;
 }
 
 std::string utf8(const fs::path& p) {
@@ -172,6 +188,11 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
   } else if (isContainer(f.name) && canBeContainer(f.name, start)) {
     containers.push_back(path);
   }
+  constexpr const char* kFull = "the package has too much in it to look at this file as well";
+  if (isSettings(f.name)) {
+    if (bytes.size() > std::min(kMaxSettings, room)) return unread.push_back({path, bytes.size() > kMaxSettings ? "it is larger than 16 MB" : kFull});
+    room -= bytes.size();
+  }
   if (!bytes.empty() || first.size() >= 2)
     if (isSettings(f.name) && !(f.name.ends_with(".json") ? isCompleteJson : isCompleteXml)({reinterpret_cast<const char*>(bytes.data()), bytes.size()})) unread.push_back({path, "its text is damaged or incomplete"});
   if (f.name.ends_with(".pkg")) pythonArchives.insert(low);
@@ -205,13 +226,20 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
     containers.push_back(path);
     if (isExe && !isWholeInstaller(bytes, inno)) unread.push_back({path, "it is an installer, and a part of it is missing or damaged"});
   }
+  const size_t needs = weight(f);
+  if (needs > room) return unread.push_back({path, kFull});
+  room -= needs;
   files.push_back(std::move(f));
 }
 
 Package readFolder(const fs::path& folder) {
   std::map<std::string, fs::path> paths;  // by name, so that every system and a zip file give the same report
-  for (const fs::directory_entry& e : fs::recursive_directory_iterator(folder))
-    if (e.is_regular_file()) paths.emplace(utf8(e.path().lexically_relative(folder)), e.path());
+  for (const fs::directory_entry& e : fs::recursive_directory_iterator(folder)) {
+    std::error_code error;
+    const bool regular = e.is_regular_file(error);
+    const bool leadsNowhere = error == std::errc::no_such_file_or_directory || error == std::errc::too_many_symbolic_link_levels;
+    if (regular || (error && !leadsNowhere)) paths.emplace(utf8(e.path().lexically_relative(folder)), e.path());
+  }
 
   Package package;
   for (const auto& [name, p] : paths) {

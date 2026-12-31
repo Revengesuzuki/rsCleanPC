@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 namespace cleanpc {
@@ -226,8 +227,13 @@ bool isDotNetHost(std::span<const uint8_t> exe, std::string_view dll) {
   static constexpr uint8_t kLooksFor[] = {'h', 0, 'o', 0, 's', 0, 't', 0, 'f', 0, 'x', 0, 'r', 0, '.', 0, 'd', 0, 'l', 0, 'l', 0};
   const std::boyer_moore_horspool_searcher search(std::begin(kLooksFor), std::end(kLooksFor));
   if (std::search(exe.begin(), exe.end(), search) == exe.end()) return false;
-  const std::string name = std::string(dll) + '\0';
-  if (std::search(exe.begin(), exe.end(), name.begin(), name.end(), [](uint8_t a, char b) { return char(a >= 'A' && a <= 'Z' ? a + 32 : a) == b; }) == exe.end()) return false;
+  // compared only where a text ends, because a long name can fit nearly everywhere
+  const auto isName = [&](size_t end) {
+    return end >= dll.size() && std::equal(dll.rbegin(), dll.rend(), std::make_reverse_iterator(exe.begin() + ptrdiff_t(end)), [](char b, uint8_t a) { return char(a >= 'A' && a <= 'Z' ? a + 32 : a) == b; });
+  };
+  auto end = std::find(exe.begin(), exe.end(), 0);
+  while (end != exe.end() && !isName(size_t(end - exe.begin()))) end = std::find(end + 1, exe.end(), 0);
+  if (end == exe.end()) return false;
   bool packed = false;
   eachBundle(exe, [&](uint64_t) { return packed = true; });
   return !packed;
@@ -243,10 +249,10 @@ bool lacksBundle(std::span<const uint8_t> exe) {
 std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
   // costura.name.dll, costura.name.dll.compressed, costura64.name.dll, costura_win_x64.name.dll
   constexpr std::string_view kEnd = ".dll";
-  constexpr size_t kMaxName = 260;
+  constexpr size_t kMaxName = 260, kMaxNames = 10000;
   const std::string_view text(reinterpret_cast<const char*>(file.data()), file.size());
   std::set<std::string> dlls;
-  for (size_t at = 0; (at = text.find("costura", at)) != std::string_view::npos; at++) {
+  for (size_t at = 0; dlls.size() < kMaxNames && (at = text.find("costura", at)) != std::string_view::npos; at++) {
     std::string_view name = text.substr(at, kMaxName);
     name = name.substr(0, name.find('\0'));
     const size_t dot = name.find('.'), end = name.rfind(kEnd);
@@ -412,8 +418,9 @@ bool bringsDlls(std::span<const uint8_t> exe, const DotNetNames& names) {
     const std::string_view header = all.substr(at, 30);
     if (header.size() < 30) break;
     const size_t length = uint8_t(header[26]) | uint8_t(header[27]) << 8;
-    const std::string name = lower(all.substr(at + 30, length));
-    if (name.size() == length && (name.ends_with(".dll") || name.ends_with(".exe"))) return true;
+    if (length < 4 || length > all.size() - at - 30) continue;
+    const std::string ending = lower(all.substr(at + 30 + length - 4, 4));
+    if (ending == ".dll" || ending == ".exe") return true;
   }
   // every program begins with this sentence, so a second one belongs to a DLL inside
   static constexpr std::string_view kStart = "This program cannot be run";

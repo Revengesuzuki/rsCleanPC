@@ -108,10 +108,10 @@ int run(const std::vector<std::string>& args) {
       options.oldestBuild = buildOf(args[++i]);
       if (!options.oldestBuild) {
         const std::string newest(kWindowsBuilds.back().dataName);
-        if (isAfterTheList(args[i])) return wrong("Windows " + args[i] + " is newer than the list of its DLLs, which ends with " + newest + ". Use --windows " + newest);
+        if (isAfterTheList(args[i])) return wrong("Windows " + printable(args[i]) + " is newer than the list of its DLLs, which ends with " + newest + ". Use --windows " + newest);
         std::string known;
         for (const WindowsBuild& b : kWindowsBuilds) known += " " + std::string(b.dataName);
-        return wrong("unknown Windows version " + args[i] + "\nknown:" + known);
+        return wrong("unknown Windows version " + printable(args[i]) + "\nknown:" + known);
       }
     } else if (a == "--allow") {
       if (!more) return wrong("--allow needs a DLL name");
@@ -123,7 +123,7 @@ int run(const std::vector<std::string>& args) {
       std::replace(path.begin(), path.end(), '\\', '/');
       options.skipped.push_back(path);
     } else if (a.starts_with("-")) {
-      return wrong("unknown option " + a);
+      return wrong("unknown option " + printable(a));
     } else if (!input.empty()) {
       return wrong("only one folder or zip file can be checked at a time");
     } else {
@@ -133,13 +133,18 @@ int run(const std::vector<std::string>& args) {
   if (input.empty()) return wrong("no folder or zip file given");
   try {
     const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
-    if (!std::filesystem::exists(path)) return wrong(input + " does not exist");
-    const Package package = std::filesystem::is_directory(path) ? readFolder(path) : readZip(readFile(path));
+    const std::filesystem::file_status status = std::filesystem::status(path);
+    if (!std::filesystem::exists(status)) return wrong(printable(input) + " does not exist");
+    const bool folder = std::filesystem::is_directory(status);
+    // a pipe could keep the program waiting forever
+    if (!folder && !std::filesystem::is_regular_file(status)) return wrong(printable(input) + " is neither a folder nor a file");
+    const Package package = folder ? readFolder(path) : readZip(readFile(path));
     const Report report = check(package, options);
     fputs((github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail)).c_str(), stdout);
+    if (fflush(stdout) || ferror(stdout)) return wrong("the report cannot be written");
     return report.exitCode(warningsFail);
   } catch (const std::exception& e) {
-    return wrong(input + ": " + e.what());
+    return wrong(printable(input + ": " + e.what()));
   }
 }
 

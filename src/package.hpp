@@ -27,6 +27,8 @@ struct PackagedFile {
 constexpr uint64_t kMaxFile = uint64_t(1) << 31;  // Windows cannot load a larger exe or DLL
 constexpr const char* kTooLarge = "it is larger than 2 GB";
 
+constexpr size_t kMaxSettings = 16 << 20;  // the largest one in 1,350 releases has 0.14 MB
+
 struct UnreadFile {
   std::string path, why;
   bool noProgram = false;  // Windows cannot load anything like it, so for a program that needs this DLL it is missing
@@ -49,6 +51,8 @@ struct Package {
   std::map<std::string, std::pair<std::string, std::string>> dotNetSettings;  // by lower-case path: the path and the text
 
   std::map<std::string, std::string> manifests;  // files like app.exe.manifest: the text by the lower-case path of the exe
+
+  size_t room = size_t(1) << 30;  // for everything that is kept about the files. The most that a real release needed is far below.
 
   // Call it for every file. Only Windows programs, DLLs and the files that isSettings names need their bytes, the others can be empty.
   // The first two bytes say whether a file with the name of an archive is one. Without them the name counts.

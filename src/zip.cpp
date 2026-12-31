@@ -92,7 +92,9 @@ Directory readDirectory(Bytes zip) {
     if (!unicode.empty() && number(unicode, 0, 4) == crc32(name)) name = unicode.subspan(4);
     e.name.assign(name.begin(), name.end());
     std::replace(e.name.begin(), e.name.end(), '\\', '/');  // written by old Windows tools
-    while (e.name.starts_with("./")) e.name.erase(0, 2);
+    size_t start = 0;
+    while (e.name.compare(start, 2, "./") == 0) start += 2;
+    e.name.erase(0, start);
     at += 46 + nameSize + extraSize + commentSize;
     // a small zip could otherwise hold the same large file thousands of times
     if (e.packed <= zip.size()) packed += e.packed;  // a wrong size is noticed later, for that file alone
