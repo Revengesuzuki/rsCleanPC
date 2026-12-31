@@ -8,6 +8,8 @@
 #include "zip_builder.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace cleanpc;
@@ -127,6 +129,21 @@ int main() {
     CHECK(readPe(b).file.steps > 200'000'000);
   }
 
+  // the same with the names of the installers of the runtime, which are looked at before the others
+  {
+    PeBuilder many;
+    many.dlls = Dlls(8000, {"x.dll", {"#7"}});
+    many.dlls[0].functions = std::vector<std::string>(120, "#7");
+    Bytes b = many.build();
+    const size_t table = importTable(b);
+    for (size_t i = 1; i < 8000; i++) PeBuilder::set32(b, table + 20 * i, get32(b, table));
+    PeBuilder::set32(b, 0x80 + 24 + 112 + 8 * 4, 0x400);  // it has a signature, and no checksum
+    Package p;
+    p.effort = 0;
+    for (size_t i = 0; i < 5000; i++) p.add(number(i) + "/vc_redist.x64.exe", b);
+    CHECK(p.files.empty() && p.unread.size() == 5000 && p.runtimeInstallers.size() == 5000);
+  }
+
   // nothing more is read when all of that would take too long
   {
     Package p;
@@ -208,6 +225,18 @@ int main() {
     CHECK(stops(r));
   }
 
+  // thousands of installers in folders with long names, and programs that name a thousand others
+  {
+    Bytes names = program({{"vcruntime140.dll", {"memset"}}}), other = plain;
+    for (size_t i = 0; i < 999; i++)
+      for (char c : "/" + number(i) + "/vc_redist.x64.exe|") other.push_back(uint8_t(c));
+    Package p;
+    p.add("app.exe", names);
+    const std::string folder(6000, 'l');
+    for (size_t i = 0; i < 1000; i++) p.add("tool" + number(i) + ".exe", other), p.add(folder + number(i) + "/vc_redist.x64.exe", plain);
+    CHECK(stops(p));
+  }
+
   // DLLs without code that name thousands of others, which are looked for next to thousands of programs
   {
     PeBuilder icons;
@@ -269,6 +298,24 @@ int main() {
     CHECK(stops(p));
   }
 
+  // missing functions with very long names, and a DLL that passes a function on to one with a very long name
+  {
+    const std::string text(60000, 'f');
+    Dlls d;
+    for (size_t i = 0; i < 300; i++) d.push_back({"a.dll", {text + number(i), text + number(i) + "x", text + number(i) + "y", "z"}});
+    Package p;
+    p.add("app.exe", program(d));
+    p.add("a.dll", library({}));
+    const Report r = check(p);
+    CHECK(!r.findings.empty() && r.findings[0].detail.size() < 4000 && r.findings[0].detail.ends_with(" and 1 more") && textReport(r, {}, false).size() < 20000);
+    PeBuilder b;
+    b.isDll = true;
+    b.exports = {{"run", std::string(300, 'n') + ".run"}};
+    CHECK(!readPe(b.build()).file.exportsKnown);
+    b.exports = {{"run", std::string(200, 'n') + "." + text}};
+    CHECK(readPe(b.build()).file.exportsKnown);
+  }
+
   // two DLLs that pass a function to each other, in a folder with a very long name
   {
     const std::string folder(60000, 'p');
@@ -305,5 +352,20 @@ int main() {
     for (size_t i = 0; i < 10000; i++) p.add("t" + number(i) + ".exe", plain);
     CHECK(check(p).programs == 10001);
   }
+#ifndef _WIN32
+  // links that all lead to one file
+  {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "rscleanpc-test-effort";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    Bytes large = library({});
+    large.resize(20000000);
+    std::ofstream(folder / "a.dll", std::ios::binary).write(reinterpret_cast<const char*>(large.data()), std::streamsize(large.size()));
+    for (size_t i = 0; i < 1000; i++) std::filesystem::create_symlink("a.dll", folder / (number(i) + ".dll"));
+    const Package p = readFolder(folder);
+    std::filesystem::remove_all(folder);
+    CHECK(p.files.size() > 10 && p.files.size() < 100 && p.files.size() + p.unread.size() == 1001 && p.unread.back().why == kFull);
+  }
+#endif
   return failures ? 1 : 0;
 }
