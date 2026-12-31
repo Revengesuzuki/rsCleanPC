@@ -1602,17 +1602,40 @@ The seventh audit read all of the source and found three mistakes, all of them i
 
 The job `start` found two mistakes in the workflow itself. When the container did not run, every program counted as started, and that is an error now. It also looked for names such as `CreateProcess` in the whole program, where the new list has them, and now looks at what the program imports. In the container the program with the function of 1809 started, and the two that need Server 2025 did not. After that the whole job passed (run 95).
 
-The eighth audit read all of the source as well, compared the two lists with each other, and found three more mistakes in the new code. Each has a test that failed first:
+The eighth audit read all of the source as well, compared the two lists with each other, and found four more mistakes in the new code. Each has a test that failed first:
 
 - When only some of the supported versions of Windows have a DLL, its functions were not looked at. For a program that takes `WebAuthNCancelCurrentOperation` from `webauthn.dll`, the line said 1809 with `--windows 1607` and 1903 without it. 1903 is right. The lists have 656 such functions, counted for x64 and x86.
+- The same for an API set. When the oldest supported Windows does not have it, the functions behind it were not looked at.
 - When x64 and x86 have the same function since different versions, two programs could share one warning, and the version in it was right for only one of them.
 - The line about the oldest Windows was printed when a file could not be read, although nothing is known about what that file needs. It is left out now.
 
+`tests/test_oldest.cpp` found the second one. It makes random programs that import from the DLLs of Windows, and compares the oldest Windows and whether there is a warning with a plain calculation that puts all states next to each other. Its 20,000 programs agree now.
+
 The 534 zips from above were checked again before and after these corrections, with `--windows` 22H2, 1607, 1803, 2004 and 11-24H2. Three packages with a file that cannot be read lost the line, and in five the warnings are in another order. Everything else is the same.
 
-`tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them.
+`tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them. Run 96 passed with commit dd5455d. rscleanpc made no connection. MSBuild and `vctip.exe`, which belong to Visual Studio, each made one to port 443 while the action built the program. The others were GitHub's own services on that PC and the `curl` that tests the log. The job `arm64` passed with the same commit (run 97).
 
 Still to do: two audits in a row that find nothing, the jobs `start` and `arm64` with the last code, the release, and the README sentence by sentence.
+
+### 2.0.0: look into installers
+
+Many authors publish a `setup.exe` or an `.msi` and no zip. For those the report says today that the content was not read, and it has nothing else to say. With 2.0.0 the finished installer itself can be given to the program, and what it would install is checked like a zip.
+
+Why this one: of 4,242 manifests in Scoop's Main and Extras (the two commits named above), the first download is a zip for 2,346. It is an exe for 1,119, and Scoop unpacks 410 of these like an archive, as with NSIS, and 143 as Inno Setup. 172 are an `.msi` and 164 a `.7z`. No other limit in the README concerns as many releases.
+
+Order of work: `.msi` first, because its format is documented by Microsoft and most of them pack their files with the deflate that is here already. Then `.7z` and NSIS, which need LZMA. Inno Setup is last, because its format changes with every version. Nothing is run or written to disk, as with a zip. Everything new reads hostile input, so each reader gets a libFuzzer program before it is used. What it cannot open has to stay a line in the report with exit code 2, and never a clean result.
+
+It is measured on at least 100 real installers. If fewer than nine in ten of a kind can be read, that kind stays out and the README says so.
+
+### 3.0.0: what does this release need that the last one did not?
+
+A release breaks for users when something has changed: a new compiler asks for a newer runtime, a library now calls a function of a newer Windows, a DLL got lost while packing. 3.0.0 takes the last release as well and lists what is different for users: the oldest Windows, installed runtimes, DLLs that were there before, processors.
+
+Why this one: it answers a question that no report about a single release can answer, and it builds on the oldest Windows of 1.0.0. It says nothing about files that have only changed.
+
+It is measured on at least 100 pairs of releases that followed each other. If nearly all of them have either nothing to say or only noise, it is not built.
+
+The native DLLs that .NET files call were the other candidate. They were measured for 0.1.5 on two samples, and every hit was noise, so they are no feature on their own.
 
 ### 0.3.15
 
