@@ -1,6 +1,6 @@
 # rsCleanPC plan
 
-Written 25 December 2026. The dates were changed on 31 December: what is still open until 1 January 2027, only audits and corrections from 2 to 4 January, and version 3.0.0 with the last README on 5 January at the latest. Everything ends on 7 January at 00:00.
+Written 25 December 2026. The dates were changed on 31 December: what is still open until 1 January 2027, only audits and corrections from 2 to 4 January, and the last README on 5 January at the latest. Everything ends on 7 January at 00:00. Later on the same day the versions were planned anew, see "Versions 1 to 3".
 
 Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. 0.3.12 notices damaged files, see "Damaged files". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
@@ -106,7 +106,7 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
 11. Done on 26 December: 0.1.9 against 0.1.10 on releases without .NET, and what a newcomer runs into, in 0.1.11.
 12. Done on 26 December: hostile files, the first run on .NET, arm64 and 32-bit releases, and support for arm64, in 0.2.0.
-13. Open: 3.0.0, see "What is left for 3.0.0". There is no 1.0.0.
+13. Open: 1.0.0, 2.0.0 and 3.0.0, see "Versions 1 to 3".
 
 Results of step 1:
 
@@ -1425,7 +1425,7 @@ What the program gets in each audit, from a script, in a program built with both
 
 Before and after each run the input is compared byte by byte, and so is the folder around it. The program has to end by itself with 0, 1 or 2, write no line that GitHub takes for a command and leave every file as it was.
 
-`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. The packages that would keep the program busy are in `tests/test_hostile.cpp` and `tests/test_effort.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for real releases are compared before and after each correction. In the first audit these were the 150 releases of the blind round and 1,200 older ones.
+`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. `tests/unharmed.sh` compares every file of a project before and after. The packages that would keep the program busy are in `tests/test_hostile.cpp` and `tests/test_effort.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for real releases are compared before and after each correction. In the first audit these were the 150 releases of the blind round and 1,200 older ones.
 
 ### First audit, 31 December
 
@@ -1533,18 +1533,51 @@ Reading found five more, so the count is still zero:
 
 370 zips from Scoop's lists, up to 40 MB each, were downloaded and only read. Their reports and exit codes before and after are the same, and none of them reaches the limit when it is a hundred times lower.
 
-## What is left for 3.0.0
+### Sixth audit, 31 December
 
-The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
-It is published as soon as all of this holds, on 5 January at the latest:
+Reading found three more, so the count is still zero:
+
+| What | Before | Now |
+|---|---|---|
+| 500 programs that load a DLL which asks 8,000 times for the runtime, and its installer lies in a folder with a name of 60,000 letters | 42 s, and it grows with the programs | stops after 2 s |
+| the same with a program that runs the installer | 29 s | stops after 1 s |
+| 900,000 installers and 260 versions of the runtime | the search did not count what it does | stops after half a minute |
+
+A fourth one was smaller: when an exported function named `later` was missing for a program and for a plugin, the report had an error and a warning about it instead of one error.
+
+A new script made 1,500 packages with random numbers of folders, long names, installers, DLLs that pass functions on, manifests and .NET files, and looked for one that takes much longer than the steps that were counted. It found none after the correction.
+
+`tests/unharmed.sh` is new. It runs the program and the script of the action in a small project and compares every file with its content, rights and time before and after: the project with its `.git`, the home folder, the temporary folder and a folder that a link leads to. It does that for a project that cannot be written too, and after the action was stopped halfway with three signals, and looks for processes that are left. The project has files named `cmake`, `cc`, `git`, `bash` and so on, and none of them was started. strace shows that the program starts nothing, writes no file and makes no connection. The action starts CMake, the compiler and its tools, `mkdir` and `uname`, and connects to nothing. A step in the job `start` does the same with the exe on Windows, from a path with spaces and next to files with the names of DLLs of Windows. It found no change in the project, and none of those files was used.
+
+## Versions 1 to 3
+
+Decided on 31 December. Corrections, audits and changes to the documents get a small number. 1.0.0, 2.0.0 and 3.0.0 come one after the other, and each has one large feature that somebody who uses the program notices. What the features are and why is written here before the code.
+
+A version with a large feature is published when all of this holds:
 
 1. Two complete audits in a row find nothing. One audit is: all of the source, `action.yml` and the scripts are read, all tests run with the address and undefined behaviour sanitizers, damaged and hostile files are given to the program as listed under "The audits", and libFuzzer runs on both readers. A mistake is anything that crashes, hangs, writes or deletes a file, breaks a sentence of the README or gives a wrong exit code. If one is found, it is corrected and the count starts again.
-2. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
-3. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
-4. No pull request and no draft is open.
-5. README, CHANGELOG and the limits are up to date.
+2. The feature was measured on real releases, and `tests/unharmed.sh` finds no change.
+3. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
+4. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
+5. No pull request and no draft is open, and README, CHANGELOG and the limits are up to date.
 
-Where this stands on 31 December: the first five audits found mistakes, so two clean ones are still needed (1). With the last correction all tests passed with the sanitizers, `tests/audit.py` (seed 707, 5,031 inputs) and `tests/audit_action.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since then. Most of the mistakes were in loops that did not count what they do, or not how long the names in them are, and in lists that keep or print a path again for each entry. The next audit begins with every loop and every list in `src/check.cpp`, `src/package.cpp`, `src/pe.cpp`, `src/dotnet.cpp` and `src/report.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `release-3.0.0` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4). It replaces the branch `audit`, which 0.3.14 had overtaken.
+If there is no time left for one of them by 7 January, it is not published, and this section says how far it got.
+
+### 1.0.0: which Windows does it start on?
+
+"The procedure entry point GetDpiForSystem could not be located in the dynamic link library" is the second message of this kind that users get and developers do not. The DLL belongs to Windows, but the function in it is newer than the Windows of the user. Until now the program only knows which DLLs Windows has, and the README names this as a limit. People ask about it for `GetDpiForSystem`, `SetThreadDescription` and `DiscardVirtualMemory`, some of them because of a finished DLL that a program brings along.
+
+1.0.0 checks every function that is imported from a DLL of Windows against `--windows`, and says for each release what the oldest Windows is on which everything that is loaded at start is there. That number is what an author has to write into a README, and so far it has to be found out by trying.
+
+The data comes from Microsoft's own container images, whose first layer is what an installation has: 1607, 1803, 1809, 1903, 1909, 2004, 20H2, and Server 2022 and 2025. The exports of the DLLs in System32 and SysWOW64 are read from there, nothing is run. For a Windows without an image nothing is claimed that its neighbours do not both show. The images for 1607 and 1803 are Server Core, which lacks some DLLs of a desktop, so a function is only called missing when the image has the DLL.
+
+It is measured on releases whose authors name the oldest Windows, and every finding is read. If more than 1 in 100 releases gets a wrong one, it is not published.
+
+Where this stands on 31 December: nothing of it is in the program yet.
+
+### 0.3.15
+
+The first six audits found mistakes, and all are corrected here. With the last correction all tests passed with the sanitizers, `tests/audit.py` (seed 909, 5,031 inputs), `tests/audit_action.sh` and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since then, so the count of clean audits is zero.
 
 What stays open and is no reason to wait:
 
