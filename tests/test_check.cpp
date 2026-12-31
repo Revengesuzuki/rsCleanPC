@@ -139,7 +139,7 @@ static void manyMissingDlls() {
   CHECK(s.starts_with("warning: plugin.dll may not load: host_a.dll, host_b.dll, "));
   CHECK(s.find(" and 5 more are missing\n  why: They are not in the package and not part of Windows 10 22H2. The program that loads this DLL may bring them.\n  fix: Put them next to plugin.dll, unless that program brings them. Then use --allow host_a.dll ") != std::string::npos);
   CHECK(s.find(" --allow host_n.dll --allow host_o.dll\n") != std::string::npos);  // no name gets lost
-  CHECK(s.find("0 errors, 1 warning\n") != std::string::npos && std::count(s.begin(), s.end(), '\n') == 6);
+  CHECK(s.find("0 errors, 1 warning\n") != std::string::npos && std::count(s.begin(), s.end(), '\n') == 7);
 
   // what a plugin loads only later is in the other list, and a runtime is still an error
   Pack more;
@@ -871,6 +871,68 @@ static void onlySomeWindows() {
   Options newer;
   newer.oldestBuild = 26100;
   CHECK(check(p, newer).findings.empty());
+}
+
+// "The procedure entry point CreatePseudoConsole could not be located in the dynamic link library KERNEL32.dll"
+static void newerFunctions() {
+  Options o;
+  o.oldestBuild = 17134;
+  Pack p;
+  p.with("app.exe", exe({{"KERNEL32.dll", {"Sleep", "ResizePseudoConsole", "CreatePseudoConsole"}}}));
+  const Finding f = only(check(p, o));
+  CHECK(f.rule == Rule::newerWindows && !f.error && f.detail == "CreatePseudoConsole, ResizePseudoConsole" && f.wants == "Windows 10 1803" && f.has == "Windows 10 1809" && f.notKnown.empty());
+  // the default is newer, but the oldest Windows is found all the same
+  const Report r = check(p);
+  CHECK(r.findings.empty() && r.oldest.looked && r.oldest.name == "Windows 10 1809" && r.oldest.lacks == "Windows 10 1803" && r.oldest.dll == "kernel32.dll" && r.oldest.program == "app.exe" && r.oldest.notKnown.empty());
+
+  // nothing is said about a Windows without an image when its neighbours differ
+  Pack name;
+  name.with("bin/app.exe", exe({{"own.dll", {"run"}}})).with("bin/own.dll", dll({{"run", ""}}, {{"api-ms-win-core-processthreads-l1-1-3.dll", {"SetThreadDescription"}}}));
+  o.oldestBuild = 15063;
+  CHECK(check(name, o).findings.empty());
+  o.oldestBuild = 14393;
+  const Finding n = only(check(name, o));
+  CHECK(n.wants == "Windows 10 1607" && n.has == "Windows 10 1803" && n.dllUsers.contains("bin/own.dll") && n.chain.size() == 3 && (n.notKnown == std::vector<std::string>{"Windows 10 1703", "Windows 10 1709"}));
+  CHECK(check(name, o).oldest.name == "Windows 10 1803" && check(name, o).oldest.notKnown.size() == 2);
+
+  // a whole API set, unless the package has it, because an older Windows looks for that file. Those with ext- may be missing.
+  Pack set;
+  set.with("app.exe", exe({{"api-ms-win-core-console-l1-2-0.dll", {"GetConsoleTitleW"}}, {"ext-ms-win-ntuser-window-l1-1-0.dll", {"x"}}}));
+  CHECK(only(check(set, o)).detail.empty() && only(check(set, o)).dlls[0] == "api-ms-win-core-console-l1-2-0.dll");
+  set.with("api-ms-win-core-console-l1-2-0.dll", dll({{"GetConsoleTitleW", ""}}));
+  CHECK(check(set, o).findings.empty());
+
+  // a program that asks for it while it runs, a plugin, a copy in the package, and what the user allows
+  Pack fine;
+  Dll later{"kernel32.dll", {"CreatePseudoConsole"}};
+  later.delayed = true;
+  fine.with("app.exe", exe({later, {"icu.dll", {"u_init"}}})).with("icu.dll", dll({{"u_init", ""}})).with("plugins/a.dll", dll({{"run", ""}}, {{"kernel32.dll", {"CreatePseudoConsole"}}}));
+  CHECK(check(fine, o).findings.empty() && check(fine, o).oldest.name == "Windows 10 1607" && check(fine, o).oldest.lacks.empty());
+  o.allowed = {"kernel32.dll"};
+  CHECK(check(p, o).findings.empty());
+
+  // no Qt program opens a window without this plugin, which it loads by name
+  Pack qt;
+  qt.with("a/app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("a/Qt6Gui.dll", dll({{"run", ""}})).with("a/platforms/qwindows.dll", dll({{"plugin", ""}}, {{"uiautomationcore.dll", {"UiaRaiseNotificationEvent"}}, {"own.dll", {"x"}}})).with("a/own.dll", dll({{"x", ""}}));
+  qt.with("b/app.exe", exe({{"kernel32.dll", {"Sleep"}}}));
+  // another program below has its own, and more than one DLL needs Qt
+  Pack two = qt;
+  two.with("app.exe", exe({{"Qt6Gui.dll", {"run"}}, {"ui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("ui.dll", dll({{"run", ""}}, {{"Qt6Gui.dll", {"run"}}})).with("plugins/platforms/qwindows.dll", dll({{"plugin", ""}}));
+  o.oldestBuild = 14393, o.allowed = {};
+  const Finding q = only(check(qt, o));
+  CHECK(q.rule == Rule::newerWindows && (q.chain == std::vector<std::string>{"a/app.exe", "a/Qt6Gui.dll", "a/platforms/qwindows.dll", "uiautomationcore.dll"}) && q.programs.size() == 1 && check(qt, o).oldest.name == "Windows 10 1803");
+  CHECK(only(check(two, o)).programs == std::set<std::string>{"a/app.exe"});
+
+  // a DLL that came later, but not one that something else installs
+  CHECK(check(Pack().with("app.exe", exe({{"icu.dll", {"u_init"}}}))).oldest.name == "Windows 10 1903");
+  CHECK(check(Pack().with("app.exe", exe({{"opencl.dll", {"x"}}}))).oldest.lacks.empty());
+
+  // no list for arm64, and data with another ending is not a program that has to start
+  PeBuilder arm;
+  arm.machine = 0xAA64, arm.dlls = {{"kernel32.dll", {"CreatePseudoConsole"}}};
+  o = {}, o.oldestBuild = 14393;
+  CHECK(check(Pack().with("app.exe", arm.build()), o).findings.empty() && !check(Pack().with("app.exe", arm.build())).oldest.looked);
+  CHECK(!check(Pack().with("370.bin", exe({{"kernel32.dll", {"CreatePseudoConsole"}}, {"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}))).oldest.looked);
 }
 
 static void olderRuntime() {
@@ -2035,6 +2097,7 @@ int main() {
   otherFolderIsReportedOnce();
   onlyForAnotherProcessor();
   onlySomeWindows();
+  newerFunctions();
   olderRuntime();
   privateAssembly();
   manifestNextToTheProgram();

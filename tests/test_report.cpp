@@ -63,6 +63,13 @@ Report everyKind(size_t count, bool library, size_t programs, bool all = true) {
         if (count > 1) f.neededBy.insert("lib/own.dll"), f.together = {{"n1.dll", f.dlls[0]}, {"n2.dll", two ? f.dlls[1] : f.dlls[0]}};
       }
   finding(Rule::someWindows, false, "Windows 11 25H2"), finding(Rule::someWindows, false, "Windows 11 25H2", "", "vulkan-1.dll"), finding(Rule::someWindows, false, "Windows 11 25H2", "", "python3.dll");
+  for (const char* functions : {"", "GetNew", "GetNew, GetNewer"})
+    for (const char* since : {"Windows 11 24H2", ""}) {
+      finding(Rule::newerWindows, false, functions, since, *functions ? "kernel32.dll" : "api-ms-win-core-new-l1-1-0.dll");
+      Finding& f = r.findings.back();
+      f.wants = "Windows 10 22H2";
+      if (count > 1) f.dllUsers = {programs > 2 ? "lib/between.dll" : "lib/own.dll"}, f.notKnown = {"Windows 11 21H2", "Windows 11 22H2"};
+    }
   if (!all) return r;
   finding(Rule::debugRuntime, true), finding(Rule::debugRuntime, false), finding(Rule::debugRuntime, false, "shipped");
   finding(Rule::olderRuntime, false, "14.36 but 14.44"), finding(Rule::mutexCrash, true, "14.34"), finding(Rule::mutexCrash, false, "14.34");
@@ -141,6 +148,21 @@ void theEnd() {
   add("the same when warnings fail", textReport(r, {}, true));
 }
 
+void oldestWindows() {
+  Report r;
+  r.programs = r.checked = 1;
+  r.oldest.looked = true, r.oldest.name = "Windows 10 1607";
+  std::string all = textReport(r, {}, false);
+  r.oldest = {"Windows 10 1809", true, "Windows 10 1803", "app.exe", "CreatePseudoConsole", "kernel32.dll", {}};
+  all += textReport(r, {}, false) + githubReport(r, {}, false, "token");
+  r.oldest = {"Windows 10 1903", true, "Windows 10 1809", "app.exe", "", "icu.dll", {"Windows 10 2004", "Windows 10 20H2"}};
+  all += textReport(r, {}, false);
+  r.oldest.name.clear();
+  all += textReport(r, {}, false);
+  r.oldest = {"", true, "", "", "", "", {"Windows 11 25H2"}};
+  add("the oldest Windows", all + textReport(r, {}, false));
+}
+
 struct Pack : Package {
   Pack& with(const std::string& path, const PeBuilder& b) {
     add(path, PeBuilder(b).build());
@@ -199,6 +221,7 @@ int main(int argc, char** argv) {
   longLists();
   neededLater();
   theEnd();
+  oldestWindows();
   notes();
   const std::filesystem::path path = std::filesystem::path(__FILE__).parent_path() / "reports.txt";
   if (argc > 1 && argv[1] == std::string("write")) return std::ofstream(path, std::ios::binary) << all_ ? 0 : 1;

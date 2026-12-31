@@ -33,6 +33,35 @@ static void apiSets() {
   CHECK(!isKnownApiSet("api-ms-win-made-up-l1-1-0.dll"));
 }
 
+static Known known(const std::optional<InEachBuild>& all, int build) {
+  if (!all) return failures++, Known::unknown;
+  for (size_t i = 0; i < kWindowsBuilds.size(); i++)
+    if (kWindowsBuilds[i].build == build) return (*all)[i];
+  return failures++, Known::unknown;
+}
+
+// The dates are from Microsoft's documentation, except for the second one. It says 1607, but there only kernelbase.dll has it.
+static void functions() {
+  for (Arch arch : {Arch::x64, Arch::x86}) {
+    const auto console = functionInEachBuild("KERNEL32.dll", "CreatePseudoConsole", arch), name = functionInEachBuild("kernel32.dll", "SetThreadDescription", arch), temp = functionInEachBuild("kernel32.dll", "GetTempPath2W", arch);
+    for (int build : {14393, 15063, 16299, 17134}) CHECK(known(console, build) == Known::missing);
+    for (int build : {17763, 18362, 19045, 22000, 22631, 26100, 26200}) CHECK(known(console, build) == Known::there);
+    CHECK(known(console, 10240) == Known::unknown && known(console, 10586) == Known::unknown);  // no image is that old
+    CHECK(known(name, 14393) == Known::missing && known(name, 16299) == Known::unknown && known(name, 17134) == Known::there);
+    // came with Windows 11 21H2, and with updates to older ones
+    for (int build : {17134, 18363, 19041, 19045}) CHECK(known(temp, build) == Known::unknown);
+    CHECK(known(temp, 17763) == Known::there && known(temp, 22000) == Known::there);
+    CHECK(!functionInEachBuild("kernel32.dll", "Sleep", arch) && !functionInEachBuild("kernel32.dll", "MadeUp", arch) && !functionInEachBuild("own.dll", "CreatePseudoConsole", arch));
+  }
+  CHECK(!functionInEachBuild("kernel32.dll", "CreatePseudoConsole", Arch::arm64));  // no image
+  CHECK(known(functionInEachBuild("kernelbase.dll", "TryCreatePackageDependency", Arch::x64), 19045) == Known::missing);
+  CHECK(known(functionInEachBuild("kernelbase.dll", "TryCreatePackageDependency", Arch::x64), 22621) == Known::unknown);
+  CHECK(known(dllInEachBuild("icu.dll", Arch::x64), 17763) == Known::missing && known(dllInEachBuild("icu.dll", Arch::x64), 18362) == Known::there && known(dllInEachBuild("own.dll", Arch::x64), 18362) == Known::missing);
+  CHECK(known(apiSetInEachBuild("api-ms-win-core-console-l1-2-0.dll"), 14393) == Known::missing && known(apiSetInEachBuild("api-ms-win-core-console-l1-2-0.dll"), 17134) == Known::there);
+  CHECK(known(apiSetInEachBuild("API-MS-Win-Crt-Heap-l1-1-0.dll"), 14393) == Known::there && behindApiSet("api-ms-win-crt-heap-l1-1-0.dll") == "ucrtbase.dll");
+  CHECK(behindApiSet("api-ms-win-core-heap-obsolete-l1-1-0.dll").empty());  // moved with 24H2
+}
+
 static void notPartOfWindows() {
   for (Arch arch : {Arch::x64, Arch::x86})
     for (const char* dll : {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "concrt140.dll", "vcomp140.dll", "mfc140u.dll", "msvcr100.dll", "msvcr120.dll",
@@ -60,6 +89,7 @@ int main() {
   newerThanWindows7();
   missedInTheTrial();
   apiSets();
+  functions();
   notPartOfWindows();
   onlySomeBuilds();
   return failures != 0;

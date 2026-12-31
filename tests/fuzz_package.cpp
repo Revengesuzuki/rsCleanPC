@@ -23,8 +23,9 @@ auto pick(const List& l) {
 
 const std::vector<std::string> kFolders = {"", "bin/", "bin/x86/", "_internal/", "lib/", "a/b/c/", "plugins/platforms/"};
 const std::vector<std::string> kDlls = {"a.dll", "b.dll", "c.dll", "KERNEL32.dll", "VCRUNTIME140.dll", "msvcp140.dll", "msvcr90.dll", "vcruntime140d.dll", "ucrtbase.dll", "Qt6Gui.dll", "app.exe",
-                                        "api-ms-win-crt-heap-l1-1-0.dll", "api-ms-win-none-l9-9-9.dll", "vulkan-1.dll", "coreclr.dll", "hostfxr.dll", "x", "\x1b[31m.dll", "\xC2\x9B.dll", "libgcc_s_seh-1.dll"};
-const std::vector<std::string> kNames = {"app.exe", "tool.exe", "app.dll", "a.dll", "b.dll", "c.dll", "msvcp140.dll", "vcruntime140.dll", "hostfxr.dll", "vc_redist.x64.exe", "d.bin", "s.scr", "\xFF\xFE.exe", "n\nl.dll", "Qt6Gui.dll"};
+                                        "api-ms-win-crt-heap-l1-1-0.dll", "api-ms-win-none-l9-9-9.dll", "vulkan-1.dll", "coreclr.dll", "hostfxr.dll", "x", "\x1b[31m.dll", "\xC2\x9B.dll", "libgcc_s_seh-1.dll",
+                                        "icu.dll", "api-ms-win-core-console-l1-2-0.dll", "api-ms-win-core-processthreads-l1-1-3.dll"};
+const std::vector<std::string> kNames = {"app.exe", "tool.exe", "app.dll", "a.dll", "b.dll", "c.dll", "msvcp140.dll", "vcruntime140.dll", "hostfxr.dll", "vc_redist.x64.exe", "d.bin", "s.scr", "\xFF\xFE.exe", "n\nl.dll", "Qt6Gui.dll", "qwindows.dll"};
 const std::vector<std::string> kSettings = {"app.deps.json", "app.runtimeconfig.json", "app.exe.config", "app.exe.manifest", "tool.exe.config"};
 const std::vector<std::string> kTexts = {
     R"({"runtimeTarget":{"name":"t"},"targets":{"t":{"x/1":{"runtime":{"lib/a.dll":{},"b.dll":{}},"native":{"coreclr.dll":{}},"runtimeTargets":{"r/c.dll":{"rid":"win-x64"}}}}}})",
@@ -43,7 +44,7 @@ std::vector<uint8_t> program(bool isDll) {
   b.linkerMinor = int(below(60));
   for (size_t n = below(6); n; n--) {
     PeBuilder::Dll d{pick(kDlls), {}, below(4) == 0};
-    for (size_t f = below(4); f; f--) d.functions.push_back(pick(std::vector<std::string>{"f", "g", "#1", "#7", "_Mtx_lock", "_Mtx_init_in_situ", "memset"}));
+    for (size_t f = below(4); f; f--) d.functions.push_back(pick(std::vector<std::string>{"f", "g", "#1", "#7", "_Mtx_lock", "_Mtx_init_in_situ", "memset", "CreatePseudoConsole", "SetThreadDescription"}));
     b.dlls.push_back(d);
   }
   if (isDll)

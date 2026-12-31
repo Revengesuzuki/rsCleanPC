@@ -18,7 +18,7 @@ function(expect_wrong message)
   expect(2 "" "rscleanpc: ${message}\ntry rscleanpc --help\n" ${ARGN})
 endfunction()
 
-set(end "\nDLLs that a program loads by name while running cannot be seen here.\n")
+set(end "\noldest Windows: Windows 10 1607 with its updates, or an older one that was not looked at.\nDLLs that a program loads by name while running cannot be seen here.\n")
 set(clean "2 files checked for Windows 10 22H2 and later: 0 errors, 0 warnings${end}")
 set(missing "error: (bad/)?app.exe will not start: vcruntime140.dll is missing\n.*2 files checked for Windows 10 22H2 and later: 1 error, 0 warnings${end}")
 

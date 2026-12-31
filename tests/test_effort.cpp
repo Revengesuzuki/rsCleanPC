@@ -594,6 +594,13 @@ int main() {
     }
     CHECK(stops(p));
   }
+  // a DLL that asks for the same function of Windows again and again, and thousands of programs that need it
+  for (const char* dll : {"kernel32.dll", "api-ms-win-core-processthreads-l1-1-3.dll"}) {
+    Package p;
+    p.add("own.dll", library({{dll, std::vector<std::string>(100000, dll[0] == 'k' ? "CreatePseudoConsole" : "SetThreadDescription")}}));
+    for (size_t i = 0; i < 200; i++) p.add(number(i) + ".exe", program({{"own.dll", {"run"}}}));
+    CHECK(stops(p));
+  }
 #ifndef _WIN32
   // links that all lead to one file
   {
