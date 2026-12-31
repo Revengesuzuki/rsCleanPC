@@ -211,9 +211,10 @@ std::string details(const Finding& f, const std::string& indent, const std::stri
   s += indent + "fix: " + fix(f, library, action) + "\n";
   for (const auto& [dll, user] : f.later) s += indent + "also: " + dll + " is missing too. It is not needed at the start, but " + user + " needs it.\n";
   const std::set<std::string>& all = f.programs.size() > 1 ? f.programs : f.neededBy;
+  const std::set<std::string_view> chain(f.chain.begin(), f.chain.end());
   std::vector<std::string> others;
   for (const std::string& n : all)
-    if (!f.needLater.contains(n) && std::find(f.chain.begin(), f.chain.end(), n) == f.chain.end()) others.push_back(n);
+    if (!f.needLater.contains(n) && !chain.contains(n)) others.push_back(n);
   if (!others.empty()) {
     const size_t more = others.size() > 4 ? others.size() - 3 : 0;
     if (more) others.resize(3), others.push_back(std::to_string(more) + " more");
