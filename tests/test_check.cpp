@@ -805,6 +805,16 @@ static void launcherTemplates() {
     CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).notChecked == std::vector<std::string>{"1 installer template of Python's distutils, which nobody starts from here"});
   for (const char* n : {"distutils/wininst-7.1.exe", "distutils/command/x/wininst-7.1.exe", "mydistutils/command/wininst-7.1.exe", "distutils/command/wininst.exe", "distutils/command/wininst-7.1.dll"})
     CHECK(check(Pack().with("app.exe", exe({})).with(n, template_)).findings.size() == 1);
+
+  // Visual Studio up to 2015 put this next to a .NET program for its debugger
+  PeBuilder host;
+  host.dotNet = true, host.dotNetVersion = "v2.0.50727", host.references = {"mscorlib", "Microsoft.VisualStudio.HostingProcess.Utilities.Sync"};
+  Pack left;
+  left.with("app.exe", exe({})).with("bin/App.VSHOST.exe", host.build());
+  CHECK(check(left).findings.empty() && check(left).notChecked == std::vector<std::string>{"1 file of the debugger of Visual Studio, which nobody starts from here"});
+  CHECK(!check(Pack().with("app.exe", exe({})).with("App.exe", host.build())).findings.empty());  // the name alone does not settle it, and neither does the reference
+  host.references = {"mscorlib", "Other"};
+  CHECK(!check(Pack().with("app.exe", exe({})).with("tool.vshost.exe", host.build())).findings.empty());
 }
 
 // One folder that a program does not look into is one problem, however many DLLs are in it.
