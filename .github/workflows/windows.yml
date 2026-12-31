@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v0.3.14
+      - uses: Revengesuzuki/rsCleanPC@v0.3.15
         with:
           path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v0.3.14
+      - uses: Revengesuzuki/rsCleanPC@v0.3.15
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v0.3.14
+      - uses: Revengesuzuki/rsCleanPC@v0.3.15
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.14
+      - uses: Revengesuzuki/rsCleanPC@v0.3.15
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v0.3.14
+      - uses: Revengesuzuki/rsCleanPC@v0.3.15
         id: nothing
         continue-on-error: true
         with:
@@ -259,6 +259,37 @@ jobs:
       # Does the advice in the reports help?
       - shell: pwsh
         run: ./tests/start/advice.ps1
+      # Started from a path with spaces, in a project that has files with the names of programs and DLLs of Windows. Nothing may change there, and
+      # none of them may be used. The one named cmake stays for the action.
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $program = "$PWD/a folder (1)/rs clean.exe"
+          New-Item -ItemType Directory "a folder (1)", "a project" | Out-Null
+          Copy-Item build/Release/rscleanpc.exe $program
+          Copy-Item start/cases/shipped "a project/good" -Recurse
+          Compress-Archive "a project/good" "a project/good.zip"
+          foreach ($name in "bcrypt", "bcryptprimitives", "cryptbase", "advapi32", "version", "ntmarta", "kernel.appcore") { "mine" | Set-Content "a project/$name.dll" }
+          foreach ($name in "cmake.exe", "cmake", "cl.exe", "msbuild.exe", "cmd.exe") { "mine" | Set-Content $name; "mine" | Set-Content "a project/$name" }
+          $state = { Get-ChildItem "$PWD/a project", $env:TEMP, $HOME -File -Recurse -Force -ErrorAction Ignore | Where-Object { $_.FullName -like "*a project*" -or $_.LastWriteTime -gt $began } |
+              ForEach-Object { "$($_.FullName) $($_.Attributes) $($_.LastWriteTimeUtc.Ticks) $((Get-FileHash $_ -ErrorAction Ignore).Hash)" } }
+          $began = Get-Date
+          $before = & $state
+          $bad = 0
+          Push-Location "a project"
+          $results = [ordered]@{ "good" = 0; "good.zip" = 0; "." = 2 }  # the last one has the files that are no programs
+          foreach ($path in $results.Keys) {
+            & $program $path
+            if ($LASTEXITCODE -ne $results[$path]) { $bad++; "${path}: $LASTEXITCODE" }
+          }
+          Pop-Location
+          $changes = Compare-Object $before (& $state)
+          if ($changes | Where-Object InputObject -like "*a project*") { $bad++ }
+          $changes | Format-Table -Wrap
+          if (Get-Process "rs clean" -ErrorAction Ignore) { $bad++; "still running" }
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($program))
+          foreach ($name in "WSAStartup", "WinHttpOpen", "InternetOpen", "URLDownload", "CreateProcess", "ShellExecute", "DeleteFile", "MoveFile") { if ($text -cmatch $name) { $bad++; "it has $name" } }
+          exit $bad
       - uses: ./
         with:
           path: ${{ github.workspace }}\start\cases\s*c

@@ -15,6 +15,7 @@ variables=$(sed -n 's/^        \([A-Z]*\): \${{ inputs\.\([a-z-]*\) }}$/\1=\2/p'
 
 cat > "$work/bin/cmake" <<'END'
 #!/usr/bin/env bash
+[ ! -e cmake ] || { echo "cmake was started in a folder that has a cmake"; exit 1; }
 echo "cmake with $# arguments: $*"
 [ "$1" = --build ] || exit "${CONFIGURE:-0}"
 [ "${BUILD:-0}" = 0 ] || exit 1
@@ -53,8 +54,8 @@ nothing="::error title=rsCleanPC::there is no file or folder at the given path"
 
 put good dist/good
 put bad dist/bad
-expect 0 "${built}dist/good${n}${clean}" path=dist/good
-expect 1 "${built}dist/bad${n}${missing}" path=dist/bad
+expect 0 "${built}checking dist/good${n}${clean}" path=dist/good
+expect 1 "${built}checking dist/bad${n}${missing}" path=dist/bad
 expect 2 "${built}${nothing}" path=dist/none
 expect 2 "${built}${nothing}" "path=dist/none*"
 expect 2 "${built}${nothing}" path=
@@ -67,21 +68,32 @@ for order in "good good 0" "good bad 1" "bad good 1" "good empty 2" "empty good 
   for i in "1 $first" "2 $second"; do
     if [ "${i#* }" = empty ]; then mkdir -p "$work/two/${i% *}"; else put "${i#* }" "two/${i% *}"; fi
   done
-  expect "$code" "${built}two/1${n}*${n}two/2${n}*" "path=two/*"
+  expect "$code" "${built}checking two/1${n}*${n}checking two/2${n}*" "path=two/*"
 done
 
 # names
 put good "names/ a  \\b"
-expect 0 "${built}names/ a  \\\\b${n}${clean}" "path=names/ a  \\b"
-expect 0 "${built}names/ a  \\\\b${n}${clean}" "path=names/*"
+expect 0 "${built}checking names/ a  \\\\b${n}${clean}" "path=names/ a  \\b"
+expect 0 "${built}checking names/ a  \\\\b${n}${clean}" "path=names/*"
 put good "  app"
-expect 0 "${built}  app${n}${clean}" "path=  app"
+expect 0 "${built}checking   app${n}${clean}" "path=  app"
 put good "square/app [x64] 1.2"
-expect 0 "${built}square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] 1.2"
-expect 0 "${built}square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] *"
+expect 0 "${built}checking square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] 1.2"
+expect 0 "${built}checking square/app \[x64\] 1.2${n}${clean}" "path=square/app [x64] *"
 put good "twice/app [x64] [beta] 1.2"
 put good "twice/app _x64] _beta] 1.2"
-expect 0 "${built}twice/app \[x64\] \[beta\] 1.2${n}${clean}" "path=twice/app [x64] [beta] *"
+expect 0 "${built}checking twice/app \[x64\] \[beta\] 1.2${n}${clean}" "path=twice/app [x64] [beta] *"
+
+# a name that looks like an option is a name, and one with a line break cannot give GitHub a command
+mkdir "$work/odd"
+put good "odd/--help"
+(cd "$work/odd" && cp -r -- --help ../--help)
+expect 0 "${built}checking ./--help${n}${clean}" "path=--h*"
+put good "odd/x${n}::error::y"
+expect 2 "${built}checking odd/x${n}*${n}checking ::error::y${n}*" "path=odd/x*"
+rm -r "$work"/odd/x*
+put good "odd/x"$'\r'"::error::y"
+expect 0 "${built}checking odd/x[?]::error::y${n}*" "path=odd/x*"
 
 # the other inputs. The files next to the script must not take the place of a *.
 touch "$work/other.exe" "$work/other.dll"
@@ -101,9 +113,17 @@ expect 0 "*0 errors, 1 warning${n}*" path=warning fail-on-warnings=false
 expect 1 "*0 errors, 1 warning${n}*" path=warning fail-on-warnings=true
 expect 2 "${built}::error title=rsCleanPC::fail-on-warnings has to be true or false" path=dist/good fail-on-warnings=yes
 
+# the folder of the caller is not the one that the program is built in
+echo harmless > "$work/cmake"
+expect 0 "${built}checking dist/good${n}${clean}" path=dist/good
+rm "$work/cmake"
+ln -s bin/cmake "$work/cmake"
+expect 0 "${built}checking dist/good${n}${clean}" path=dist/good
+rm "$work/cmake"
+
 # on Windows
-FOLDER=Release/ NAME=rscleanpc.exe expect 0 "${built}dist/good${n}${clean}" path=dist/good
-RUNNER_OS_TEST=Windows expect 0 "${built}dist/good${n}${clean}" "path=dist\\good"
+FOLDER=Release/ NAME=rscleanpc.exe expect 0 "${built}checking dist/good${n}${clean}" path=dist/good
+RUNNER_OS_TEST=Windows expect 0 "${built}checking dist/good${n}${clean}" "path=dist\\good"
 
 # a build that fails is not a clean release
 CONFIGURE=1 expect 2 "::group::*" path=dist/good

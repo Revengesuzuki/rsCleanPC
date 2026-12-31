@@ -150,3 +150,31 @@ set(long "${long}/${long}/${long}/${long}")
 copy(good "long/${long}" "long/${long}")
 expect(0 "${clean}" "" long)
 expect(0 "${clean}" "" "long/${long}")
+
+# what comes from the command line cannot begin a line of its own, because GitHub would take some of them for a command
+expect(2 "" "rscleanpc: unknown Windows version x\\?::error::y\nknown: .*" --windows "x\n::error::y" good)
+expect_wrong("no\\?::error::y does not exist" "no\n::error::y")
+
+if(UNIX)
+  # links that lead to each other or to nothing are no files, and the rest is checked
+  copy(good links links)
+  file(CREATE_LINK b.dll ${RELEASES}/links/a.dll SYMBOLIC)
+  file(CREATE_LINK a.dll ${RELEASES}/links/b.dll SYMBOLIC)
+  file(CREATE_LINK /no/such.dll ${RELEASES}/links/gone.dll SYMBOLIC)
+  file(CREATE_LINK /no/such.txt ${RELEASES}/links/gone.txt SYMBOLIC)
+  file(CREATE_LINK . ${RELEASES}/links/again SYMBOLIC)
+  expect(0 "${clean}" "" links)
+
+  # nothing would ever come out of it
+  file(REMOVE ${RELEASES}/pipe.zip)
+  execute_process(COMMAND mkfifo ${RELEASES}/pipe.zip)
+  expect_wrong("pipe.zip is neither a folder nor a file" pipe.zip)
+
+  # nobody sees the report then, so it is no success
+  if(EXISTS /dev/full)
+    execute_process(COMMAND ${PROGRAM} good WORKING_DIRECTORY ${RELEASES} OUTPUT_FILE /dev/full ERROR_VARIABLE got_err RESULT_VARIABLE got TIMEOUT 20)
+    if(NOT got EQUAL 2 OR NOT got_err MATCHES "the report cannot be written")
+      message(SEND_ERROR "full disk: ${got} ${got_err}")
+    endif()
+  endif()
+endif()

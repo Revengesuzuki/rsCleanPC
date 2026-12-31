@@ -19,6 +19,8 @@ constexpr size_t kMaxDllName = 260;
 constexpr size_t kMaxSymbolName = 1 << 16;
 constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
+constexpr size_t kStepsForFunction = 64;  // it takes as long as that many letters
+constexpr size_t kStepsForEntry = 16;     // the same for an entry of the resources
 
 enum Directory { kExport = 0, kImport = 1, kResource = 2, kSignature = 4, kRelocations = 5, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
@@ -31,12 +33,7 @@ class Reader {
   explicit Reader(std::span<const uint8_t> bytes) : b_(bytes) {}
 
   PeResult read() {
-    uint16_t mz = 0;
-    if (!at(0, mz) || mz != 0x5A4D) return {};
-    uint32_t pe = 0, signature = 0;
-    // DOS programs also start with MZ and are not our business
-    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return {isForDos(uint16_t(signature)) ? PeStatus::notPe : PeStatus::damaged, {}};
-    if (signature != 0x4550 || pe % 4 || !headers(uint64_t(pe) + 4)) return {PeStatus::damaged, {}};
+    if (const PeStatus s = start(); s != PeStatus::ok) return {s, {}};
     imports();
     delayedImports();
     exports();
@@ -46,17 +43,28 @@ class Reader {
     relocations();
     entryPoint();
     hole();
+    f_.steps += nameBytes_;
     return {PeStatus::ok, std::move(f_)};
   }
 
   // Only signed files, because many others have a wrong checksum.
   bool isChangedSinceSigning() {
-    if (read().status != PeStatus::ok || !dirs_[kSignature].rva) return false;
+    if (start() != PeStatus::ok || !dirs_[kSignature].rva) return false;
     // the one directory entry with a place in the file and not in memory
     return uint64_t(dirs_[kSignature].rva) + dirs_[kSignature].size > b_.size() || hasWrongChecksum();
   }
 
  private:
+  // Everything up to the list of sections.
+  PeStatus start() {
+    uint16_t mz = 0;
+    if (!at(0, mz) || mz != 0x5A4D) return PeStatus::notPe;
+    uint32_t pe = 0, signature = 0;
+    // DOS programs also start with MZ and are not our business
+    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return isForDos(uint16_t(signature)) ? PeStatus::notPe : PeStatus::damaged;
+    return signature != 0x4550 || pe % 4 || !headers(uint64_t(pe) + 4) ? PeStatus::damaged : PeStatus::ok;
+  }
+
   // False when it has none.
   bool hasWrongChecksum() const {
     uint32_t pe = 0, checksum = 0;
@@ -117,12 +125,9 @@ class Reader {
   bool text(uint64_t rva, size_t limit, std::string& out) {
     out.clear();
     uint64_t o = offset(rva);
-    if (o == kNowhere) return false;
-    for (; o < b_.size() && out.size() <= limit; o++) {
-      if (!b_[o]) {
-        nameBytes_ += out.size();
-        return nameBytes_ <= kMaxNameBytes;
-      }
+    if (o == kNowhere || nameBytes_ > kMaxNameBytes) return false;
+    for (; o < b_.size() && out.size() <= limit; o++, nameBytes_++) {
+      if (!b_[o]) return true;
       // no real name has control characters, and in a log they could do harm
       out += b_[o] < 32 || b_[o] == 127 ? '?' : char(b_[o]);
     }
@@ -191,6 +196,7 @@ class Reader {
       }
       if (!v) return true;
       if (++functionCount_ > kMaxFunctions) return false;
+      f_.steps += kStepsForFunction;
       ImportedFunction fn;
       if (v & byNumber) {
         fn.ordinal = uint16_t(v);
@@ -210,6 +216,7 @@ class Reader {
       if (c >= 'A' && c <= 'Z') c = char(c + 32);
     if (!functions(table - base, dll, base)) problem("the functions imported from " + printable(dll.name) + " cannot all be read");
     f_.imports.push_back(std::move(dll));
+    f_.steps += kStepsForFunction;
   }
 
   void imports() {
@@ -277,10 +284,11 @@ class Reader {
     if (functionCount > kMaxFunctions || nameCount > kMaxFunctions) return exportProblem("the export table is too large to be real");
     auto add = [&](std::string name, uint32_t index) {
       uint32_t target;
+      f_.steps += kStepsForFunction;
       if (index >= functionCount || !atRva(functionTable + index * 4ull, target)) return false;
       if (!target) return name.empty();  // an unused number
       Export e{std::move(name), base + index, {}};
-      if (target >= rva && target - rva < size && !text(target, kMaxSymbolName, e.forwardedTo)) return false;
+      if (target >= rva && target - rva < size && (!text(target, kMaxSymbolName, e.forwardedTo) || e.forwardedTo.rfind('.') + 1 > kMaxDllName + 1)) return false;
       f_.exports.push_back(std::move(e));
       return true;
     };
@@ -310,6 +318,7 @@ class Reader {
     if (o >= b_.size()) return;
     DotNetNames names = dotNetNames(b_.subspan(size_t(o)));
     f_.dotNetBringsDlls = !f_.isDll && bringsDlls(b_, names);
+    f_.steps += names.steps;
     f_.dotNetCalls = std::move(names.calls);
     f_.dotNetReferences = std::move(names.references);
   }
@@ -325,6 +334,8 @@ class Reader {
   // but this table and the resources are nearly always behind it.
   void relocations() {
     const auto [rva, size] = dirs_[kRelocations];
+    // sections can all show the same part of a file, and then a small one could have a table of 4 GB
+    if (rva && size > b_.size()) return problem("the relocation table cannot be read to its end");
     for (uint64_t at = 0; rva && at + 8 <= size;) {
       uint32_t page, length;
       if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) return problem("the relocation table cannot be read to its end");
@@ -383,6 +394,7 @@ class Reader {
     uint16_t names, ids;
     if (!atRva(root + node + 12, names) || !atRva(root + node + 14, ids)) return problem("the resources cannot be read"), false;
     for (uint32_t i = 0; i < uint32_t(names) + ids; i++) {
+      f_.steps += kStepsForEntry;
       uint32_t key, value;
       if (!atRva(root + node + 16 + i * 8ull, key) || !atRva(root + node + 20 + i * 8ull, value)) return problem("the resources cannot be read"), false;
       if (id && key != id) continue;
