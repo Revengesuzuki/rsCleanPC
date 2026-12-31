@@ -483,6 +483,11 @@ int main() {
     q.add("a.dll", passes("b", 1000)), q.add("b.dll", passes("a", 1000));
     q.add("app.exe", program({{"a.dll", all}}));
     CHECK(stops(q));
+    // the same for the plugin of a Qt program
+    Package r;
+    r.add("a.dll", passes("b", 1000)), r.add("b.dll", passes("a", 1000)), r.add("qt6gui.dll", library({})), r.add("qwindows.dll", library({{"a.dll", all}}));
+    r.add("app.exe", program({{"qt6gui.dll", {"run"}}}));
+    CHECK(stops(r));
   }
 
   // .NET files in folders with long names that refer to thousands of missing DLLs. Each of these three would need 7 GB or more if the

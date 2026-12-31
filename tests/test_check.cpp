@@ -989,6 +989,19 @@ static void newerFunctions() {
   part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", dll({{"plugin", ""}}, {{"font.dll", {"run"}}})).with("font.dll", dll({{"run", ""}}, {{"own.dll", {"run"}}})).with("own.dll", bytes("MZ, cut off"));
   CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
 
+  // Windows has its own copy of a DLL that lies in a folder where the plugin does not look, and a DLL can pass a function on to one of Windows.
+  // The program below that imports from the plugin itself shows what is right.
+  for (bool imports : {false, true}) {
+    std::vector<Dll> uses{{"Qt6Gui.dll", {"run"}}};
+    if (imports) uses.push_back({"qwindows.dll", {"run"}});
+    part = Pack().with("app.exe", exe(uses)).with("Qt6Gui.dll", dll({{"run", ""}})).with("qwindows.dll", dll({{"run", ""}}, {{"kernel32.dll", {"CreatePseudoConsole"}}})).with("tools/kernel32.dll", dll({{"x", ""}}));
+    CHECK(check(part, o).oldest.name == "Windows 10 1809" && check(part, o).oldest.needs == "CreatePseudoConsole");
+    part = Pack().with("app.exe", exe(uses)).with("Qt6Gui.dll", dll({{"run", ""}})).with("qwindows.dll", dll({{"run", ""}}, {{"font.dll", {"run"}}})).with("font.dll", dll({{"run", "next.run"}})).with("next.dll", dll({{"run", "kernel32.CreatePseudoConsole"}}));
+    CHECK(check(part, o).oldest.name == "Windows 10 1809" && check(part, o).oldest.needs == "CreatePseudoConsole");
+    part = Pack().with("app.exe", exe(uses)).with("Qt6Gui.dll", dll({{"run", ""}})).with("qwindows.dll", dll({{"run", ""}}, {{"font.dll", {"run"}}})).with("font.dll", dll({{"run", "own.run"}})).with("own.dll", bytes("MZ, cut off"));
+    CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+  }
+
   // A program can also import from its plugin, or from a DLL that the plugin needs. The order must not matter.
   for (const char* second : {"qwindows.dll", "font.dll"})
     for (bool qtFirst : {true, false}) {
