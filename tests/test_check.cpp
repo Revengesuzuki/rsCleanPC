@@ -938,6 +938,10 @@ static void newerFunctions() {
     for (const Finding& one : w.findings) CHECK(one.rule == Rule::someWindows || (one.rule == Rule::newerWindows && one.wants == "Windows 10 1809" && one.has == "Windows 10 1903"));
   }
 
+  // an API set and its function that came together are one problem
+  o = {}, o.oldestBuild = 14393;
+  CHECK(only(check(Pack().with("app.exe", exe({{"api-ms-win-core-console-l3-2-0.dll", {"GetConsoleWindow"}}})), o)).detail.empty());
+
   // x64 has this function since 2004, and x86 never got it
   PeBuilder x86;
   x86.is64 = false, x86.dlls = {{"combase.dll", {"WdtpInterfacePointer_UserFree64"}}};
