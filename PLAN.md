@@ -1472,10 +1472,15 @@ Measured with a normal build on a machine with two processors that had other wor
 | 4,000 missing DLLs, each for the same 500 programs and one more | more than 30 s | 3 s |
 | 200 programs that need functions with names of 60,000 letters | 15 s | stops after 6 s |
 | 60 problems in each of 60,000 programs with long names | more than 7 GB of memory | 1.3 GB |
+| 1,000 files named `vc_redist.x64.exe` that say they use 960,000 functions each | 16 s | under 1 s |
+| 1,000 installers in folders with long names, and 1,000 programs that name 999 others each | more than 60 s | stops after 4 s |
+| 1,000 links to one DLL of 20 MB | reads it 1,000 times | reads it 28 times, the rest counts as not read |
+
+The last three, and names of functions with 60,000 letters that the report repeated in full, only turned up when the corrected code was read once more. Such a name is cut after 1,000 letters now, and a function that is passed on to a DLL with a name of more than 260 letters counts as damaged.
 
 Two limits are new. What the reader does beyond the size of a file is counted for the whole package, and a file in a zip that unpacks to more than twenty times its packed size counts there as well. When that is used up, the remaining programs count as not read. The other limit, for following DLLs, now also counts long names, settings that are read again and what the report has to remember.
 
-641 zips from Scoop's lists, up to 150 MB each, were downloaded on 31 December and only read. Their reports before and after the corrections are the same, and so are the exit codes. Of the first limit they used less than one part in a hundred, and none of them reached the second one when it was a hundred times lower. Zips over 150 MB were not tried again.
+641 zips from Scoop's lists, up to 150 MB each, were downloaded on 31 December and only read. Their reports before and after all corrections are the same, and so are the exit codes. Of the first limit they used less than one part in a hundred, and none of them reached the second one when it was a hundred times lower. Zips over 150 MB were not tried again.
 
 ## What is left for 3.0.0
 
@@ -1488,7 +1493,7 @@ It is published as soon as all of this holds, on 5 January at the latest:
 4. No pull request and no draft is open.
 5. README, CHANGELOG and the limits are up to date.
 
-Where this stands on 31 December: the first two audits found mistakes, so two clean ones are still needed (1). The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
+Where this stands on 31 December: the first two audits found mistakes, so two clean ones are still needed (1). With the last correction, all tests passed with the sanitizers, `tests/audit.py` (seed 404, 5,031 inputs) and `tests/audit_action.sh` found nothing, and libFuzzer ran nine minutes on each reader. That is not a clean audit yet, because nobody has read all of the source again since then. Most of what the second one found was in loops that did not count what they do, so the next audit begins with every loop in `src/check.cpp` and `src/package.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
 
 What stays open and is no reason to wait:
 
