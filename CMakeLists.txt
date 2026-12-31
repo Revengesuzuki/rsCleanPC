@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.3.15 LANGUAGES CXX)
+project(rsCleanPC VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,7 +79,6 @@ if(RSCLEANPC_TOOLS)
   find_package(ZLIB REQUIRED)
   add_executable(make_windows_list tools/make_windows_list.cpp)
   target_link_libraries(make_windows_list cleanpc ZLIB::ZLIB)
-  add_executable(make_api_sets tools/make_api_sets.cpp)
   add_executable(pe_dump tools/pe_dump.cpp)
   target_link_libraries(pe_dump cleanpc)
 endif()

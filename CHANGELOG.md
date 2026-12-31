@@ -2,6 +2,14 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 1.0.0
+
+**The report says what the oldest Windows is that your programs start on.** Until now rsCleanPC knew which DLLs Windows has, but not which functions are in them. A program that imports `CreatePseudoConsole` does not start on Windows 10 1803, although `kernel32.dll` is there.
+
+- A new line near the end names the oldest Windows that has everything the programs load at start, and what the version before it lacks.
+- There is a warning when the Windows given with `--windows` lacks a function or a whole API set that is needed at start. With `--fail-on-warnings` such a release ends with 1 now.
+- The list of API sets is newer and has 175 more names. Some releases had a line under "not checked" because of a name that was not in the old one.
+
 ## 0.3.15, 31 December 2026
 
 The program was given hostile files, and this is corrected:

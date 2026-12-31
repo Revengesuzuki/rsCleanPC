@@ -1573,12 +1573,28 @@ The data comes from Microsoft's own container images for 1607, 1803, 1809, 1903,
 
 It is measured on releases whose authors name the oldest Windows, and every finding is read. If more than 1 in 100 releases gets a wrong one, it is not published.
 
-Where this stands on 31 December: `tools/windows_exports.py` reads the exports of an image, and nothing of it is in the program yet. The images show what has to be decided before the list is made:
+What the images showed, and how the list deals with it:
 
-- The first layer is what an installation has only for the images that are no longer made: 1803, 1903, 1909 and 2004 were looked at. The ones for 1607 and 1809 are still updated. Their `kernel32.dll` has `GetTempPath2W`, which 1803, 1903, 1909 and 2004 lack. So a function that only an updated image has may be missing on the PC of a user, and the report must not say that it is there.
+- The first layer is what an installation has only for the images that are no longer made: 1803, 1903, 1909, 2004 and 20H2. The ones for 1607, 1809, Server 2022 and Server 2025 are still updated. Their `kernel32.dll` has `GetTempPath2W`, which the others lack. So a function that an updated older image has and a later one lacks counts as not known there. It can still be missing on a PC without updates, and the report says "with its updates".
 - The documents of Microsoft are not enough. `SetThreadDescription` is said to be there since 1607, but in 1607 only `kernelbase.dll` has it, and programs import it from `kernel32.dll`. There it is in the image of 1803.
-- The DLLs that all images from 1809 to 2004 have gained 2,166 names between the first and the last one and lost 16,929. Nearly all of the lost ones that were looked at are in `icuin.dll` and `icuuc.dll`, whose functions have the version of ICU in their names. Between 1809 and 2004 `kernel32.dll`, `kernelbase.dll`, `user32.dll`, `ntdll.dll`, `advapi32.dll` and `ws2_32.dll` lost 101 together, counted for both processors. So a function can also be too old, and `--windows` has to mean this Windows and every later one.
-- API sets such as `api-ms-win-core-synch-l1-2-0.dll` need a list of their own, because the DLL behind them is not named in the program.
+- ICU has its version in the names of its functions, so `icuin.dll` and `icuuc.dll` change with every Windows. They are left out.
+- A function can also be too old. `--windows` means this Windows and every later one, so one that is gone from a later version gets the warning as well.
+- API sets need a list of their own, because the DLL behind them is not named in the program. The images have a map of them in `apisetschema.dll`. The image of 1803 has the same 692 names as the list that was used before, which came from another project. The new list has 867.
+- The API sets that begin with `ext-` can be missing by design, so nothing is said about them.
+
+`src/windows_functions.inc` has only the names that some images have and others lack, in the DLLs with an import library in mingw-w64, the DLLs behind an API set and 26 more with documented functions. That is 4,527 of about 14,000.
+
+A comparison with the documents: `Windows.Win32.winmd` (from the crate windows-bindgen 0.58.0) says for 11,001 functions since when they exist. The list disagrees with it for eight. The documents say 8.1 to 1607, and the image of 1607 lacks all eight. For one of them the image of 1803 does too. No function is there earlier than the document says.
+
+Measured on 31 December with 534 zips: the list is made from every manifest in Scoop's Main (commit fd438606) and Extras (commit 4864fd0) whose only download is a zip of a GitHub release, 1,608 in all, one for each repository, shuffled by Python's `random` with seed 20270107. The first 560 were taken, 26 could not be downloaded or are over 200 MB. The SHA-256 of the list is `5c56bbccb60442934d743a565fd495c5830bc80b0c21c1114b936469103b76fe`. 513 have something to check.
+
+- With the default, Windows 10 22H2, one release gets a new warning. It asks for `TryCreatePackageDependency`, and its README says that it does not run on Windows 10.
+- For 36 releases the line about the oldest Windows names something newer than 1607. All were read. Three of these authors name a version, and none of them an older one than the report. One is diskspd, which says 1803, the same as the report.
+- With `--windows` 1607, 1803, 2004 and 11-24H2 there were 40, 10, 1 and 0 warnings. A second program, which uses pefile and the exports themselves and not the lists, found the same functions. What it found and rscleanpc did not were nine releases in which only a plugin lacks the function. For Qt's `qwindows.dll` that was a mistake, because no window opens without it, so it now counts as part of the start.
+- No warning was wrong. For 513 releases that means a true rate of up to 0.6% (one-sided 95% limit).
+- All other lines are the same as in the reports of 0.3.15, and no exit code changed.
+
+What was not tried: no program was started on a Windows 10. `windows.yml` starts three small programs on Server 2022, one with a function that is there, one with a function that came later and one with an API set that came later.
 
 ### 0.3.15
 
