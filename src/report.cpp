@@ -96,7 +96,7 @@ std::string reason(const Finding& f, const std::string& windows) {
     case Rule::someWindows: return "It is only part of " + f.detail + "." + (source.empty() ? "" : " On other versions " + source + " installs it.");
     case Rule::newerWindows: {
       const std::string it = f.detail.find(' ') == std::string::npos ? "It is" : "They are";
-      return f.has.empty() ? it + " gone from Windows, or only in versions that are older than the ones you support." : it + " in " + f.has + " and later." + notKnown(f.notKnown);
+      return f.has.empty() ? "No version since " + f.lastWithout + " is known to have " + (it == "It is" ? "it." : "them.") : it + " in " + f.has + " and later." + notKnown(f.notKnown);
     }
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.";
