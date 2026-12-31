@@ -68,6 +68,7 @@ Report everyKind(size_t count, bool library, size_t programs, bool all = true) {
       finding(Rule::newerWindows, false, functions, since, *functions ? "kernel32.dll" : "api-ms-win-core-new-l1-1-0.dll");
       Finding& f = r.findings.back();
       f.wants = "Windows 10 22H2";
+      if (!*since) f.lastWithout = "Windows 11 24H2";
       if (count > 1) f.dllUsers = {programs > 2 ? "lib/between.dll" : "lib/own.dll"}, f.notKnown = {"Windows 11 21H2", "Windows 11 22H2"};
     }
   if (!all) return r;

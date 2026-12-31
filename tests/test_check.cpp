@@ -950,10 +950,30 @@ static void newerFunctions() {
   CHECK(both.findings.size() == 2);
   for (const Finding& one : both.findings) CHECK(one.programs.size() == 1 && one.has == (one.programs.contains("a.exe") ? "Windows 10 2004" : ""));
 
+  // 20H2 lacks this one, and nothing is known about any later version, so it need not be gone
+  x86.dlls = {{"wcmapi.dll", {"WcmDeleteAppBasedRoutePolicy"}}};
+  o.oldestBuild = 17763;
+  const Finding never = only(check(Pack().with("app.exe", x86.build()), o));
+  CHECK(never.wants == "Windows 10 1809" && never.has.empty() && never.lastWithout == "Windows 10 20H2");
+
   // what a file needs that could not be read is not known
   Pack part;
   part.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", bytes("MZ, cut off"));
   CHECK(part.unread.size() == 1 && !check(part).oldest.looked);
+  // nor with --skip, when a program needs the file at start
+  o = {}, o.skipped = {"own.dll", "platforms/*"};
+  CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+  CHECK(check(Pack().with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("own.dll", bytes("MZ, cut off")), o).oldest.looked);
+  o.skipped.push_back("version.dll");
+  CHECK(!check(Pack().with("app.exe", exe({{"version.dll", {"x"}}})).with("version.dll", bytes("MZ, cut off")), o).oldest.looked);
+  std::vector<uint8_t> shorter = dll({{"run", ""}}, {{"kernel32.dll", {"Sleep"}}});
+  shorter.resize(shorter.size() - 1);
+  part = Pack().with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", shorter);
+  CHECK(!part.files[1].pe.problems.empty() && check(part, o).unread.empty() && !check(part, o).oldest.looked);
+  part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", bytes("MZ, cut off"));
+  CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+  part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", shorter);
+  CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
 
   // no list for arm64, and data with another ending is not a program that has to start
   PeBuilder arm;

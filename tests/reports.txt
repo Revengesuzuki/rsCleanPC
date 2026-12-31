@@ -116,7 +116,7 @@ warning: app.exe will not start on Windows 10 22H2, which does not have api-ms-w
   fix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (--windows).
 
 warning: app.exe will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
 
 warning: app.exe will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll
@@ -124,7 +124,7 @@ warning: app.exe will not start on Windows 10 22H2, which does not have GetNew i
   fix: Ask for it with GetProcAddress while the program runs, or raise the oldest Windows you support (--windows).
 
 warning: app.exe will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
 
 warning: app.exe will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll
@@ -132,7 +132,7 @@ warning: app.exe will not start on Windows 10 22H2, which does not have GetNew, 
   fix: Ask for them with GetProcAddress while the program runs, or raise the oldest Windows you support (--windows).
 
 warning: app.exe will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll
-  why: They are gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have them.
   fix: Do without them.
 
 error: app.exe will not start: debug build, and x.dll is missing
@@ -364,7 +364,7 @@ warning: app.exe and 1 more program will not start on Windows 10 22H2, which doe
   same for: tool.exe
 
 warning: app.exe and 1 more program will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
   same for: tool.exe
 
@@ -374,7 +374,7 @@ warning: app.exe and 1 more program will not start on Windows 10 22H2, which doe
   same for: tool.exe
 
 warning: app.exe and 1 more program will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
   same for: tool.exe
 
@@ -384,7 +384,7 @@ warning: app.exe and 1 more program will not start on Windows 10 22H2, which doe
   same for: tool.exe
 
 warning: app.exe and 1 more program will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll
-  why: They are gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have them.
   fix: Do without them.
   same for: tool.exe
 
@@ -518,11 +518,11 @@ DLLs that a program loads by name while running cannot be seen here.
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have vulkan-1.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions a graphics driver installs it.%0Ahow: app.exe -> lib/between.dll -> vulkan-1.dll%0Afix: Say in your README that users need a graphics driver, and add vulkan-1.dll a.dll to allow%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs may not start: some versions of Windows do not have python3.dll and a.dll%0Awhy: It is only part of Windows 11 25H2. On other versions Python installs it.%0Ahow: app.exe -> lib/between.dll -> python3.dll%0Afix: Load it only where Windows has it (/DELAYLOAD in Visual C++), or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll%0Awhy: It is in Windows 11 24H2 and later. Nothing is known about Windows 11 21H2 and Windows 11 22H2.%0Ahow: app.exe -> lib/between.dll -> api-ms-win-core-new-l1-1-0.dll%0Afix: Ship a version of lib/between.dll that does not need it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll%0Awhy: It is gone from Windows, or only in versions that are older than the ones you support.%0Ahow: app.exe -> lib/between.dll -> api-ms-win-core-new-l1-1-0.dll%0Afix: Ship a version of lib/between.dll that does not need it.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll%0Awhy: No version since Windows 11 24H2 is known to have it.%0Ahow: app.exe -> lib/between.dll -> api-ms-win-core-new-l1-1-0.dll%0Afix: Ship a version of lib/between.dll that does not need it.%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll%0Awhy: It is in Windows 11 24H2 and later. Nothing is known about Windows 11 21H2 and Windows 11 22H2.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need it, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll%0Awhy: It is gone from Windows, or only in versions that are older than the ones you support.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need it.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll%0Awhy: No version since Windows 11 24H2 is known to have it.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need it.%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll%0Awhy: They are in Windows 11 24H2 and later. Nothing is known about Windows 11 21H2 and Windows 11 22H2.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need them, or raise the oldest Windows you support (windows).%0Asame for: b.exe, c.exe and tool.exe
-::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll%0Awhy: They are gone from Windows, or only in versions that are older than the ones you support.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need them.%0Asame for: b.exe, c.exe and tool.exe
+::warning title=rsCleanPC::app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll%0Awhy: No version since Windows 11 24H2 is known to have them.%0Ahow: app.exe -> lib/between.dll -> kernel32.dll%0Afix: Ship a version of lib/between.dll that does not need them.%0Asame for: b.exe, c.exe and tool.exe
 ::warning title=rsCleanPC::3 DLLs that are needed later are missing. The log has the names.
 ::stop-commands::token
 error: app.exe and 3 more programs will not start: x.dll and a.dll are missing
@@ -700,7 +700,7 @@ warning: app.exe and 3 more programs will not start on Windows 10 22H2, which do
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs will not start on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   how: app.exe -> lib/between.dll -> api-ms-win-core-new-l1-1-0.dll
   fix: Ship a version of lib/between.dll that does not need it.
   same for: b.exe, c.exe and tool.exe
@@ -712,7 +712,7 @@ warning: app.exe and 3 more programs will not start on Windows 10 22H2, which do
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   how: app.exe -> lib/between.dll -> kernel32.dll
   fix: Ship a version of lib/between.dll that does not need it.
   same for: b.exe, c.exe and tool.exe
@@ -724,7 +724,7 @@ warning: app.exe and 3 more programs will not start on Windows 10 22H2, which do
   same for: b.exe, c.exe and tool.exe
 
 warning: app.exe and 3 more programs will not start on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll
-  why: They are gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have them.
   how: app.exe -> lib/between.dll -> kernel32.dll
   fix: Ship a version of lib/between.dll that does not need them.
   same for: b.exe, c.exe and tool.exe
@@ -870,7 +870,7 @@ warning: own.dll will not load on Windows 10 22H2, which does not have api-ms-wi
   fix: Ship a version of own.dll that does not need it, or raise the oldest Windows you support (--windows).
 
 warning: own.dll will not load on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Ship a version of own.dll that does not need it.
 
 warning: own.dll will not load on Windows 10 22H2, which does not have GetNew in kernel32.dll
@@ -878,7 +878,7 @@ warning: own.dll will not load on Windows 10 22H2, which does not have GetNew in
   fix: Ship a version of own.dll that does not need it, or raise the oldest Windows you support (--windows).
 
 warning: own.dll will not load on Windows 10 22H2, which does not have GetNew in kernel32.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Ship a version of own.dll that does not need it.
 
 warning: own.dll will not load on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll
@@ -886,7 +886,7 @@ warning: own.dll will not load on Windows 10 22H2, which does not have GetNew, G
   fix: Ship a version of own.dll that does not need them, or raise the oldest Windows you support (--windows).
 
 warning: own.dll will not load on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll
-  why: They are gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have them.
   fix: Ship a version of own.dll that does not need them.
 
 2 files checked for Windows 10 22H2 and later: 17 errors, 20 warnings
@@ -1054,7 +1054,7 @@ warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not
   same for: tool.exe
 
 warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not have api-ms-win-core-new-l1-1-0.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
   same for: tool.exe
 
@@ -1064,7 +1064,7 @@ warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not
   same for: tool.exe
 
 warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not have GetNew in kernel32.dll and a.dll
-  why: It is gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have it.
   fix: Do without it.
   same for: tool.exe
 
@@ -1074,7 +1074,7 @@ warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not
   same for: tool.exe
 
 warning: own.dll and 1 more DLL will not load on Windows 10 22H2, which does not have GetNew, GetNewer in kernel32.dll and a.dll
-  why: They are gone from Windows, or only in versions that are older than the ones you support.
+  why: No version since Windows 11 24H2 is known to have them.
   fix: Do without them.
   same for: tool.exe
 
