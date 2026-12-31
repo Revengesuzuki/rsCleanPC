@@ -133,6 +133,13 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
   }
   if (e.size > kMaxFile) return kTooLarge;
   if (e.size / (deflate64 ? kMaxRatio64 : kMaxRatio) > e.packed) return "the zip file is damaged there";
+  // a small zip can hold hundreds of times its size, and all of that is searched
+  constexpr uint64_t kUsualRatio = 20, kStepsForByte = 4;
+  if (const uint64_t usual = kUsualRatio * e.packed; e.size > usual) {
+    const uint64_t steps = (e.size - usual) * kStepsForByte;
+    if (steps > package.effort) return kFull;
+    package.effort -= size_t(steps);
+  }
   std::vector<uint8_t> unpacked;
   Bytes bytes = packed;
   if (e.method != 0) {

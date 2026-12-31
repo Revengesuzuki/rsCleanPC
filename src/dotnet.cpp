@@ -256,7 +256,10 @@ std::set<std::string> dllsPackedByCostura(std::span<const uint8_t> file) {
     std::string_view name = text.substr(at, kMaxName);
     name = name.substr(0, name.find('\0'));
     const size_t dot = name.find('.'), end = name.rfind(kEnd);
-    if (dot != std::string_view::npos && end != std::string_view::npos && end > dot) dlls.insert(lower(name.substr(dot + 1, end - dot - 1 + kEnd.size())));
+    if (dot != std::string_view::npos && end != std::string_view::npos && end > dot) {
+      dlls.insert(lower(name.substr(dot + 1, end - dot - 1 + kEnd.size())));
+      at += end;
+    }
   }
   return dlls;
 }
@@ -267,9 +270,10 @@ std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view ri
     if (p.size() == 2 && p[0] == "runtimeTarget" && p[1] == "name") target = text;
   }).run();
   std::set<std::string> files;
+  constexpr size_t kMaxKey = 1000;  // no name of a file or target is as long, and it would be compared again for everything below it
   // targets, the target, a library, what kind of files, a file
   Json(depsJson, [&](const Json::Path& p, const std::string& text) {
-    if (p.size() < 5 || p[0] != "targets" || p[1] != target) return;
+    if (p.size() < 5 || p[0] != "targets" || p[1].size() > kMaxKey || p[4].size() > kMaxKey || p[1] != target) return;
     const std::string file = lower(printable(p[4].substr(p[4].rfind('/') + 1)));  // it may end up in the report
     if (!file.ends_with(".dll")) return;
     if (p.size() == 5 && (p[3] == "runtime" || p[3] == "native")) files.insert(file);
@@ -373,6 +377,10 @@ DotNetNames dotNetNames(std::span<const uint8_t> b) {
   };
 
   DotNetNames names;
+  const auto add = [&](std::vector<std::string>& to, uint64_t place) {
+    to.push_back(text(place));
+    names.steps += 64 + 4 * to.back().size();
+  };
   static constexpr std::string_view kEvent = "AssemblyResolve";
   names.resolvesDlls = std::search(strings.begin(), strings.end(), kEvent.begin(), kEvent.end()) != strings.end();
   for (size_t t = 0; t < std::size(kTables); t++) {
@@ -390,11 +398,11 @@ DotNetNames dotNetNames(std::span<const uint8_t> b) {
       for (uint64_t i = 0; i < rows[t]; i++) {
         const uint64_t row = at + i * size, place = number(tables, row + name, wide & 1 ? 4 : 2);
         if (t == kResource) {
-          names.resources.push_back(text(place));
+          add(names.resources, place);
         } else if (t == kModuleRef) {
-          names.calls.push_back(text(place));
+          add(names.calls, place);
         } else if (!(number(tables, row + flags, 4) & 0x200)) {  // the others belong to the Windows Runtime
-          names.references.push_back(text(place));
+          add(names.references, place);
         }
       }
     }

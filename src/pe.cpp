@@ -19,6 +19,7 @@ constexpr size_t kMaxDllName = 260;
 constexpr size_t kMaxSymbolName = 1 << 16;
 constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
+constexpr size_t kStepsForFunction = 64;  // it takes as long as that many letters
 
 enum Directory { kExport = 0, kImport = 1, kResource = 2, kSignature = 4, kRelocations = 5, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
@@ -46,6 +47,7 @@ class Reader {
     relocations();
     entryPoint();
     hole();
+    f_.steps += nameBytes_;
     return {PeStatus::ok, std::move(f_)};
   }
 
@@ -117,12 +119,9 @@ class Reader {
   bool text(uint64_t rva, size_t limit, std::string& out) {
     out.clear();
     uint64_t o = offset(rva);
-    if (o == kNowhere) return false;
-    for (; o < b_.size() && out.size() <= limit; o++) {
-      if (!b_[o]) {
-        nameBytes_ += out.size();
-        return nameBytes_ <= kMaxNameBytes;
-      }
+    if (o == kNowhere || nameBytes_ > kMaxNameBytes) return false;
+    for (; o < b_.size() && out.size() <= limit; o++, nameBytes_++) {
+      if (!b_[o]) return true;
       // no real name has control characters, and in a log they could do harm
       out += b_[o] < 32 || b_[o] == 127 ? '?' : char(b_[o]);
     }
@@ -191,6 +190,7 @@ class Reader {
       }
       if (!v) return true;
       if (++functionCount_ > kMaxFunctions) return false;
+      f_.steps += kStepsForFunction;
       ImportedFunction fn;
       if (v & byNumber) {
         fn.ordinal = uint16_t(v);
@@ -279,6 +279,7 @@ class Reader {
       uint32_t target;
       if (index >= functionCount || !atRva(functionTable + index * 4ull, target)) return false;
       if (!target) return name.empty();  // an unused number
+      f_.steps += kStepsForFunction;
       Export e{std::move(name), base + index, {}};
       if (target >= rva && target - rva < size && !text(target, kMaxSymbolName, e.forwardedTo)) return false;
       f_.exports.push_back(std::move(e));
@@ -310,6 +311,7 @@ class Reader {
     if (o >= b_.size()) return;
     DotNetNames names = dotNetNames(b_.subspan(size_t(o)));
     f_.dotNetBringsDlls = !f_.isDll && bringsDlls(b_, names);
+    f_.steps += names.steps;
     f_.dotNetCalls = std::move(names.calls);
     f_.dotNetReferences = std::move(names.references);
   }

@@ -53,6 +53,8 @@ struct PeFile {
   bool exportsKnown = true;  // false when the table cannot be read
   std::string manifest;
 
+  size_t steps = 0;  // roughly how much was read, because a small file can say that the same names are used millions of times
+
   // What could not be read. A file with problems must not be reported as fine.
   std::vector<std::string> problems;
 };

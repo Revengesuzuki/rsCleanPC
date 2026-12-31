@@ -22,6 +22,7 @@ constexpr std::string_view kManifestEnding = ".exe.manifest";
 std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
   constexpr size_t kMaxPath = 260, kMaxNames = 1000;
   std::vector<std::string> found;
+  std::set<std::string> known;
   for (size_t step : {size_t(1), size_t(2)}) {
     // the plain character at this place in lower case, or 0
     auto at = [&](size_t i) { return i + step <= b.size() && (step == 1 || !b[i + 1]) && b[i] >= 32 && b[i] < 127 ? char(b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]) : '\0'; };
@@ -50,7 +51,7 @@ std::vector<std::string> installersNamedIn(std::span<const uint8_t> b) {
       if (name.empty()) continue;
       // in "start /wait vc_redist.x64.exe" the slash is no folder
       std::string one = name == file ? text : name;
-      if (std::find(found.begin(), found.end(), one) == found.end()) found.push_back(std::move(one));
+      if (known.insert(one).second) found.push_back(std::move(one));
       if (found.size() == kMaxNames) return found;
     }
   }
@@ -188,7 +189,6 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
   } else if (isContainer(f.name) && canBeContainer(f.name, start)) {
     containers.push_back(path);
   }
-  constexpr const char* kFull = "the package has too much in it to look at this file as well";
   if (isSettings(f.name)) {
     if (bytes.size() > std::min(kMaxSettings, room)) return unread.push_back({path, bytes.size() > kMaxSettings ? "it is larger than 16 MB" : kFull});
     room -= bytes.size();
@@ -198,7 +198,9 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
   if (f.name.ends_with(".pkg")) pythonArchives.insert(low);
   if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, std::string(bytes.begin(), bytes.end())};
   if (low.ends_with(kManifestEnding)) manifests[low.substr(0, low.size() - (kManifestEnding.size() - 4))] = std::string(bytes.begin(), bytes.end());
+  if (!effort && bytes.size() >= 2) return unread.push_back({path, kFull});
   PeResult r = readPe(bytes);
+  if (const size_t steps = r.file.steps; steps > bytes.size()) effort -= std::min(effort, steps - bytes.size());
   if (r.status == PeStatus::notPe) {
     if (isExe || isDll) notPrograms.push_back(path);
     return;
@@ -207,7 +209,12 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
     unread.push_back({path, "the file is damaged"});
     return;
   }
-  for (const std::string& p : r.file.problems) unread.push_back({path, p});
+  for (const std::string& p : r.file.problems) {
+    const size_t needs = 4 * (path.size() + p.size() + 100);  // the report has a copy
+    if (needs > room && !unread.empty()) break;
+    room -= std::min(room, needs);
+    unread.push_back({path, p});
+  }
   if (isExe && r.file.isDll) unread.push_back({path, "it is marked as a DLL, and Windows does not start it"});
   if (r.file.versionDamaged && visualCppRuntime(f.name)) unread.push_back({path, "the version block cannot be read"});
   f.pe = std::move(r.file);

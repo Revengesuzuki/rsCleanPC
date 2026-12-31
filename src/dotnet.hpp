@@ -54,6 +54,7 @@ struct DotNetNames {
   std::vector<std::string> references;  // the .NET DLLs that this file uses, without ending
   std::vector<std::string> calls;       // the native DLLs that it calls, as written there
   std::vector<std::string> resources;   // the files packed into it
+  size_t steps = 0;                     // roughly how many letters were read, many rows can have the same name
   bool resolvesDlls = false;            // it names AssemblyResolve, the event for a DLL that .NET does not find
 };
 

@@ -26,6 +26,7 @@ struct PackagedFile {
 
 constexpr uint64_t kMaxFile = uint64_t(1) << 31;  // Windows cannot load a larger exe or DLL
 constexpr const char* kTooLarge = "it is larger than 2 GB";
+constexpr const char* kFull = "the package has too much in it to look at this file as well";
 
 constexpr size_t kMaxSettings = 16 << 20;  // the largest one in 1,350 releases has 0.14 MB
 
@@ -53,6 +54,8 @@ struct Package {
   std::map<std::string, std::string> manifests;  // files like app.exe.manifest: the text by the lower-case path of the exe
 
   size_t room = size_t(1) << 30;  // for everything that is kept about the files. The most that a real release needed is far below.
+
+  size_t effort = size_t(1) << 31;  // for what takes longer than the size of the files explains, in letters that are read. Real releases need hardly any.
 
   // Call it for every file. Only Windows programs, DLLs and the files that isSettings names need their bytes, the others can be empty.
   // The first two bytes say whether a file with the name of an archive is one. Without them the name counts.
