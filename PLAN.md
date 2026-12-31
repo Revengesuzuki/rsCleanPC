@@ -1624,6 +1624,15 @@ The ninth audit read all of the source, `action.yml`, the scripts and the workfl
 
 60,000 random packages with damaged and skipped files were compared with a plain calculation of what a program reaches, and the line was there in the same ones. With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1515, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The jobs `start` (run 102) and `arm64` (run 103) passed with commit 17f5a88. Runs 100 and 101 failed because the new tests had not been uploaded yet. The 534 zips were not checked again. The correction came after the reading, so the count of clean audits is zero.
 
+The tenth audit read the source, `action.yml`, the scripts and the workflows, and of the unit tests only a part. It found two more mistakes about the line with the oldest Windows, and each has a test that failed first:
+
+- It came back with `--skip` when the plugin of a Qt program needs the file that could not be read. The ninth audit had only looked at the program and at the plugin itself.
+- It was printed when the check stopped at the .NET files of a package that takes too long. The exit code was 2 all the same.
+
+One case stays as it is. When the package has a file with the name of an API set that Windows knows, Windows uses its own, but the functions behind that set are not looked at. Packages with the C runtime of Windows 10 have such files.
+
+With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1616, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The jobs `start` (run 104) and `arm64` (run 105) passed with commit 7caf19b. The 534 zips were not checked again. The count of clean audits is zero.
+
 Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
 
 ### 2.0.0: look into installers
