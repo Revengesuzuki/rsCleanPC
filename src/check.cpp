@@ -479,7 +479,7 @@ class Checker {
       for (const ImportedDll& d : file(i).pe.imports) {
         if (steps_ > o_.maxSteps) return;
         const std::string dll = withExtension(d.name);
-        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !unreadNames_.contains(dll) && !allowed(dll)) onlyData_.emplace(file(i).path, dll);
+        if (!isApiSet(dll) && find(dll, where, i).place == Place::nowhere && !unreadNames_.contains(dll) && !allowed(dll)) onlyData_.try_emplace(file(i).path, dll);
       }
       return;
     }
@@ -488,7 +488,7 @@ class Checker {
       if (d.delayed || steps_ > o_.maxSteps) continue;
       const std::string dll = withExtension(d.name);
       if (unused && dll.starts_with("python") && find(dll, where, i).place == Place::nowhere && !unreadNames_.contains(dll)) {
-        if (!allowed(dll)) unused_.emplace(file(i).path, dll);
+        if (!allowed(dll)) unused_.try_emplace(file(i).path, dll);
         continue;
       }
       resolve(i, d, where, false, {i, dll}, [](size_t, size_t) {});
@@ -662,9 +662,15 @@ class Checker {
   // The installer of a runtime, and the program that seems to run it, if there is one. Version 0 stands for the old DirectX.
   std::pair<const RuntimeInstaller*, const PackagedFile*> installerFor(int version, uint16_t machine) {
     const auto [known, fresh] = installers_.try_emplace({version, machine});
-    if (!fresh) return known->second;
+    if (!fresh) {
+      // whoever asks makes a text of the paths, each time
+      const auto [found, starter] = known->second;
+      steps_ += ((found ? found->path.size() : 0) + (starter ? starter->path.size() : 0)) / 64;
+      return known->second;
+    }
     for (const RuntimeInstaller& r : p_.runtimeInstallers) {
       if (steps_ > o_.maxSteps) break;
+      steps_++;
       if (version ? (r.version && r.version != version) || (r.machine && r.machine != machine) : !r.directX) continue;
       if (const PackagedFile* starter = startsInstaller(r.path)) return known->second = {&r, starter};
       if (!known->second.first) known->second.first = &r;
