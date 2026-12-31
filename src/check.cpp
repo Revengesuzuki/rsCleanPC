@@ -539,7 +539,7 @@ class Checker {
           report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", way, *root_);
         break;
       case Place::someWindows:
-        if (atStart) neededFromWindows(dllInEachBuild(dll, arch(file(from).pe.machine)), from, dll, "");
+        if (atStart) fromWindows(from, d, dll, way);
         report(Rule::someWindows, false, dll, dll, f.detail, way, from);
         return;
       case Place::otherFolder:
@@ -641,8 +641,9 @@ class Checker {
   }
 
   void newerWindows(const WindowsBuild* missing, const WindowsBuild* since, const InEachBuild& there, const std::string& functions, const std::string& dll, const Way& way, size_t from) {
-    Finding& f = report(Rule::newerWindows, false, dll + " " + std::to_string(missing->build) + " " + functions, dll, functions, way, from);
-    f.wants = missing->name, f.has = since ? since->name : "";
+    const std::string has(since ? since->name : "");  // x64 can have it since another version than x86
+    Finding& f = report(Rule::newerWindows, false, dll + " " + std::to_string(missing->build) + " " + has + " " + functions, dll, functions, way, from);
+    f.wants = missing->name, f.has = has;
     f.notKnown.clear();
     for (size_t i = 0; i < there.size(); i++)
       if (there[i] == Known::unknown && kWindowsBuilds[i].build >= missing->build) f.notKnown.emplace_back(kWindowsBuilds[i].name);
@@ -693,7 +694,7 @@ class Checker {
 
   void oldestWindows() {
     OldestWindows& o = r_.oldest;
-    o.looked = oldestIsKnown_ && !stopped_;
+    o.looked = oldestIsKnown_ && r_.unread.empty();
     if (!o.looked) return;
     size_t first = kFirstWithFunctions;
     for (size_t i = first; i < lacking_.size(); i++)
