@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.3.13 LANGUAGES CXX)
+project(rsCleanPC VERSION 3.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,7 +44,7 @@ if(BUILD_TESTING)
     target_link_libraries(${name} cleanpc)
     add_test(NAME ${name} COMMAND ${name})
   endforeach()
-  set_tests_properties(test_hostile PROPERTIES TIMEOUT 60)
+  set_tests_properties(test_hostile PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,300,60>)
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)

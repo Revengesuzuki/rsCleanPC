@@ -98,7 +98,7 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Tools A and B were run on the same releases, also on 25 December.
 4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
-5. Open: tools A and B again, see "The two tools on releases that nobody had seen".
+5. Done on 31 December: tools A and B again, see "The two tools on releases that nobody had seen".
 6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
@@ -237,7 +237,7 @@ What this means, without making it look better than it is:
 - Tool A calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
 - What only rscleanpc has is the list of what each Windows version contains, an exit code that can be used on any machine, the runtime version rules and reading zip files.
 
-Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Both are new and change quickly, so they were looked at again on 31 December.
+Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Both are new and change quickly, so they were looked at again on 31 December, see the next section.
 
 ### The two tools on releases that nobody had seen
 
@@ -247,6 +247,19 @@ Written on 31 December, before either tool ran on these releases. Neither has ch
 - In the other releases it counts how often a tool fails because of a DLL.
 - Tool A gets the unpacked folder. Tool B gets every program of the release, or every DLL if there is none. Both run on Linux.
 - If a tool names the DLLs in all 36 as errors and fails for none of the others, it does the same job, and this project says so and stops.
+
+Results, 31 December. Both tools read all 150 releases.
+
+| | rscleanpc | tool A | tool B |
+|---|---|---|---|
+| names every missing DLL of the 36 as an error | 36 | 0 | 35 |
+| names them as an error or as information | 36 | 36 | 35 |
+| fails for one of the other 114 because of a DLL | 0 | 28 | 109 |
+
+- Neither does the same job, so the project goes on.
+- Tool A gives the runtime as information, as before. Its errors in the 28 releases are mostly about DLLs that Windows 10 has, such as `uiautomationcore.dll`, `d3dcompiler_47.dll`, `mpr.dll` and `gdiplus.dll`.
+- Tool B misses one DLL that only another packaged DLL needs. Most of its 109 are parts of Windows that it does not find on Linux. Without the DLLs that Windows has, 3 of the 109 are left. So the sentence above still holds: on a Windows PC without the runtime it would do this job about as well.
+- In 3 of the 114 a DLL lacks the runtime too. For two of them rscleanpc has a warning, because no program needs that DLL to start. The third is the zip with LZMA, which it cannot read and says so (exit code 2). Tool A names it for all three as information, tool B only for the third, as an error.
 
 ## Second sample
 
@@ -1555,7 +1568,7 @@ Limits: single-file programs from .NET Core 3 are not recognised, and only the n
 
 ## When to stop
 
-- If a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does. Tool B would if it knew what Windows contains.
+- If a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 and 31 December: neither does. Tool B would if it knew what Windows contains.
 - If more than 1 in 50 releases in the second or third sample gets a wrong error, no such version is released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
 
 ## Known limits

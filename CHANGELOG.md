@@ -2,6 +2,23 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 3.0.0, 31 December 2026
+
+The number was chosen so that twenty projects of the same author have the same version. Nothing that worked with 0.3.13 has to be changed.
+
+The program was given hostile files, and this is corrected:
+
+- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, and a very long name of a .NET program. A search that takes too long ends with exit code 2 and says so.
+- A small zip could make it use many gigabytes of memory. There is a limit now, and files beyond it count as not read.
+- Links that lead to each other ended the check of the whole folder. They are left out now, like links to nothing.
+- It waited forever when it was given a pipe instead of a file.
+- It ended with 0 when the report could not be written, such as on a full disk. That is 2 now.
+- The action printed the name of each release as it is. A name with a line break could give GitHub a command, and one that begins with `-` was taken for an option. The line now begins with `checking`. Error messages of the program no longer repeat line breaks and other control characters from the command line.
+
+Also changed:
+
+- `*.vshost.exe` files, which old versions of Visual Studio made for their debugger, are one line under "not checked" instead of a warning.
+
 ## 0.3.13, 31 December 2026
 
 - A program or DLL with a hole of zeros in the middle of its code is reported as damaged when the checksum in its header is wrong as well. That is exit code 2. Of 338 folders with such a file for which 0.3.12 gives exit code 0, it finds 39. Most of the others have no checksum, or the hole is not in the code.

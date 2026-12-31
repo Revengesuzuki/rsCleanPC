@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.13
+- uses: Revengesuzuki/rsCleanPC@v3.0.0
   with:
     path: dist/*.zip
 ```
@@ -149,6 +149,8 @@ These are the kinds of mistakes it was written for, and four of the five package
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
+For version 3.0.0 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one.
+
 ## What it cannot tell you
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
@@ -162,6 +164,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
 - Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in another program is only noticed when it is in the code, has at least 4,096 zeros and the header has a checksum, which most programs lack. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
+- It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.
