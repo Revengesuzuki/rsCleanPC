@@ -1,4 +1,4 @@
-// Files that are made to keep a reader busy for hours. CTest stops this test after a minute.
+// Files that are made to keep a reader busy for hours. CTest stops this test after two minutes.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/check.hpp"
 #include "../src/report.hpp"

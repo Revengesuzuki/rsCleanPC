@@ -1,4 +1,4 @@
-// Small packages that say the same thing thousands of times over. CTest stops this test after a minute.
+// Small packages that say the same thing thousands of times over. CTest stops this test after two minutes.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/check.hpp"
 #include "../src/dotnet.hpp"
@@ -455,6 +455,57 @@ int main() {
     q.add("a.dll", passes("b", 1000)), q.add("b.dll", passes("a", 1000));
     q.add("app.exe", program({{"a.dll", all}}));
     CHECK(stops(q));
+  }
+
+  // .NET files in folders with long names that refer to thousands of missing DLLs. Each of these three would need 7 GB or more if the
+  // path was kept again for every DLL or every file.
+  {
+    const std::string folder(60000, 'l');
+    const auto names = [](size_t from) {
+      std::vector<std::string> all{"mscorlib"};
+      for (size_t i = 0; i < 6000; i++) all.push_back(number(from + i));
+      return all;
+    };
+    Package p, q;
+    std::vector<std::string> libraries{"mscorlib"};
+    for (size_t i = 0; i < 20; i++) {
+      p.add(folder + number(i) + "/a.exe", dotNet(false, names(0)));
+      q.add(folder + "/lib" + number(i) + ".dll", dotNet(true, names(6000 * i)));
+      libraries.push_back("lib" + number(i));
+    }
+    q.add("a.exe", dotNet(false, libraries));
+    CHECK(check(p).findings.size() == 20);
+    CHECK(check(q).notChecked.front().starts_with("whether 120000 DLLs are needed, for example 000000.dll. "));
+  }
+
+  // hundreds of programs that load the same DLLs, and each brings an old runtime of its own for them
+  {
+    const std::string folder(6000, 'l');
+    PeBuilder tool, own, runtime;
+    own.isDll = runtime.isDll = true;
+    own.exports = {{"run", ""}}, runtime.exports = {{"_Mtx_lock", ""}};
+    own.dlls = {{"msvcp140.dll", {"_Mtx_lock"}}};
+    runtime.version = {14, 10, 0, 0};
+    for (size_t i = 0; i < 760; i++) tool.dlls.push_back({number(i) + ".dll", {"run"}});
+    Package p;
+    for (size_t i = 0; i < 760; i++) {
+      tool.manifest = "<dependentAssembly name='" + number(i) + "'></dependentAssembly>";
+      p.add(folder + "/" + number(i) + ".exe", tool.build()), p.add(folder + "/" + number(i) + ".dll", own.build());
+      p.add(folder + "/" + number(i) + "/msvcp140.dll", runtime.build());
+    }
+    const Report r = check(p);
+    CHECK(r.errors() && r.unread.size() == 1);
+  }
+  // millions of findings, each with another function that is missing
+  {
+    Package p;
+    p.add("own.dll", library({}));
+    for (size_t i = 0; i < 40; i++) {
+      Dlls d;
+      for (size_t j = 0; j < 8000; j++) d.push_back({"own.dll", {"f" + std::to_string(8000 * i + j)}});
+      p.add(number(i) + ".exe", program(d));
+    }
+    CHECK(stops(p));
   }
 #ifndef _WIN32
   // links that all lead to one file
