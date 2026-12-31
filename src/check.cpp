@@ -623,22 +623,27 @@ class Checker {
     for (size_t at = 0; at < queue.size() && steps_ <= o_.maxSteps; at++) {
       const size_t i = queue[at];
       if (!file(i).pe.problems.empty()) startNeedsUnread();
-      for (const ImportedDll& d : file(i).pe.imports) {
-        const std::string dll = withExtension(d.name);
-        steps_ += 10 + d.functions.size();
-        if (steps_ > o_.maxSteps) break;
-        if (d.delayed || allowed(dll)) continue;
-        if (!isApiSet(dll))
-          if (const Found f = find(dll, folders, i); f.place == Place::package) {
-            follow(i, f.file);
-            continue;
-          }
-        if (unreadNames_.contains(dll)) startNeedsUnread();
-        if (!inPackage(dll)) fromWindows(i, d, dll, {i, dll});
-      }
+      for (const ImportedDll& d : file(i).pe.imports)
+        if (!d.delayed) forQtPlugin(i, d, folders, {i, withExtension(d.name)}, follow);
     }
     // the program can still come to one of them in the usual way
     for (size_t i : queue) parents_.erase(i);
+  }
+
+  // Like resolve(), but what the plugin lacks is not reported here.
+  template <class Follow>
+  void forQtPlugin(size_t from, const ImportedDll& d, const Folders& folders, const Way& way, Follow follow) {
+    const std::string dll = withExtension(d.name);
+    steps_ += 10 + d.functions.size();
+    if (steps_ > o_.maxSteps || allowed(dll)) return;
+    if (!isApiSet(dll))
+      if (const Found f = find(dll, folders, from); f.place == Place::package) {
+        follow(from, f.file);
+        for (const auto& [name, next] : passedOn(d, f.file, way)) forQtPlugin(f.file, next, folders, {f.file, withExtension(name), nullptr, way.names + 1}, follow);
+        return;
+      }
+    if (unreadNames_.contains(dll)) startNeedsUnread();
+    fromWindows(from, d, dll, way);
   }
 
   void fromWindows(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
@@ -742,55 +747,65 @@ class Checker {
       if (const Place at = find(n, folders, from).place; at != Place::package && at != Place::windows && !unreadNames_.contains(n) && !allowed(n)) f.together.emplace(n, dll);
   }
 
-  // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
-  template <class Follow>
-  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const Way& way, Follow follow) {
-    const PackagedFile& target = file(to);
-    if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
-    const Exports& known = exportsOf(to);
-    std::map<std::string, ImportedDll> passedOn;
+  // Nothing when the DLL does not have it.
+  const Export* exported(size_t dll, const ImportedFunction& fn) {
+    const Exports& known = exportsOf(dll);
+    if (fn.name.empty()) {
+      const auto it = known.byNumber.find(fn.ordinal);
+      return it == known.byNumber.end() ? nullptr : it->second;
+    }
+    const auto it = known.byName.find(fn.name);
+    return it == known.byName.end() ? nullptr : it->second;
+  }
+
+  // The functions that a packaged DLL does not have itself, but gets from yet another DLL, which can pass them on as well. By the name of that DLL.
+  std::map<std::string, ImportedDll> passedOn(const ImportedDll& d, size_t to, const Way& way) {
+    std::map<std::string, ImportedDll> all;
+    const PeFile& pe = file(to).pe;
+    constexpr size_t kMaxPassedOn = 30;  // only two DLLs that pass it to each other get this far
+    if (way.names >= kMaxPassedOn || !pe.problems.empty() || !pe.exportsKnown) return all;
     std::set<const Export*> forwarded;
-    constexpr size_t kMaxShown = 1000;  // letters of a function's name in the report
-    std::string missing;
-    size_t count = 0;
     for (const ImportedFunction& fn : d.functions) {
-      const Export* e = nullptr;
-      if (fn.name.empty()) {
-        auto it = known.byNumber.find(fn.ordinal);
-        if (it != known.byNumber.end()) e = it->second;
-      } else {
-        auto it = known.byName.find(fn.name);
-        if (it != known.byName.end()) e = it->second;
-      }
-      if (!e) {
-        if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name.size() > kMaxShown ? fn.name.substr(0, kMaxShown) + "..." : fn.name);
-        continue;
-      }
+      const Export* e = exported(to, fn);
       // the same one can be imported a million times, and every DLL on the way keeps a copy of the name
-      if (e->forwardedTo.empty() || !forwarded.insert(e).second) continue;
+      if (!e || e->forwardedTo.empty() || !forwarded.insert(e).second) continue;
       steps_ += 1 + e->forwardedTo.size() / 4;
       const size_t dot = e->forwardedTo.rfind('.');
       if (dot == std::string::npos) continue;
-      // the function lives in yet another DLL, which can pass it on as well
-      ImportedDll& next = passedOn[lower(e->forwardedTo.substr(0, dot))];
+      ImportedDll& next = all[lower(e->forwardedTo.substr(0, dot))];
       const std::string function = e->forwardedTo.substr(dot + 1);
       if (function.starts_with('#'))
         next.functions.push_back({"", uint16_t(strtoul(function.c_str() + 1, nullptr, 10))});
       else
         next.functions.push_back({function});
     }
-    constexpr size_t kMaxPassedOn = 30;  // only two DLLs that pass it to each other get this far
-    if (way.names < kMaxPassedOn)
-      for (auto& [name, next] : passedOn) {
-        next.name = name;
-        // several functions can end up at the same one
-        const auto key = [](const ImportedFunction& fn) { return std::tie(fn.name, fn.ordinal); };
-        std::sort(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
-        next.functions.erase(std::unique(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) == key(b); }), next.functions.end());
-        const Way here{way.file, target.path, way.before, way.names};
-        const std::string dll = withExtension(name);
-        resolve(to, next, folders, atStart, {way.file, dll, &here, way.names + 1}, follow);
-      }
+    for (auto& [name, next] : all) {
+      next.name = name;
+      // several functions can end up at the same one
+      const auto key = [](const ImportedFunction& fn) { return std::tie(fn.name, fn.ordinal); };
+      std::sort(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
+      next.functions.erase(std::unique(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) == key(b); }), next.functions.end());
+    }
+    return all;
+  }
+
+  // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
+  template <class Follow>
+  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const Way& way, Follow follow) {
+    const PackagedFile& target = file(to);
+    if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
+    constexpr size_t kMaxShown = 1000;  // letters of a function's name in the report
+    std::string missing;
+    size_t count = 0;
+    for (const ImportedFunction& fn : d.functions) {
+      if (exported(to, fn)) continue;
+      if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name.size() > kMaxShown ? fn.name.substr(0, kMaxShown) + "..." : fn.name);
+    }
+    for (const auto& [name, next] : passedOn(d, to, way)) {
+      const Way here{way.file, target.path, way.before, way.names};
+      const std::string dll = withExtension(name);
+      resolve(to, next, folders, atStart, {way.file, dll, &here, way.names + 1}, follow);
+    }
     if (!count) return;
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
