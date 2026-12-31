@@ -633,10 +633,7 @@ class Checker {
     if (dll.starts_with("ext-") || arch(file(from).pe.machine) == Arch::arm64 || inPackage(dll)) return;
     const InEachBuild there = apiSetInEachBuild(dll);
     neededFromWindows(there, from, dll, "");
-    if (const auto [missing, since] = missingFrom(there); missing) {
-      newerWindows(missing, since, there, "", dll, way, from);
-      return;
-    }
+    if (const auto [missing, since] = missingFrom(there); missing) newerWindows(missing, since, there, "", dll, way, from);
     if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), way);
   }
 
