@@ -1314,6 +1314,13 @@ The first 286 addresses of the list were looked at. 24 no longer existed, 112 zi
 
 All four limits are kept. No case in 150 releases means a true rate of up to 2.0% (one-sided 95% limit), so this says less than the 300 releases for 0.3.4 did.
 
+### More warnings of the kind that was wrong
+
+The wrong warning said that a .NET program lacks DLLs. After 0.3.13 was published, on 31 December, more warnings of that kind were looked for. 1,672 further releases with a program were checked, up to 40 MB each: the rest of the list above, and releases from June and July that no sample had reached. Together with the 1,200 releases that were still at hand, 9 of them have a warning about missing .NET DLLs.
+
+- All nine are true. Four packages hold only a part of the program, as an update does. Four lack one or two DLLs. None of the eight has the DLLs inside or handles the event for a missing one. Three can download files, and it was not looked at whether they fetch these.
+- The ninth is true and of no use. `*.vshost.exe` is a file that Visual Studio up to 2015 made for its debugger, and [Microsoft says](https://learn.microsoft.com/previous-versions/visualstudio/visual-studio-2015/ide/hosting-process-vshost-exe) not to start or ship it. It needs a DLL that only Visual Studio has. Such a file is now one line under "not checked", like the templates of setuptools, if it also refers to that DLL.
+
 ## What the tests do not notice
 
 26 December. In the code that was new in 0.3.0, single conditions, signs and names were changed one at a time, 67 changes in all, and the tests were run on each. 40 were noticed. Tests were written for the others until only one was left that cannot make a difference: an error and a warning about the same folder are never about the same programs.
@@ -1386,7 +1393,7 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 ## What is left for 1.0
 
-As of 31 December, 0.3.13 is out, and nothing is left to do before 10 January.
+As of 31 December, 0.3.13 is out, and nothing is left to do before 10 January. One correction is in the code after it and comes with the next version, see "More warnings of the kind that was wrong". `CHANGELOG.md` gets its line then.
 
 - 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
 - The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.
