@@ -1590,11 +1590,19 @@ Measured on 31 December with 534 zips: the list is made from every manifest in S
 
 - With the default, Windows 10 22H2, one release gets a new warning. It asks for `TryCreatePackageDependency`, and its README says that it does not run on Windows 10.
 - For 36 releases the line about the oldest Windows names something newer than 1607. All were read. Three of these authors name a version, and none of them an older one than the report. One is diskspd, which says 1803, the same as the report.
-- With `--windows` 1607, 1803, 2004 and 11-24H2 there were 40, 10, 1 and 0 warnings. A second program, which uses pefile and the exports themselves and not the lists, found the same functions. What it found and rscleanpc did not were nine releases in which only a plugin lacks the function. For Qt's `qwindows.dll` that was a mistake, because no window opens without it, so it now counts as part of the start.
+- With `--windows` 1607, 1803, 2004 and 11-24H2 there were warnings about 40, 10, 1 and 0 DLLs, counted once for each release. A second program, which uses pefile and the exports themselves and not the lists, found the same functions. What it found and rscleanpc did not were nine releases in which only a plugin lacks the function. For Qt's `qwindows.dll` that was a mistake, because no window opens without it, so it now counts as part of the start, and with 1607 there are 51 warnings.
 - No warning was wrong. For 513 releases that means a true rate of up to 0.6% (one-sided 95% limit).
 - All other lines are the same as in the reports of 0.3.15, and no exit code changed.
 
 What was not tried: no program was started on a Windows 10. `windows.yml` starts three small programs on Server 2022, one with a function that is there, one with a function that came later and one with an API set that came later.
+
+Where 1.0.0 stands on 31 December: the code, the tests and the documents are in the branch `windows-functions`, and nothing is published.
+
+The seventh audit read all of the source and found three mistakes, all of them in the new code: a DLL that asks for the same function 100,000 times took 40 s instead of half a minute, the line about the oldest Windows was printed for a package that has no program with such an ending, and the plugin of Qt could be taken from the folder of another program. All have a test that failed first. With the corrected code all 19 tests passed with the sanitizers, and `tests/audit.py` (seed 1010, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. Because of the three mistakes the count of clean audits is zero.
+
+The job `start` found two mistakes in the workflow itself. When the container did not run, every program counted as started, and that is an error now. It also looked for names such as `CreateProcess` in the whole program, where the new list has them, and now looks at what the program imports. In the container the program with the function of 1809 started, and the two that need Server 2025 did not. After that the whole job passed (run 95).
+
+Still to do: two audits in a row that find nothing, the jobs `start` and `arm64` with the last code, the release, and the README sentence by sentence.
 
 ### 0.3.15
 
