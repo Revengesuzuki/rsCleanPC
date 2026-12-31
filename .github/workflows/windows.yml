@@ -176,6 +176,7 @@ jobs:
           $output = docker run --rm -v "${PWD}\start\cases:C:\cases" mcr.microsoft.com/windows/servercore:ltsc2022 cmd /v:on /c $loop
           $output
           if ($output -match "RUNTIME PRESENT") { throw "this container is not a clean Windows" }
+          foreach ($name in $expected.Keys) { if (-not ($output -match "^$name -?\d+\s*$")) { throw "the container did not say whether $name starts" } }
           $bad = 0
           foreach ($name in $expected.Keys) {
             $code = [int](($output | Where-Object { $_ -match "^$name " }) -split " ")[1]
