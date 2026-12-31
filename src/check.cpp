@@ -157,7 +157,6 @@ class Checker {
       if (tooMany(i)) break;
     }
     programs.resize(programs.size() - dlls.size());
-    oldestWindows();
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
     for (size_t i : dotNetPrograms)
@@ -206,6 +205,7 @@ class Checker {
       for (const std::string& n : unknownApiSets_) s += " " + n;
       r_.notChecked.push_back(s);
     }
+    oldestWindows();
     collect();
     return std::move(r_);
   }
@@ -618,7 +618,9 @@ class Checker {
       const std::string dll = withExtension(d.name);
       steps_ += 10 + d.functions.size();
       if (steps_ > o_.maxSteps) return;
-      if (!d.delayed && !inPackage(dll) && !allowed(dll)) fromWindows(*plugin, d, dll, {*plugin, dll});
+      if (d.delayed || allowed(dll)) continue;
+      if (unreadNames_.contains(dll)) startNeedsUnread();
+      if (!inPackage(dll)) fromWindows(*plugin, d, dll, {*plugin, dll});
     }
   }
 
