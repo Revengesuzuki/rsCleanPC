@@ -33,7 +33,10 @@ runs:
       run: |
         build="$GITHUB_ACTION_PATH/build-action"
         echo "::group::Build rsCleanPC"
-        cmake -S "$GITHUB_ACTION_PATH" -B "$build" -DBUILD_TESTING=OFF && cmake --build "$build" --config Release --parallel || exit 2
+        (
+          mkdir -p "$build" && cd "$build" || exit 2  # builds in its own folder, the path below still counts from the folder of the caller
+          cmake -S "$GITHUB_ACTION_PATH" -B "$build" -DBUILD_TESTING=OFF && cmake --build "$build" --config Release --parallel
+        ) || exit 2
         echo "::endgroup::"
         program="$build/rscleanpc"
         if [ -f "$build/Release/rscleanpc.exe" ]; then program="$build/Release/rscleanpc.exe"; fi

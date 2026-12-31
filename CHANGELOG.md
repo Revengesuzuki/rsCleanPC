@@ -2,6 +2,11 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 0.3.14, 31 December 2026
+
+- The action builds the program in a folder of its own and no longer in the folder of your project. The `path` you give still counts from the folder of your project. If you use the action, please update to this version.
+- `*.vshost.exe` files, which old versions of Visual Studio made for their debugger, are one line under "not checked" instead of a warning.
+
 ## 0.3.13, 31 December 2026
 
 - A program or DLL with a hole of zeros in the middle of its code is reported as damaged when the checksum in its header is wrong as well. That is exit code 2. Of 338 folders with such a file for which 0.3.12 gives exit code 0, it finds 39. Most of the others have no checksum, or the hole is not in the code.
