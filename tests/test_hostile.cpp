@@ -89,6 +89,52 @@ int main() {
   const Report stopped = check(tangled, few);
   CHECK(stopped.exitCode(false) == 2 && stopped.unread.size() == 1 && stopped.unread[0].path == link(0));
 
+  // the same with .NET files, for which every program has to be followed on its own
+  Package references;
+  PeBuilder dotNet;
+  dotNet.dotNet = dotNet.isDll = true;
+  dotNet.references = {"mscorlib"};
+  for (size_t i = 0; i < 100; i++) dotNet.references.push_back("link" + std::to_string(i));
+  for (size_t i = 0; i < 100; i++) references.add(link(i), dotNet.build());
+  dotNet.isDll = false;
+  for (size_t i = 0; i < 100; i++) references.add("tool" + std::to_string(i) + ".exe", dotNet.build());
+  CHECK(check(references).exitCode(false) == 0);
+  CHECK(check(references, few).exitCode(false) == 2);
+
+  // thousands of installers of the runtime, and as many programs that lack it
+  Package installers;
+  PeBuilder lacks;
+  lacks.dlls = {{"vcruntime140.dll", {"memset"}}};
+  for (size_t i = 0; i < 3000; i++) {
+    installers.add("d" + std::to_string(i) + "/app.exe", lacks.build());
+    installers.add("d" + std::to_string(i) + "/vc_redist.x64.exe", b.build());
+  }
+  CHECK(check(installers).errors() == 0);
+
+  // plugins for Python that nothing uses, each with a hundred DLLs that are missing
+  Package boost;
+  PeBuilder python;
+  python.isDll = true;
+  python.exports = {{"run", ""}};
+  for (size_t i = 0; i < 100; i++) python.dlls.push_back({"python" + std::to_string(i) + ".dll", {"run"}});
+  boost.add("app.exe", b.build());
+  for (size_t i = 0; i < 1000; i++) boost.add("boost_python" + std::to_string(i) + ".dll", python.build());
+  CHECK(check(boost).findings.empty());
+
+  // a long manifest that is looked at for every DLL of every program
+  Package old;
+  PeBuilder uses, runtime90;
+  runtime90.isDll = true;
+  runtime90.exports = {{"run", ""}};
+  runtime90.dlls = {{"msvcr90.dll", {"malloc"}}};
+  for (size_t i = 0; i < 300; i++) uses.dlls.push_back({link(i), {"run"}});
+  for (size_t i = 0; i < 300; i++) {
+    old.add(link(i), runtime90.build());
+    old.add("tool" + std::to_string(i) + ".exe", uses.build());
+    old.add("tool" + std::to_string(i) + ".exe.manifest", repeated(" ", 1000000));
+  }
+  check(old);
+
   // functions that are passed on without an end, in one DLL and through 4,000 of them
   Package passed;
   PeBuilder all;
@@ -125,6 +171,66 @@ int main() {
   const Package huge = readFolder(folder);
   std::filesystem::remove_all(folder);
   CHECK(huge.unread.size() == 1 && huge.unread[0].path == "huge.exe" && huge.unread[0].why == "it is larger than 2 GB");
+
+  // 20 million endings of a program name in one file
+  std::vector<uint8_t> endings = b.build();
+  const std::vector<uint8_t> manyEndings = repeated(".exe", 20000000);
+  endings.insert(endings.end(), manyEndings.begin(), manyEndings.end());
+  for (char c : std::string("|redist\\vc_redist.x64.exe")) endings.push_back(uint8_t(c));
+  Package named;
+  named.add("a.exe", endings);
+  CHECK(named.files.size() == 1 && named.files[0].runtimeInstallers == std::vector<std::string>{"redist/vc_redist.x64.exe"});
+
+  // a name that fits nearly everywhere in a program that looks for .NET
+  std::vector<uint8_t> host = b.build();
+  for (char c : std::string("hostfxr.dll")) host.push_back(uint8_t(c)), host.push_back(0);
+  host.insert(host.end(), 4000000, uint8_t('a'));
+  Package hosts;
+  hosts.add(std::string(60000, 'a') + ".exe", host);
+  CHECK(hosts.files.size() == 1 && !hosts.files[0].startsDotNet);
+
+  // a small zip can hold files that take many gigabytes when all of them are kept
+  Package full;
+  full.room = 3000;
+  full.add("a.exe", b.build());
+  full.add("b.exe", big);
+  full.add("c.exe.config", repeated("<a/>", 1000));
+  CHECK(full.files.size() == 1 && full.unread.size() == 2 && full.dotNetSettings.empty());
+  Package large;
+  large.add("a.exe.config", repeated(" ", (16 << 20) + 1));
+  CHECK(large.unread.size() == 1 && large.unread[0].why == "it is larger than 16 MB" && large.dotNetSettings.empty());
+
+  // names that begin with the same thing thousands of times
+  ZipBuilder dots;
+  std::string far;
+  for (int i = 0; i < 32000; i++) far += "./";
+  for (int i = 0; i < 500; i++) dots.entries.push_back({far + std::to_string(i) + ".txt", {}, {}});
+  dots.entries.push_back({far + "b.exe", b.build(), {}});
+  const Package here = readZip(dots.build());
+  CHECK(here.files.size() == 1 && here.files[0].path == "b.exe");
+
+  // the same DLLs next to thousands of programs, needed at the start and later
+  Package copies;
+  PeBuilder tool, own, other;
+  tool.dlls = {{"own.dll", {"f"}}};
+  own.isDll = other.isDll = true;
+  own.exports = {{"f", ""}}, other.exports = {{"g", ""}};
+  own.dlls = {{"other.dll", {"g"}}};
+  for (size_t i = 0; i < 2000; i++) {
+    const std::string at = "d" + std::to_string(i) + "/";
+    copies.add(at + "app.exe", i % 2 ? tool.build() : b.build());
+    copies.add(at + "own.dll", own.build());
+    copies.add((i % 3 ? at : "e" + at) + "other.dll", other.build());
+  }
+  CHECK(check(copies).checked == 6000);
+
+  // a .NET program with millions of places that look like the beginning of a zip
+  PeBuilder loads;
+  loads.dotNet = true, loads.event = "AssemblyResolve", loads.references = {"mscorlib", "Lib"};
+  std::vector<uint8_t> marks = loads.build();
+  const std::vector<uint8_t> more = repeated("PK\x03\x04", 3000000);
+  marks.insert(marks.end(), more.begin(), more.end());
+  CHECK(!readPe(marks).file.dotNetBringsDlls);
 
   // thousands of files in a small zip that are all the same bytes
   ZipBuilder z;
