@@ -587,6 +587,7 @@ class Checker {
     if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
     const Exports& known = exportsOf(to);
     std::map<std::string, ImportedDll> passedOn;
+    constexpr size_t kMaxShown = 1000;  // letters of a function's name in the report
     std::string missing;
     size_t count = 0;
     for (const ImportedFunction& fn : d.functions) {
@@ -599,7 +600,7 @@ class Checker {
         if (it != known.byName.end()) e = it->second;
       }
       if (!e) {
-        if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name);
+        if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name.size() > kMaxShown ? fn.name.substr(0, kMaxShown) + "..." : fn.name);
         continue;
       }
       const size_t dot = e->forwardedTo.rfind('.');
@@ -649,6 +650,7 @@ class Checker {
     const auto [known, fresh] = installers_.try_emplace({version, machine});
     if (!fresh) return known->second;
     for (const RuntimeInstaller& r : p_.runtimeInstallers) {
+      if (steps_ > o_.maxSteps) break;
       if (version ? (r.version && r.version != version) || (r.machine && r.machine != machine) : !r.directX) continue;
       if (const PackagedFile* starter = startsInstaller(r.path)) return known->second = {&r, starter};
       if (!known->second.first) known->second.first = &r;
@@ -667,10 +669,12 @@ class Checker {
     steps_ += p_.files.size() / 16;
     for (const PackagedFile& f : p_.files) {
       if (f.runtimeInstallers.empty() || std::any_of(f.pe.imports.begin(), f.pe.imports.end(), [](const ImportedDll& d) { return visualCppRuntime(d.name) != 0; })) continue;
-      const std::string from = f.folder.empty() ? "" : f.folder + "/";
+      if (steps_ > o_.maxSteps) break;
       steps_ += f.runtimeInstallers.size() / 4;
+      const std::string from = f.folder.empty() ? "" : f.folder + "/";
+      const std::string_view rest = path.starts_with(from) ? std::string_view(path).substr(from.size()) : std::string_view{};
       for (const std::string& named : f.runtimeInstallers)
-        if (named == name || (named.find('/') != std::string::npos && path.starts_with(from) && named.ends_with(path.substr(from.size())))) return &f;
+        if (named == name || (!rest.empty() && named.find('/') != std::string::npos && named.ends_with(rest))) return &f;
     }
     return nullptr;
   }

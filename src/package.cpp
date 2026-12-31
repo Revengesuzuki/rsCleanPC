@@ -249,6 +249,7 @@ Package readFolder(const fs::path& folder) {
   }
 
   Package package;
+  std::set<fs::path> targets;
   for (const auto& [name, p] : paths) {
     std::ifstream in(p, std::ios::binary);
     char start[2] = {};
@@ -268,6 +269,15 @@ Package readFolder(const fs::path& folder) {
     if (size > std::streamoff(kMaxFile)) {
       package.unread.push_back({printable(name), kTooLarge});
       continue;
+    }
+    // thousands of links can lead to one large file
+    std::error_code error;
+    if (fs::is_symlink(p, error) && !targets.insert(fs::canonical(p, error)).second) {
+      if (uint64_t(size) * 4 > package.effort) {
+        package.unread.push_back({printable(name), kFull});
+        continue;
+      }
+      package.effort -= size_t(size) * 4;
     }
     std::vector<uint8_t> bytes(size > 0 ? size_t(size) : 0);
     in.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));

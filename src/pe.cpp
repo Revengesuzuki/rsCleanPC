@@ -32,12 +32,7 @@ class Reader {
   explicit Reader(std::span<const uint8_t> bytes) : b_(bytes) {}
 
   PeResult read() {
-    uint16_t mz = 0;
-    if (!at(0, mz) || mz != 0x5A4D) return {};
-    uint32_t pe = 0, signature = 0;
-    // DOS programs also start with MZ and are not our business
-    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return {isForDos(uint16_t(signature)) ? PeStatus::notPe : PeStatus::damaged, {}};
-    if (signature != 0x4550 || pe % 4 || !headers(uint64_t(pe) + 4)) return {PeStatus::damaged, {}};
+    if (const PeStatus s = start(); s != PeStatus::ok) return {s, {}};
     imports();
     delayedImports();
     exports();
@@ -53,12 +48,22 @@ class Reader {
 
   // Only signed files, because many others have a wrong checksum.
   bool isChangedSinceSigning() {
-    if (read().status != PeStatus::ok || !dirs_[kSignature].rva) return false;
+    if (start() != PeStatus::ok || !dirs_[kSignature].rva) return false;
     // the one directory entry with a place in the file and not in memory
     return uint64_t(dirs_[kSignature].rva) + dirs_[kSignature].size > b_.size() || hasWrongChecksum();
   }
 
  private:
+  // Everything up to the list of sections.
+  PeStatus start() {
+    uint16_t mz = 0;
+    if (!at(0, mz) || mz != 0x5A4D) return PeStatus::notPe;
+    uint32_t pe = 0, signature = 0;
+    // DOS programs also start with MZ and are not our business
+    if (!at(0x3C, pe) || !at(pe, signature) || (signature & 0xFFFF) != 0x4550) return isForDos(uint16_t(signature)) ? PeStatus::notPe : PeStatus::damaged;
+    return signature != 0x4550 || pe % 4 || !headers(uint64_t(pe) + 4) ? PeStatus::damaged : PeStatus::ok;
+  }
+
   // False when it has none.
   bool hasWrongChecksum() const {
     uint32_t pe = 0, checksum = 0;
@@ -281,7 +286,7 @@ class Reader {
       if (!target) return name.empty();  // an unused number
       f_.steps += kStepsForFunction;
       Export e{std::move(name), base + index, {}};
-      if (target >= rva && target - rva < size && !text(target, kMaxSymbolName, e.forwardedTo)) return false;
+      if (target >= rva && target - rva < size && (!text(target, kMaxSymbolName, e.forwardedTo) || e.forwardedTo.rfind('.') + 1 > kMaxDllName + 1)) return false;
       f_.exports.push_back(std::move(e));
       return true;
     };
