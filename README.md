@@ -64,7 +64,7 @@ A package can contain programs that nobody starts, such as a tool that some libr
 
 It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
 
-Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file".
+Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file". When a DLL is in the package, `--allow` accepts that copy, but what the copy needs itself is still checked.
 
 ## The oldest Windows it starts on
 

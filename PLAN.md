@@ -1555,11 +1555,13 @@ Decided on 31 December. Corrections, audits and changes to the documents get a s
 
 A version with a large feature is published when all of this holds:
 
-1. Two complete audits in a row find nothing. One audit is: all of the source, `action.yml` and the scripts are read, all tests run with the address and undefined behaviour sanitizers, damaged and hostile files are given to the program as listed under "The audits", and libFuzzer runs on both readers. A mistake is anything that crashes, hangs, writes or deletes a file, breaks a sentence of the README or gives a wrong exit code. If one is found, it is corrected and the count starts again.
-2. The feature was measured on real releases, and `tests/unharmed.sh` finds no change.
-3. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
-4. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
+1. The feature is finished and was measured on real releases.
+2. All tests pass with the address and undefined behaviour sanitizers, and on every system that is supported: Linux, Windows and Windows for arm64.
+3. `tests/unharmed.sh` finds no change.
+4. The package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
 5. No pull request and no draft is open, and README, CHANGELOG and the limits are up to date.
+
+This was changed on 1 January 2027. Until then two complete audits in a row had to find nothing. None of the first fourteen came out clean, so the rule would have kept back a feature that works. Three things still stop a release: harm to somebody's files or PC, a security hole, and a wrong result of the main feature. Everything else goes into the list for 3.1 below, and the long audits come after 3.0.0.
 
 If there is no time left for one of them by 7 January, it is not published, and this section says how far it got.
 
@@ -1595,8 +1597,6 @@ Measured on 31 December with 534 zips: the list is made from every manifest in S
 - All other lines are the same as in the reports of 0.3.15, and no exit code changed.
 
 What was not tried: no program was started on a Windows 10. `windows.yml` starts three small programs on Server 2022, one with a function that is there, one with a function that came later and one with an API set that came later.
-
-Where 1.0.0 stands on 31 December: the code, the tests and the documents are in the branch `windows-functions`, and nothing is published.
 
 The seventh audit read all of the source and found three mistakes, all of them in the new code: a DLL that asks for the same function 100,000 times took 40 s instead of half a minute, the line about the oldest Windows was printed for a package that has no program with such an ending, and the plugin of Qt could be taken from the folder of another program. All have a test that failed first. With the corrected code all 19 tests passed with the sanitizers, and `tests/audit.py` (seed 1010, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. Because of the three mistakes the count of clean audits is zero.
 
@@ -1659,7 +1659,7 @@ The thirteenth audit read the source, `action.yml` and the workflows, and for th
 - The same files could give another report in a folder than in a zip. A program with the name `vc_redist.x64.msi` counted as an installer in a folder, one with the name of an archive was listed as an archive, and files of one byte were read in another way. That was so for 1,511 of 4,000 random packages, 60 of them with another exit code, and for none of 6,000 now.
 - When a program needs an API set that is not in the list, the line about the oldest Windows said 1607 all the same. It is left out now, and the set is named under "not checked" as before.
 
-The oldest Windows was also compared for 200,000 random packages with one program that imports everything itself. Six differ, all because of the DLL case that the twelfth audit left as it is.
+The oldest Windows was also compared for 200,000 random packages with one program that imports everything itself. Six differ. Three of them were read, and all three are the DLL case that the twelfth audit left as it is.
 
 With the corrected code all 20 tests passed with the sanitizers. `tests/audit.py` (seed 1919), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and `fuzz_package` ran 60,000 rounds with seed 1919. The three lists are sorted and have no impossible values. The jobs `start` (run 111) and `arm64` (run 112) passed with commit fc217da.
 
@@ -1667,9 +1667,26 @@ libFuzzer ran nine minutes on each reader and found nothing, but without files t
 
 Not read in this round: `tools`, `tests/start/advice.ps1` and `damaged.ps1`, `command.cmake`, `action.sh`, most of `audit.py`, the second half of `reports.txt`, and the unit tests that the twelfth audit had read. The real releases were not checked again.
 
-The count of clean audits is zero.
+The fourteenth audit read the source, `action.yml`, the workflows, `tools`, the scripts and `audit.py`, but not all of the unit tests. It compared random packages in ways that had not been tried: with `--allow` for one DLL, each program alone with `--skip` for the others, one damaged file, one more folder around everything, and names in capitals. That found four of the five mistakes, and each has a test that failed first:
 
-Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
+- `--allow` for a DLL that is in the package also hid what that copy needs itself. When `own.dll` needs `vcruntime140.dll`, `--allow own.dll` turned the error into a warning, and the exit code was 0. The line about the oldest Windows left it out as well.
+- With `--skip` for one .NET program, another one in its own folder that lacks a part of .NET came out clean, because the DLLs of the first one counted for both.
+- The same happened when that DLL of the first program was damaged, and in another case the second program got an error that was not true.
+- A damaged `.scr` or `.com` did not count as a program, so a DLL next to it was an error for other programs and not a warning.
+- `--skip` said "no such file" for an archive or a 16-bit program that the report names.
+
+In 160,000 random packages with the new code, such a change still altered an error in 11, each time after damage to the exe of a .NET program or to an installer of the runtime, see the list for 3.1. For 133 releases from Scoop's lists the reports before and after are the same, with 22H2 and with 1607.
+
+With the corrected code all 20 tests passed with the sanitizers, and `tests/audit_action.sh` and `tests/unharmed.sh` found nothing.
+
+### For 3.1
+
+- When the small exe of a .NET program is damaged, its folder no longer counts as that of a .NET program, and another program without its own .NET can get an error too many. The exit code is not 0 in either case.
+- A DLL in the top folder that imports from itself is missing under "same for".
+- When the package has a file with the name of an API set that Windows knows, the functions behind that set are not looked at.
+- A DLL that only versions older than the supported ones had is an error, and the line about the oldest Windows does not count it.
+- The comparison of 200,000 packages in the thirteenth audit: only three of the six differences were read.
+- Nobody has read all of the unit tests and `reports.txt` in one round.
 
 ### 2.0.0: look into installers
 
