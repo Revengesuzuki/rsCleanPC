@@ -164,7 +164,7 @@ For version 3.0.0 I gave it files that are made to do harm: names that lead out 
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
 - Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in another program is only noticed when it is in the code, has at least 4,096 zeros and the header has a checksum, which most programs lack. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
-- It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it.
+- It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it. There is a similar limit for programs in a zip that unpack to more than twenty times their size: all together may have about 500 MB beyond that.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
 
 If you already link the runtime into your program, you will rarely see an error here.

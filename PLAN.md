@@ -1,6 +1,6 @@
 # rsCleanPC plan
 
-Written 25 December 2026. The dates were changed on 31 December: new things until 5 January 2027, then only audits and corrections, and version 3.0.0 on 14 January at the latest.
+Written 25 December 2026. The dates were changed on 31 December: what is still open until 1 January 2027, only audits and corrections from 2 to 4 January, and version 3.0.0 with the last README on 5 January at the latest. Everything ends on 7 January at 00:00.
 
 Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. 0.3.12 notices damaged files, see "Damaged files". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
@@ -1425,7 +1425,7 @@ What the program gets in each audit, from a script, in a program built with both
 
 Before and after each run the input is compared byte by byte, and so is the folder around it. The program has to end by itself with 0, 1 or 2, write no line that GitHub takes for a command and leave every file as it was.
 
-`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. The packages that would keep the program busy are in `tests/test_hostile.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for the 150 releases of the blind round and for 1,200 older ones are compared before and after each correction.
+`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. The packages that would keep the program busy are in `tests/test_hostile.cpp` and `tests/test_effort.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for real releases are compared before and after each correction. In the first audit these were the 150 releases of the blind round and 1,200 older ones.
 
 ### First audit, 31 December
 
@@ -1451,10 +1451,36 @@ It found mistakes, so it does not count. No input made the program crash, no san
 
 The first script did not find most of these. They came from reading the code for searches inside of searches, so each audit has to read all of it too. The reports for the 1,350 real releases did not change by a single line. The jobs `start` and `arm64` passed with the code after the first corrections, and they are run once more with the last.
 
+### Second audit, 31 December
+
+It found mistakes too, so the count stays at zero. The scripts found none: 5,029 inputs for `tests/audit.py` with the seed 101, 253 for the Action, and all tests with the sanitizers passed. Every mistake came from reading the code again, and all of them are packages that keep the program busy or fill the memory. Some repeat one thing where the first audit had only looked at different ones, such as the same file name thousands of times in one zip.
+
+Measured with a normal build on a machine with two processors that had other work at the same time:
+
+| What | Before | Now |
+|---|---|---|
+| 200 MB in one program that name the same installer again and again, after 998 others | 32 s | 4 s |
+| 600 programs of 0.2 MB with 8,000 DLLs each, whose functions share one text that does not end | 0.8 s for each | 8 s for all, the rest counts as not read |
+| 600 .NET programs of 0.8 MB with 60,000 files inside that share one long name | 0.2 s for each | 4 s for all, the rest counts as not read |
+| a `.deps.json` of 1 MB with a very long name of a file or target | more than 60 s | under 1 s |
+| 5,000 programs with the same name that share settings of 16 MB | more than 60 s | stops after 12 s |
+| a DLL with a manifest that names 16,000 folders, and 3,000 programs | 1.6 GB of memory | 10 MB |
+| 30,000 installers of the runtime and 30,000 programs that lack it | more than 30 s | 7 s |
+| 1,000 .NET programs that share a name, each with 3,000 DLLs packed inside | more than 30 s | stops after 5 s |
+| 20,000 programs, and each has its own copy of a .NET DLL | 15 s | stops after 2 s |
+| 20 .NET programs with one name that refer to 5,800 missing DLLs each | 27 s | under 1 s |
+| 4,000 missing DLLs, each for the same 500 programs and one more | more than 30 s | 3 s |
+| 200 programs that need functions with names of 60,000 letters | 15 s | stops after 6 s |
+| 60 problems in each of 60,000 programs with long names | more than 7 GB of memory | 1.3 GB |
+
+Two limits are new. What the reader does beyond the size of a file is counted for the whole package, and a file in a zip that unpacks to more than twenty times its packed size counts there as well. When that is used up, the remaining programs count as not read. The other limit, for following DLLs, now also counts long names, settings that are read again and what the report has to remember.
+
+641 zips from Scoop's lists, up to 150 MB each, were downloaded on 31 December and only read. Their reports before and after the corrections are the same, and so are the exit codes. Of the first limit they used less than one part in a hundred, and none of them reached the second one when it was a hundred times lower. Zips over 150 MB were not tried again.
+
 ## What is left for 3.0.0
 
 The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
-It is published as soon as all of this holds, on 14 January at the latest:
+It is published as soon as all of this holds, on 5 January at the latest:
 
 1. Two complete audits in a row find nothing. One audit is: all of the source, `action.yml` and the scripts are read, all tests run with the address and undefined behaviour sanitizers, damaged and hostile files are given to the program as listed under "The audits", and libFuzzer runs on both readers. A mistake is anything that crashes, hangs, writes or deletes a file, breaks a sentence of the README or gives a wrong exit code. If one is found, it is corrected and the count starts again.
 2. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
@@ -1462,7 +1488,7 @@ It is published as soon as all of this holds, on 14 January at the latest:
 4. No pull request and no draft is open.
 5. README, CHANGELOG and the limits are up to date.
 
-Where this stands on 31 December: the first audit found mistakes, so two clean ones are still needed (1). The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
+Where this stands on 31 December: the first two audits found mistakes, so two clean ones are still needed (1). The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
 
 What stays open and is no reason to wait:
 

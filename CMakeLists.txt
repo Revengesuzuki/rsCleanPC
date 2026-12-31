@@ -39,12 +39,12 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  foreach(name test_pe test_package test_dotnet test_windows_list test_check test_report test_zip test_breaking fuzz_pe fuzz_zip fuzz_package test_hostile)
+  foreach(name test_pe test_package test_dotnet test_windows_list test_check test_report test_zip test_breaking fuzz_pe fuzz_zip fuzz_package test_hostile test_effort)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} cleanpc)
     add_test(NAME ${name} COMMAND ${name})
   endforeach()
-  set_tests_properties(test_hostile PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,300,60>)
+  set_tests_properties(test_hostile test_effort PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,300,60>)
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)
