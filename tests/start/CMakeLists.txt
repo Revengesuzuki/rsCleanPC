@@ -88,6 +88,21 @@ if(CMAKE_GENERATOR_PLATFORM STREQUAL ARM64)
   endforeach()
 endif()
 
+# Functions of Windows. The container is Server 2022, which has the first one. It lacks the second one, and the whole API set of the third.
+foreach(line "function22 kernel32 CreatePseudoConsole" "function25 kernel32 BuildIoRingWriteFile" "set25 api-ms-win-core-ioring-l1-1-0 CreateIoRing")
+  separate_arguments(line)
+  list(GET line 0 name)
+  list(GET line 1 dll)
+  list(GET line 2 function)
+  file(WRITE ${CMAKE_BINARY_DIR}/${name}.def "LIBRARY ${dll}\nEXPORTS\n ${function}\n")
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/${name}.lib COMMAND ${CMAKE_AR} /nologo /machine:x64 /def:${CMAKE_BINARY_DIR}/${name}.def /out:${CMAKE_BINARY_DIR}/${name}.lib DEPENDS ${CMAKE_BINARY_DIR}/${name}.def)
+  add_custom_target(${name}_lib DEPENDS ${CMAKE_BINARY_DIR}/${name}.lib)
+  case(${name} MultiThreaded)
+  target_compile_definitions(${name} PRIVATE USE_FUNCTION=${function})
+  target_link_libraries(${name} ${CMAKE_BINARY_DIR}/${name}.lib)
+  add_dependencies(${name} ${name}_lib)
+endforeach()
+
 # A DLL without code, which needs the runtime only when it is loaded like a normal one. app.exe tries both.
 case(dataonly MultiThreaded)
 target_compile_definitions(dataonly PRIVATE USE_DATA)
