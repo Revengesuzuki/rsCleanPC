@@ -90,6 +90,9 @@ put good "odd/--help"
 expect 0 "${built}checking ./--help${n}${clean}" "path=--h*"
 put good "odd/x${n}::error::y"
 expect 2 "${built}checking odd/x${n}*${n}checking ::error::y${n}*" "path=odd/x*"
+rm -r "$work"/odd/x*
+put good "odd/x"$'\r'"::error::y"
+expect 0 "${built}checking odd/x[?]::error::y${n}*" "path=odd/x*"
 
 # the other inputs. The files next to the script must not take the place of a *.
 touch "$work/other.exe" "$work/other.dll"

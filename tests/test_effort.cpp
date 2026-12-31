@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/check.hpp"
 #include "../src/dotnet.hpp"
+#include "../src/inflate.hpp"
 #include "../src/report.hpp"
 #include "check.hpp"
 #include "pe_builder.hpp"
@@ -351,6 +352,109 @@ int main() {
     p.add("a.exe", host("a.dll"));
     for (size_t i = 0; i < 10000; i++) p.add("t" + number(i) + ".exe", plain);
     CHECK(check(p).programs == 10001);
+  }
+  // sections that all show the same part of the file, so that a small file has a table of 2 GB
+  {
+    constexpr uint32_t kSections = 2048, kPart = 0x100000;
+    constexpr size_t kOptional = 0x80 + 24, kTable = kOptional + 240, kRaw = (kTable + 40 * kSections + 0x1FF) / 0x200 * 0x200;
+    constexpr uint32_t kFirst = (uint32_t(kRaw) + 0xFFF) / 0x1000 * 0x1000;
+    Bytes b(plain.begin(), plain.begin() + kTable);
+    b.resize(kRaw);
+    PeBuilder::set16(b, 0x86, uint16_t(kSections));
+    PeBuilder::set32(b, kOptional + 60, uint32_t(kRaw)), PeBuilder::set32(b, kOptional + 16, 0);
+    for (size_t i = 0; i < 16; i++) PeBuilder::set32(b, kOptional + 112 + 8 * i, 0);
+    PeBuilder::set32(b, kOptional + 112 + 40, kFirst), PeBuilder::set32(b, kOptional + 112 + 44, kSections * kPart);
+    for (uint32_t i = 0; i < kSections; i++) {
+      const size_t s = kTable + 40 * i;
+      PeBuilder::set32(b, s + 8, kPart), PeBuilder::set32(b, s + 12, kFirst + i * kPart), PeBuilder::set32(b, s + 16, kPart), PeBuilder::set32(b, s + 20, uint32_t(kRaw));
+    }
+    PeBuilder::setImageSize(b);
+    for (uint32_t i = 0; i < kPart; i += 8) b.insert(b.end(), {0, 0, 0, 0, 8, 0, 0, 0});
+    for (int i = 0; i < 20; i++) CHECK(readPe(b).file.problems == std::vector<std::string>{"the relocation table cannot be read to its end"});
+  }
+
+  // eight million blocks of deflate with nothing in them
+  {
+    Bytes blocks;
+    for (size_t i = 0; i < 2000000; i++) blocks.insert(blocks.end(), {0x02, 0x08, 0x20, 0x80, 0x00});
+    uint8_t out[2];
+    for (int i = 0; i < 5; i++) CHECK(!inflate(blocks, out).written);
+  }
+
+  // files in a .NET program whose names have nothing but dots
+  {
+    PeBuilder many;
+    many.dotNet = true;
+    many.event = "AssemblyResolve";
+    many.packedFiles = {std::string(1000, '.')};
+    CHECK(readPe(many.build()).file.steps > 16000);
+  }
+
+  // .deps.json with a long name of a file, and two million texts below it
+  {
+    std::string s = R"({"runtimeTarget":{"name":"t"},"targets":{"t":{"l":{"runtimeTargets":{")" + std::string(990, 'k') + R"(.dll":{"rid":"win-x64")";
+    for (size_t i = 0; i < 2000000; i++) s += ",\"\":\"\"";
+    for (int i = 0; i < 5; i++) CHECK(filesInDeps(s + "}}}}}}", "win-x64").size() == 1);
+  }
+
+  // the same folders with long names again and again: for DLLs that are needed later, for one that lies elsewhere, and for .NET
+  {
+    const std::string folder(30000, 'l');
+    const Bytes empty = library({}), needs = program({{"b.dll", {"run"}}}), net = dotNet(true, {"mscorlib"}), refers = dotNet(false, {"mscorlib", "a"});
+    Package p, q, r, s;
+    for (size_t i = 0; i < 1500; i++) {
+      const std::string to = folder + number(i) + "/";
+      p.add(to + "a.exe", plain), p.add(to + "b.dll", empty);
+      q.add(number(i) + "/a.exe", needs), q.add(to + "b.dll", empty);
+      r.add(folder + "x" + number(i) + "/a.exe", host("a.dll")), r.add(to + "a.dll", net), r.add(to + "b.exe", host("b.dll"));
+      s.add(folder + "x" + number(i) + "/x.exe", refers), s.add(to + "a.dll", net);
+    }
+    CHECK(stops(p));
+    CHECK(stops(q));
+    CHECK(stops(r));
+    CHECK(stops(s));
+  }
+
+  // a thousand installers, and programs that name another one and import thousands of DLLs
+  {
+    Bytes other = program(Dlls(8000, {"x.dll", {"#7"}}));
+    for (char c : std::string("/x/vc_redist.x64.exe|")) other.push_back(uint8_t(c));
+    Package p;
+    p.add("app.exe", program({{"vcruntime140.dll", {"memset"}}}));
+    for (size_t i = 0; i < 400; i++) p.add("tool" + number(i) + ".exe", other);
+    for (size_t i = 0; i < 5000; i++) p.add(number(i) + "/vc_redist.x64.exe", plain);
+    CHECK(check(p).programs == 401);
+  }
+
+  // the same 8,000 DLLs are missing at the start and for hundreds of files later
+  {
+    Dlls d;
+    for (size_t i = 0; i < 8000; i++) d.push_back({"gone" + number(i) + ".dll", {"f"}});
+    const Bytes lacks = library(d);
+    Package p;
+    p.add("a.exe", program(d));
+    for (size_t i = 0; i < 200; i++) p.add(number(i) + ".dll", lacks);
+    CHECK(check(p).errors() == 1);
+  }
+
+  // one function with a long name that is imported 200,000 times and passed on, and thousands that two DLLs pass to each other
+  {
+    const std::string text(60000, 'n');
+    const auto passes = [&](const std::string& to, size_t n) {
+      PeBuilder b;
+      b.isDll = true;
+      for (size_t i = 0; i < n; i++) b.exports.push_back({text + number(i), to + "." + text + number(i)});
+      return b.build();
+    };
+    Package p, q;
+    p.add("a.dll", passes("b", 1)), p.add("b.dll", passes("c", 1));
+    p.add("app.exe", program({{"a.dll", std::vector<std::string>(200000, "#1")}}));
+    CHECK(check(p).programs == 1);
+    std::vector<std::string> all;
+    for (size_t i = 0; i < 1000; i++) all.push_back("#" + std::to_string(i + 1));
+    q.add("a.dll", passes("b", 1000)), q.add("b.dll", passes("a", 1000));
+    q.add("app.exe", program({{"a.dll", all}}));
+    CHECK(stops(q));
   }
 #ifndef _WIN32
   // links that all lead to one file
