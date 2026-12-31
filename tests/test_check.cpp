@@ -1541,6 +1541,60 @@ static void aProgramWithAnotherName() {
   CHECK(r.errors() == 1 && r.findings[0].dlls[0] == "gone.dll" && r.findings[0].chain[0] == "saver.scr");
 }
 
+// Users may have the DLL, but Windows takes the copy in the package, with everything that it needs itself.
+static void allowedAndInThePackage() {
+  // a program that cannot be read is still one, whatever its ending
+  for (const std::string name : {"b/tool.exe", "b/tool.scr", "b/tool.com"}) {
+    Pack beside;
+    beside.with("a/app.exe", exe({{"own.dll", {"run"}}})).with("b/own.dll", dll({{"run", ""}}));
+    std::vector<uint8_t> cut = exe({});
+    cut.resize(300);
+    beside.with(name, cut);
+    CHECK(!only(check(beside)).error && check(beside).exitCode(false) == 2);
+  }
+
+  Options o;
+  o.allowed = {"own.dll"};
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", dll({{"run", ""}}, {{"vcruntime140.dll", {"memcpy"}}, {"kernel32.dll", {"CreatePseudoConsole"}}}));
+  Report r = check(p, o);
+  CHECK(only(r).rule == Rule::missingRuntime && only(r).error && r.exitCode(false) == 1 && r.oldest.name == "Windows 10 1809");
+  CHECK(has(textReport(r, o, false), "allowed: own.dll (had no effect)\n"));
+
+  // a function that the copy passes on, and one that it lacks. Only the second one is about the DLL itself.
+  Pack passed;
+  passed.with("app.exe", exe({{"own.dll", {"run", "gone"}}})).with("own.dll", dll({{"run", "more.run"}}));
+  r = check(passed, o);
+  CHECK(only(r).dlls == std::vector<std::string>{"more.dll"} && only(r).error && r.allowed == o.allowed);
+
+  // in another folder it can be the one of the users, and the program that has it next to it still needs all of it
+  Pack two = p;
+  two.with("tools/tool.exe", exe({{"own.dll", {"run"}}}));
+  CHECK(check(two).findings.size() == 2);
+  r = check(two, o);
+  CHECK(only(r).rule == Rule::missingRuntime && only(r).error && only(r).programs == std::set<std::string>{"app.exe"} && r.allowed == o.allowed);
+
+  // a debug DLL and an old runtime are allowed as before, but not what they lack
+  o.allowed = {"vcruntime140d.dll"};
+  Pack debug;
+  debug.with("app.exe", exe({{"vcruntime140d.dll", {"x"}}})).with("vcruntime140d.dll", dll({{"x", ""}}, {{"ucrtbased.dll", {"x"}}}));
+  r = check(debug, o);
+  CHECK(only(r).dlls == std::vector<std::string>{"ucrtbased.dll"} && only(r).error && r.allowed == o.allowed);
+  PeBuilder runtime;
+  runtime.isDll = true, runtime.exports = {{"_Mtx_lock", ""}}, runtime.version = {14, 34, 1, 0};
+  o.allowed = {"msvcp140.dll"};
+  Pack old;
+  old.with("app.exe", exe({{"msvcp140.dll", {"_Mtx_lock"}}})).with("msvcp140.dll", runtime.build());
+  CHECK(only(check(old)).rule == Rule::mutexCrash);
+  CHECK(check(old, o).findings.empty() && check(old, o).allowed == o.allowed);
+
+  // the plugin of a Qt program
+  o.allowed = {"qt6core.dll"};
+  Pack qt;
+  qt.with("app.exe", exe({{"qt6gui.dll", {"x"}}})).with("qt6gui.dll", dll({{"x", ""}})).with("platforms/qwindows.dll", dll({{"x", ""}}, {{"qt6core.dll", {"x"}}})).with("qt6core.dll", dll({{"x", ""}}, {{"kernel32.dll", {"CreatePseudoConsole"}}}));
+  CHECK(check(qt, o).oldest.name == "Windows 10 1809" && check(qt, o).findings.empty());
+}
+
 static void skippedFiles() {
   for (const char* yes : {"lib/setuptools/cli-32.exe", "*cli-32.exe", "LIB/*", "*", "lib/*/cli*.exe", "*lib*32*"}) CHECK(matches("Lib/setuptools/cli-32.exe", yes));
   for (const char* no : {"", "cli-32.exe", "lib", "lib/*/gui*.exe", "*cli-32.ex", "lib/setuptools/cli-32.exe.", "**x"}) CHECK(!matches("Lib/setuptools/cli-32.exe", no));
@@ -1554,6 +1608,13 @@ static void skippedFiles() {
   Report r = check(p, o);
   CHECK(r.findings.empty() && r.checked == 2 && r.exitCode(true) == 0);
   CHECK(textReport(r, o, false).find("skipped: python/* (2 files)\nskipped: nothing.exe (no such file)\n") != std::string::npos);
+
+  // what the report names under "not checked" can be left out as well
+  Pack others = p;
+  others.with("old.exe", bytes("MZ, for DOS")).with("data.zip", bytes("PK")).with("old.exe", bytes("MZ, for DOS"));
+  o.skipped = {"python/*", "old.exe", "data.zip", "app.exe.zip"};
+  r = check(others, o);
+  CHECK(r.notChecked.empty() && textReport(r, o, false).find("skipped: old.exe (1 file)\nskipped: data.zip (1 file)\nskipped: app.exe.zip (no such file)\n") != std::string::npos);
 
   // a program that needs a skipped DLL still has to start
   o.skipped = {"own.dll"};
@@ -1633,6 +1694,20 @@ static void dotNetFilesOfTheProgram() {
     Options o;
     o.allowed = {lower(folderOf(name).empty() ? name : "more.dll")};
     CHECK(check(without(name, own), o).findings.empty());
+  }
+
+  // Two programs with a folder each. What the second one lacks is an error whatever happens to the first one.
+  for (const bool damaged : {false, true}) {
+    Pack two = without("hostfxr.dll", own);
+    for (const auto& [path, content] : all) {
+      std::vector<uint8_t> b = path == "App.runtimeconfig.json" ? bytes(own) : content;
+      if (damaged && path == "hostfxr.dll") b.resize(300);
+      two.with("other/" + path, b);
+    }
+    Options o;
+    if (!damaged) o.skipped = {"other/*"};
+    const Report r = check(two, o);
+    CHECK(only(r).rule == Rule::dotNetFile && only(r).error && only(r).dlls[0] == "hostfxr.dll" && only(r).programs == std::set<std::string>{"bin/App.exe"} && r.exitCode(false) == 1);
   }
 
   // Publishing can leave out what nothing uses, and the list still names it. netstandard.dll names everything and uses nothing.
@@ -2244,6 +2319,7 @@ int main() {
   namesCannotAddLines();
   everyFindingExplainsItself();
   aProgramWithAnotherName();
+  allowedAndInThePackage();
   skippedFiles();
   installersAreNotRead();
   dotNetFilesOfTheProgram();
