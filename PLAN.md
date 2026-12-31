@@ -1633,6 +1633,13 @@ One case stays as it is. When the package has a file with the name of an API set
 
 With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1616, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The jobs `start` (run 104) and `arm64` (run 105) passed with commit 7caf19b. The 534 zips were not checked again. The count of clean audits is zero.
 
+The eleventh audit read the source, `action.yml`, the scripts and the workflows, and a part of the unit tests. It found two more mistakes about the plugin of a Qt program, and each has a test that failed first:
+
+- When a program imports from `qwindows.dll` itself, and from `Qt6Gui.dll` before it, a DLL that the plugin lacks was only a warning, and the exit code was 0. In the other order it was an error. No real program is known that does this.
+- What the DLLs of the plugin need was not looked at, only the plugin itself. When such a DLL needs `CreatePseudoConsole`, the line about the oldest Windows said 1607.
+
+With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1717, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The lists were read by a script. The jobs `start` (run 108) and `arm64` (run 107) passed with commit e689db9. Run 106 failed because Docker was not running on that PC of GitHub. The 534 zips were not checked again. The count of clean audits is zero.
+
 Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
 
 ### 2.0.0: look into installers
