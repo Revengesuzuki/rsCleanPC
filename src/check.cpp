@@ -625,7 +625,7 @@ class Checker {
     const InEachBuild there = dllInEachBuild(dll, arch(file(from).pe.machine));
     if (std::find(there.begin(), there.end(), Known::there) == there.end()) return;
     neededFromWindows(there, from, dll, "");
-    functionsOfWindows(from, d, dll, dll, way);
+    functionsOfWindows(from, d, dll, dll, there, way);
   }
 
   // An API set that this Windows does not know is looked for like any other DLL. Those that begin with ext- can be missing by design.
@@ -634,7 +634,7 @@ class Checker {
     const InEachBuild there = apiSetInEachBuild(dll);
     neededFromWindows(there, from, dll, "");
     if (const auto [missing, since] = missingFrom(there); missing) newerWindows(missing, since, there, "", dll, way, from);
-    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), way);
+    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), there, way);
   }
 
   void newerWindows(const WindowsBuild* missing, const WindowsBuild* since, const InEachBuild& there, const std::string& functions, const std::string& dll, const Way& way, size_t from) {
@@ -657,14 +657,17 @@ class Checker {
     return {missing, since};
   }
 
-  // Windows does not start a program when a function is missing, even if the program would never call it.
-  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const Way& way) {
+  // Windows does not start a program when a function is missing, even if the program would never call it. Where the whole DLL or API set
+  // is missing, that has its own warning.
+  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const InEachBuild& whole, const Way& way) {
     steps_ += 2 * d.functions.size();  // each one is looked up in a long list
     std::map<InEachBuild, std::set<std::string_view>> groups;
     for (const ImportedFunction& fn : d.functions) {
-      const auto there = fn.name.empty() ? std::nullopt : functionInEachBuild(behind, fn.name, arch(file(from).pe.machine));
+      auto there = fn.name.empty() ? std::nullopt : functionInEachBuild(behind, fn.name, arch(file(from).pe.machine));
       if (!there) continue;
       neededFromWindows(*there, from, dll, fn.name);
+      for (size_t i = 0; i < whole.size(); i++)
+        if (whole[i] == Known::missing) (*there)[i] = Known::unknown;
       groups[*there].insert(fn.name);
     }
     for (const auto& [there, names] : groups) {
