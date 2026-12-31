@@ -1615,7 +1615,14 @@ The 534 zips from above were checked again before and after these corrections, w
 
 `tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them. Run 96 passed with commit dd5455d. rscleanpc made no connection. MSBuild and `vctip.exe`, which belong to Visual Studio, each made one to port 443 while the action built the program. The others were GitHub's own services on that PC and the `curl` that tests the log. The job `arm64` passed with the same commit (run 97). Both passed again with the last code, commit 892ebf1 (runs 98 and 99).
 
-With the last code all 20 tests passed with the sanitizers. `tests/audit.py` (seed 1414, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since these corrections, so the count of clean audits is zero.
+With the last code all 20 tests passed with the sanitizers. `tests/audit.py` (seed 1414, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader.
+
+The ninth audit read all of the source, `action.yml`, the scripts and the workflows, but not the unit tests. It found two more mistakes, and each has a test that failed first:
+
+- With `--skip` for a file that could not be read, the line about the oldest Windows came back even when a program needs that file at start, or when the plugin of a Qt program is that file. Now it only comes back when no program needs the file.
+- "It is gone from Windows, or only in versions that are older than the ones you support" was printed when nothing is known about the later versions, and also for a function that x86 never had. The report now says since which version no Windows is known to have it, which is true in all of these cases.
+
+60,000 random packages with damaged and skipped files were compared with a plain calculation of what a program reaches, and the line was there in the same ones. With the corrected code all 20 tests passed with the sanitizers in an empty folder. `tests/audit.py` (seed 1515, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. The jobs `start` (run 102) and `arm64` (run 103) passed with commit 17f5a88. Runs 100 and 101 failed because the new tests had not been uploaded yet. The 534 zips were not checked again. The correction came after the reading, so the count of clean audits is zero.
 
 Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
 

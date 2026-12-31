@@ -78,7 +78,7 @@ oldest Windows: Windows 10 1809 with its updates. Windows 10 1803 does not have 
 
 It looks at everything that Windows loads before the first line of your program runs, so the function can also be needed by a DLL that you got from somebody else. For a Qt program `qwindows.dll` counts as well, because no window opens without it. If the oldest Windows you support (`--windows`) lacks something, there is a warning with the way that leads to it.
 
-I tried it on 534 releases from Scoop's lists. 36 need something newer than Windows 10 1607, and no line or warning was wrong. The report says so when nothing is known about a version, and leaves the line out when a file could not be read. It does not count what is delay-loaded or what a program asks for while it runs, because then the program decides what happens on an older Windows.
+I tried it on 534 releases from Scoop's lists. 36 need something newer than Windows 10 1607, and no line or warning was wrong. The report says so when nothing is known about a version, and leaves the line out when a file could not be read. With `--skip` for that file the line is there again, unless a program needs the file at start. It does not count what is delay-loaded or what a program asks for while it runs, because then the program decides what happens on an older Windows.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
