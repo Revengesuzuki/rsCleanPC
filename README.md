@@ -149,7 +149,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
-For version 3.0.0 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one.
+For version 3.0.0 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one. If that ever fails, it stops itself with exit code 2 after ten minutes of processor time.
 
 ## What it cannot tell you
 

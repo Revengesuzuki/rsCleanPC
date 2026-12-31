@@ -8,14 +8,14 @@ The number was chosen so that twenty projects of the same author have the same v
 
 The program was given hostile files, and this is corrected:
 
-- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, thousands of programs that need the same DLLs, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, a very long name of a .NET program or in a `.deps.json`, the same file name thousands of times in one zip, thousands of links to one file, and thousands of findings that are nearly the same. A search that takes too long ends with exit code 2 and says so.
+- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, thousands of programs that need the same DLLs, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, a very long name of a .NET program or in a `.deps.json`, the same file name thousands of times in one zip, a zip with millions of empty blocks, a program whose sections all show the same part of the file, thousands of links to one file, and thousands of findings that are nearly the same. A search that takes too long ends with exit code 2 and says so. As a last resort, the program stops itself after ten minutes of processor time, also with 2.
 - A small zip could make it use many gigabytes of memory, and so could a manifest that names thousands of folders. There is a limit now, and files beyond it count as not read.
 - There is also a limit for programs and DLLs that repeat the same names thousands of times and for files in a zip that unpack to more than twenty times their size. None of 641 real releases needs even a hundredth of it.
 - The name of a missing function is cut after 1,000 letters in the report.
 - Links that lead to each other ended the check of the whole folder. They are left out now, like links to nothing.
 - It waited forever when it was given a pipe instead of a file.
 - It ended with 0 when the report could not be written, such as on a full disk. That is 2 now.
-- The action printed the name of each release as it is. A name with a line break could give GitHub a command, and one that begins with `-` was taken for an option. The line now begins with `checking`. Error messages of the program no longer repeat line breaks and other control characters from the command line.
+- The action printed the name of each release as it is. A name with a line break of either kind (`\n` or `\r`) could give GitHub a command, and one that begins with `-` was taken for an option. The line now begins with `checking`. Error messages of the program no longer repeat line breaks and other control characters from the command line.
 
 Also changed:
 

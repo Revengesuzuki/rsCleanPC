@@ -1482,6 +1482,28 @@ Two limits are new. What the reader does beyond the size of a file is counted fo
 
 641 zips from Scoop's lists, up to 150 MB each, were downloaded on 31 December and only read. Their reports before and after all corrections are the same, and so are the exit codes. Of the first limit they used less than one part in a hundred, and none of them reached the second one when it was a hundred times lower. Zips over 150 MB were not tried again.
 
+### Third audit, 31 December
+
+It found mistakes as well, all by reading, so the count stays at zero. Measured with a normal build, on a machine with two processors:
+
+| What | Before | Now |
+|---|---|---|
+| a file of 10 MB in a zip that has only empty blocks of deflate | 20 s, and that twice | under 1 s for 100 MB |
+| a program of 1 MB whose sections all show the same part of it, with a table of 512 MB there | 1.2 s, and up to 4 GB are possible | counts as damaged |
+| a `.deps.json` of 16 MB with millions of texts below one long name | 9 s for each | under 1 s |
+| 1,500 folders with names of 60,000 letters, each with a program and a DLL | more than 90 s | stops after 4 s |
+| 3,000 programs that need a DLL which lies in 3,000 folders with names of 6,000 letters | 57 s | stops after 13 s |
+| 1,000 installers of the runtime, and 100 programs that name another one and import 8,000 DLLs | 3.5 s, and it grows with the programs | 3 s for 3,000 programs |
+| 8,000 DLLs that are missing at the start, and for 20 files later | 6 s, and it grows with the files | 7 s for 500 files |
+| one function with a name of 60,000 letters, passed on and imported 20,000 times | 1.1 GB of memory | under 0.1 GB |
+| a name with `\r` in the Action | GitHub ends a line there as well, so the rest can be a command | printed as `?` |
+
+The last one is from the source of GitHub's runner, which reads lines with `ReadLine`, and was not tried on GitHub. `tests/audit_action.sh` only looked for `\n` and now looks for both.
+
+Three audits in a row found packages that keep the program busy, so it now has a last resort as well: it stops itself with exit code 2 after ten minutes of processor time. That was tried on Linux with two seconds instead. The part for Windows was only compiled so far. What still grows with the size of a zip are blocks of deflate that have their own codes and no content: 100 MB of them take 26 s.
+
+374 zips from Scoop's lists, up to 40 MB each, were downloaded and only read. Their reports and exit codes before and after are the same. They used at most 0.11 % of the first limit, and none reaches the second one when it is a hundred times lower.
+
 ## What is left for 3.0.0
 
 The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
@@ -1493,7 +1515,7 @@ It is published as soon as all of this holds, on 5 January at the latest:
 4. No pull request and no draft is open.
 5. README, CHANGELOG and the limits are up to date.
 
-Where this stands on 31 December: the first two audits found mistakes, so two clean ones are still needed (1). With the last correction, all tests passed with the sanitizers, `tests/audit.py` (seed 404, 5,031 inputs) and `tests/audit_action.sh` found nothing, and libFuzzer ran nine minutes on each reader. That is not a clean audit yet, because nobody has read all of the source again since then. Most of what the second one found was in loops that did not count what they do, so the next audit begins with every loop in `src/check.cpp` and `src/package.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
+Where this stands on 31 December: the first three audits found mistakes, so two clean ones are still needed (1). With the last correction all tests passed with the sanitizers. Nobody has read all of the source again since then. Most of the mistakes were in loops that did not count what they do, or not how long the names in them are, so the next audit begins with every loop in `src/check.cpp`, `src/package.cpp`, `src/pe.cpp` and `src/dotnet.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
 
 What stays open and is no reason to wait:
 
