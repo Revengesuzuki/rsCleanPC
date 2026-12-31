@@ -225,6 +225,8 @@ for o, f in ((16, "<I"), (20, "<I"), (24, "<I"), (28, "<H"), (30, "<H"), (32, "<
         zrun("central %d=%x" % (o, v), bytes(b))
 bomb = Z([("app.exe", b"MZ" + bytes(300_000_000))])
 zrun("300 MB of zeros", bomb, limit=60)
+zrun("300 MB of zeros four times", Z([("%d/app.exe" % i, APP + bytes(300_000_000)) for i in range(4)]), (1, 2), 60)
+zrun("a name 3000 times, and its settings", Z([("app.exe", APP)] * 3000 + [("own.dll", OWN), ("app.exe.manifest", b"<a>" + b" " * 16_000_000 + b"</a>")]), limit=60)
 
 
 def big(n):  # a program of n bytes that says so
