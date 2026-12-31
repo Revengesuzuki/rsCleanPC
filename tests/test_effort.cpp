@@ -427,6 +427,33 @@ int main() {
     CHECK(check(p).programs == 401);
   }
 
+  // an installer in a folder with a very long name, which is asked for a million times, with and without a program that runs it
+  for (bool runs : {false, true}) {
+    const std::string folder(60000, 'q');
+    Package p;
+    p.add(folder + "/vc_redist.x64.exe", plain);
+    Bytes starter = plain;
+    for (char c : std::string("|vc_redist.x64.exe|")) starter.push_back(uint8_t(c));
+    if (runs) p.add(folder + "/start.exe", starter);
+    p.add("a.dll", library(Dlls(8000, {"vcruntime140.dll", {"#1"}})));
+    for (size_t i = 0; i < 150; i++) p.add(number(i) + ".exe", program({{"a.dll", {"run"}}}));
+    CHECK(stops(p));
+  }
+
+  // a hundred thousand installers, and a program that needs every version there could be
+  {
+    const Bytes start{0xD0, 0xCF};
+    Dlls d;
+    for (int version = 70; version < 200; version++) d.push_back({"msvcp" + std::to_string(version) + "_x.dll", {"f"}});
+    PeBuilder x86;
+    x86.is64 = false;
+    x86.dlls = d;
+    Package p;
+    for (size_t i = 0; i < 100000; i++) p.add("vcredist" + number(i) + ".msi", {}, start);
+    p.add("a.exe", program(d)), p.add("b.exe", x86.build());
+    CHECK(stops(p));
+  }
+
   // the same 8,000 DLLs are missing at the start and for hundreds of files later
   {
     Dlls d;
