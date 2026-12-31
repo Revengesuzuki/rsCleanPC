@@ -1569,11 +1569,16 @@ If there is no time left for one of them by 7 January, it is not published, and 
 
 1.0.0 checks every function that is imported from a DLL of Windows against `--windows`, and says for each release what the oldest Windows is on which everything that is loaded at start is there. That number is what an author has to write into a README, and so far it has to be found out by trying.
 
-The data comes from Microsoft's own container images, whose first layer is what an installation has: 1607, 1803, 1809, 1903, 1909, 2004, 20H2, and Server 2022 and 2025. The exports of the DLLs in System32 and SysWOW64 are read from there, nothing is run. For a Windows without an image nothing is claimed that its neighbours do not both show. The images for 1607 and 1803 are Server Core, which lacks some DLLs of a desktop, so a function is only called missing when the image has the DLL.
+The data comes from Microsoft's own container images for 1607, 1803, 1809, 1903, 1909, 2004, 20H2, and Server 2022 and 2025. The exports of the DLLs in System32 and SysWOW64 are read from there, nothing is run. For a Windows without an image nothing is claimed that its neighbours do not both show. The images for 1607 and 1803 are Server Core, which lacks some DLLs of a desktop, so a function is only called missing when the image has the DLL.
 
 It is measured on releases whose authors name the oldest Windows, and every finding is read. If more than 1 in 100 releases gets a wrong one, it is not published.
 
-Where this stands on 31 December: nothing of it is in the program yet.
+Where this stands on 31 December: `tools/windows_exports.py` reads the exports of an image, and nothing of it is in the program yet. The images show what has to be decided before the list is made:
+
+- The first layer is what an installation has only for the images that are no longer made: 1803, 1903, 1909 and 2004 were looked at. The ones for 1607 and 1809 are still updated. Their `kernel32.dll` has `GetTempPath2W`, which 1803, 1903, 1909 and 2004 lack. So a function that only an updated image has may be missing on the PC of a user, and the report must not say that it is there.
+- The documents of Microsoft are not enough. `SetThreadDescription` is said to be there since 1607, but in 1607 only `kernelbase.dll` has it, and programs import it from `kernel32.dll`. There it is in the image of 1803.
+- The DLLs that all images from 1809 to 2004 have gained 2,166 names between the first and the last one and lost 16,929. Nearly all of the lost ones that were looked at are in `icuin.dll` and `icuuc.dll`, whose functions have the version of ICU in their names. Between 1809 and 2004 `kernel32.dll`, `kernelbase.dll`, `user32.dll`, `ntdll.dll`, `advapi32.dll` and `ws2_32.dll` lost 101 together, counted for both processors. So a function can also be too old, and `--windows` has to mean this Windows and every later one.
+- API sets such as `api-ms-win-core-synch-l1-2-0.dll` need a list of their own, because the DLL behind them is not named in the program.
 
 ### 0.3.15
 
