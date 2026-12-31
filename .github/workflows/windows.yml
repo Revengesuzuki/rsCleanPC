@@ -296,7 +296,10 @@ jobs:
           if ($changes | Where-Object InputObject -like "*a project*") { $bad++ }
           $changes | Format-Table -Wrap
           if (Get-Process "rs clean" -ErrorAction Ignore) { $bad++; "still running" }
-          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($program))
+          # what it can call. The names in its own list of functions do not count.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $text = & (Get-Item "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" | Select-Object -Last 1) /nologo /imports $program | Out-String
+          if ($text -cnotmatch "GetProcessTimes") { $bad++; "the imports could not be read" }
           foreach ($name in "WSAStartup", "WinHttpOpen", "InternetOpen", "URLDownload", "CreateProcess", "ShellExecute", "DeleteFile", "MoveFile") { if ($text -cmatch $name) { $bad++; "it has $name" } }
           exit $bad
       - uses: ./
