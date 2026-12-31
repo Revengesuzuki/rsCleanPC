@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -71,21 +72,20 @@ class Checker {
 
   Report run() {
     for (const std::string& s : o_.skipped) r_.skipped.emplace_back(s, 0);
-    std::set<std::string> unreadSkipped;  // a file can have several problems
-    for (const UnreadFile& u : p_.unread) {
-      if (unreadSkipped.contains(u.path)) continue;
-      if (skip(u.path))
-        unreadSkipped.insert(u.path);
-      else
-        r_.unread.push_back(u);
-    }
+    std::set<std::string> named, skipped;  // a file can have several problems, and a zip two files with one name
+    const auto skips = [&](const std::string& path) {
+      if (named.insert(path).second && skip(path)) skipped.insert(path);
+      return skipped.contains(path);
+    };
+    for (const UnreadFile& u : p_.unread)
+      if (!skips(u.path)) r_.unread.push_back(u);
     std::vector<size_t> programs, dlls, dotNetPrograms;
     size_t drivers = 0, dotNet = 0, others = 0, templates = 0, installerTemplates = 0, forDebugger = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
       byPlace_[p_.files[i].name][p_.files[i].folder].push_back(i);
-      const bool skipped = unreadSkipped.contains(p_.files[i].path) || skip(p_.files[i].path);
+      const bool leftOut = skips(p_.files[i].path);
       if (!pe.isDll && isRuntimeInstaller(p_.files[i].name)) continue;  // Microsoft's, not a program of this package
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
@@ -93,7 +93,7 @@ class Checker {
       }
       // a .NET program without native code can run as any of them
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
-      if (skipped) continue;
+      if (leftOut) continue;
       const std::string& path = p_.files[i].path;
       const bool pyInstaller = ("/" + p_.files[i].folder).find("/pyinstaller/bootloader/") != std::string::npos;  // PyInstaller itself
       if (p_.files[i].lacksArchive && !pyInstaller && !p_.pythonArchives.contains(lower(path.substr(0, path.rfind('.'))) + ".pkg")) r_.unread.push_back({path, "the end of the file is missing"});
@@ -118,6 +118,9 @@ class Checker {
         (pe.isDll ? dlls : programs).push_back(i);
       }
     }
+    std::vector<std::string> containers, notPrograms;
+    std::copy_if(p_.containers.begin(), p_.containers.end(), std::back_inserter(containers), std::not_fn(skips));
+    std::copy_if(p_.notPrograms.begin(), p_.notPrograms.end(), std::back_inserter(notPrograms), std::not_fn(skips));
     for (const std::string& c : p_.containers)
       if (lower(c).ends_with("/library.zip")) libraryZips_.insert(lower(folderOf(c)));
     for (const auto& s : p_.dotNetSettings) settingsNames_.insert(s.first.substr(s.first.rfind('/') + 1));
@@ -126,8 +129,8 @@ class Checker {
     for (const UnreadFile& u : p_.unread) {
       if (read.contains(u.path)) continue;  // only a part of it could not be read
       const std::string low = lower(u.path), folder = folderOf(low), name = low.substr(folder.empty() ? 0 : folder.size() + 1);
-      if (!u.noProgram) unreadNames_.insert(name);
-      if (name.ends_with(".exe") && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
+      if (!u.noProgram) unreadNames_[name].insert(folder);
+      if (isProgramName(name) && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
     }
     for (const auto& f : exeFolders_) {
       exeMachines_.insert(f.second.begin(), f.second.end());
@@ -159,8 +162,8 @@ class Checker {
     programs.resize(programs.size() - dlls.size());
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
-    for (size_t i : dotNetPrograms)
-      if (file(i).startsDotNet) dotNetFolders_.insert(file(i).folder);
+    for (const PackagedFile& f : p_.files)  // also a skipped one, whose DLLs still belong to it
+      if (f.startsDotNet) dotNetFolders_.insert(f.folder);
     for (size_t i : dotNetPrograms) {
       dotNetRuntime(i);
       dotNetFiles(i);
@@ -179,7 +182,7 @@ class Checker {
     for (const auto& [path, dll] : unused_) r_.notChecked.push_back("whether " + path + " is needed. No file in the package uses it, and it lacks " + dll);
     note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
-    if (const auto& all = p_.containers; !all.empty())
+    if (const auto& all = containers; !all.empty())
       note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
     note(templates, "launcher template of Python's setuptools, which nobody starts from here", "launcher templates of Python's setuptools, which nobody starts from here");
     note(installerTemplates, "installer template of Python's distutils, which nobody starts from here", "installer templates of Python's distutils, which nobody starts from here");
@@ -187,7 +190,7 @@ class Checker {
     note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
          "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
-    if (const auto& all = p_.notPrograms; !all.empty())
+    if (const auto& all = notPrograms; !all.empty())
       note(all.size(), "file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: " + all[0],
            "files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " + all[0]);
     for (const auto& [low, settings] : p_.dotNetSettings) {
@@ -280,10 +283,9 @@ class Checker {
   // A program with another ending can only be started by one that knows it, and it may as well be data.
   bool canBeStarted(size_t i) const { return file(i).pe.isDll || hasProgramName(i); }
 
-  bool hasProgramName(size_t i) const {
-    const std::string& n = file(i).name;
-    return n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
-  }
+  bool hasProgramName(size_t i) const { return isProgramName(file(i).name); }
+
+  static bool isProgramName(const std::string& n) { return n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com"); }
 
   // What "dotnet publish" puts next to the exe. Each kind was taken away from a real program, see windows.yml and PLAN.md.
   void dotNetFiles(size_t i) {
@@ -292,11 +294,15 @@ class Checker {
     const std::string path = lower(f.path), stem = path.substr(0, path.size() - 4), name = f.name.substr(0, f.name.size() - 4);
     // a program can be changed so that it looks in another folder, but not in that of another .NET program
     auto has = [&](const std::string& dll) {
-      if (unreadNames_.contains(dll)) return true;
+      const auto theirs = [&](const std::string& folder) { return folder != f.folder && dotNetFolders_.contains(folder); };
+      if (const auto unread = unreadNames_.find(dll); unread != unreadNames_.end()) {
+        steps_ += unread->second.size() * stepsForFolder(i);
+        if (!std::all_of(unread->second.begin(), unread->second.end(), theirs)) return true;
+      }
       const auto all = byName_.find(dll);
       return all != byName_.end() && std::any_of(all->second.begin(), all->second.end(), [&](size_t o) {
                steps_ += stepsForFolder(o);
-               return file(o).folder == f.folder || !dotNetFolders_.contains(file(o).folder);
+               return !theirs(file(o).folder);
              });
     };
     auto missing = [&](const std::string& dll) { return !has(dll) && !allowed(dll); };
@@ -523,14 +529,15 @@ class Checker {
       else if (atStart && !allowed(dll)) apiSet(from, d, dll, way);
       return;
     }
-    if (allowed(dll)) return;
     const Found f = find(dll, folders, from);
+    // users may have it, but Windows takes a copy that lies next to the program, with everything that this one needs
+    if (f.place != Place::package && allowed(dll)) return;
     if (atStart && f.place != Place::package && unreadNames_.contains(dll)) startNeedsUnread();
     // nothing is known about a damaged file, except that it is there
     if (f.place != Place::package && f.place != Place::windows && unreadNames_.contains(dll)) return;
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
-      report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
+      if (!shipped || !allowed(dll)) report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
       if (!shipped) return;
     }
     switch (f.place) {
@@ -635,13 +642,14 @@ class Checker {
   void forQtPlugin(size_t from, const ImportedDll& d, const Folders& folders, const Way& way, Follow follow) {
     const std::string dll = withExtension(d.name);
     steps_ += 10 + d.functions.size();
-    if (steps_ > o_.maxSteps || allowed(dll)) return;
+    if (steps_ > o_.maxSteps) return;
     if (!isApiSet(dll))
       if (const Found f = find(dll, folders, from); f.place == Place::package) {
         follow(from, f.file);
         for (const auto& [name, next] : passedOn(d, f.file, way)) forQtPlugin(f.file, next, folders, {f.file, withExtension(name), nullptr, way.names + 1}, follow);
         return;
       }
+    if (allowed(dll)) return;
     if (unreadNames_.contains(dll) || isMissingInTheList(dll)) startNeedsUnread();
     fromWindows(from, d, dll, way);
   }
@@ -810,7 +818,7 @@ class Checker {
       const std::string dll = withExtension(name);
       resolve(to, next, folders, atStart, {way.file, dll, &here, way.names + 1}, follow);
     }
-    if (!count) return;
+    if (!count || allowed(target.name)) return;
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
     const bool alsoWindows = inWindows(target.name, arch(target.pe.machine), o_.oldestBuild).state == Presence::always;
@@ -994,6 +1002,7 @@ class Checker {
         steps_ += 10 + u.path.size() / 2;  // the path is kept up to twice for each runtime
         // some linkers always write 14.0, so that says nothing
         if (u.pe.linkerMajor != 14 || runtimeForToolset(u.pe.linkerMinor) <= v->minor) continue;
+        if (allowed(file(runtime).name)) break;
         if (crashesOnLock(runtime, u)) {
           const bool atStart = started_.contains(i);
           Finding& f = findings_[{Rule::mutexCrash, atStart, folder}];
@@ -1182,7 +1191,7 @@ class Checker {
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::map<std::string, std::vector<size_t>>> byPlace_;  // by name and folder
-  std::set<std::string> unreadNames_;  // files that are not in byName_, because they are damaged
+  std::map<std::string, std::set<std::string>> unreadNames_;  // files that are not in byName_, because they are damaged, with their folders
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::set<uint16_t> exeMachines_;                        // all processors in exeFolders_
   size_t stepsForExeFolders_ = 0;                         // to copy and sort all of them
