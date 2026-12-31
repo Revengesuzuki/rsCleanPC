@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.20)
-project(rsCleanPC VERSION 0.3.14 LANGUAGES CXX)
+project(rsCleanPC VERSION 3.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,7 +24,8 @@ else()
   add_compile_options(-Wall -Wextra -Wshadow -Wconversion)
 endif()
 if(RSCLEANPC_SANITIZE)
-  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -g)
+  # the last one also finds places behind the end of a list that nothing is read from. Some Linux distributions build everything with it.
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -g -D_GLIBCXX_ASSERTIONS)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
@@ -39,12 +40,12 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  foreach(name test_pe test_package test_dotnet test_windows_list test_check test_report test_zip test_breaking fuzz_pe fuzz_zip fuzz_package test_hostile)
+  foreach(name test_pe test_package test_dotnet test_windows_list test_check test_report test_zip test_breaking fuzz_pe fuzz_zip fuzz_package test_hostile test_effort)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} cleanpc)
     add_test(NAME ${name} COMMAND ${name})
   endforeach()
-  set_tests_properties(test_hostile PROPERTIES TIMEOUT 60)
+  set_tests_properties(test_hostile test_effort PROPERTIES TIMEOUT $<IF:$<BOOL:${RSCLEANPC_SANITIZE}>,600,120>)
 
   # the finished program on small releases, as folders and as zip files made by CMake
   add_executable(make_release tests/make_release.cpp)

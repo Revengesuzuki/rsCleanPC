@@ -2,6 +2,22 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 3.0.0, 31 December 2026
+
+The number was chosen so that twenty projects of the same author have the same version. Nothing that worked with 0.3.14 has to be changed.
+
+The program was given hostile files, and this is corrected:
+
+- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, thousands of programs that need the same DLLs, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, a very long name of a .NET program or in a `.deps.json`, the same file name thousands of times in one zip, a zip with millions of empty blocks, a program whose sections all show the same part of the file, thousands of links to one file, and thousands of findings that are nearly the same, or the same DLL for another processor thousands of times. A search that takes too long ends with exit code 2 and says so. As a last resort, the program stops itself after ten minutes of processor time, also with 2.
+- A small zip could make it use many gigabytes of memory, and so could a manifest that names thousands of folders, a long path of a file with thousands of problems or missing DLLs, and millions of missing functions. There is a limit now, and files beyond it count as not read.
+- Built with `-D_GLIBCXX_ASSERTIONS`, as some Linux distributions do with everything, it aborted on nearly every zip. The programs of the releases are not built like that.
+- There is also a limit for programs and DLLs that repeat the same names thousands of times and for files in a zip that unpack to more than twenty times their size. None of 641 real releases needs even a hundredth of it.
+- The name of a missing function is cut after 1,000 letters in the report.
+- Links that lead to each other ended the check of the whole folder. They are left out now, like links to nothing.
+- It waited forever when it was given a pipe instead of a file.
+- It ended with 0 when the report could not be written, such as on a full disk. That is 2 now.
+- The action printed the name of each release as it is. A name with a line break of either kind (`\n` or `\r`) could give GitHub a command, and one that begins with `-` was taken for an option. The line now begins with `checking`. Error messages of the program no longer repeat line breaks and other control characters from the command line.
+
 ## 0.3.14, 31 December 2026
 
 - The action builds the program in a folder of its own and no longer in the folder of your project. The `path` you give still counts from the folder of your project. If you use the action, please update to this version.

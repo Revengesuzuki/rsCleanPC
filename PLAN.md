@@ -1,6 +1,6 @@
 # rsCleanPC plan
 
-Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
+Written 25 December 2026. The dates were changed on 31 December: what is still open until 1 January 2027, only audits and corrections from 2 to 4 January, and version 3.0.0 with the last README on 5 January at the latest. Everything ends on 7 January at 00:00.
 
 Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. 0.3.12 notices damaged files, see "Damaged files". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
@@ -97,17 +97,16 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Tools A and B were run on the same releases, also on 25 December.
-4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
-5. Open, on 10 January 2027: look at new versions of tools A and B, run them on the same releases if they changed, and write the result here.
-6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
+4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
+5. Done on 31 December: tools A and B again, see "The two tools on releases that nobody had seen".
+6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
 9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
 10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
 11. Done on 26 December: 0.1.9 against 0.1.10 on releases without .NET, and what a newcomer runs into, in 0.1.11.
 12. Done on 26 December: hostile files, the first run on .NET, arm64 and 32-bit releases, and support for arm64, in 0.2.0.
-13. Open, on 10 January 2027: 1.0.0, see "What is left for 1.0".
-14. From 21 January: audit and bug fixes only. Final version on 23 January.
+13. Open: 3.0.0, see "What is left for 3.0.0". There is no 1.0.0.
 
 Results of step 1:
 
@@ -238,7 +237,29 @@ What this means, without making it look better than it is:
 - Tool A calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
 - What only rscleanpc has is the list of what each Windows version contains, an exit code that can be used on any machine, the runtime version rules and reading zip files.
 
-Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Look at both again on 10 January, because both are new and change quickly.
+Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Both are new and change quickly, so they were looked at again on 31 December, see the next section.
+
+### The two tools on releases that nobody had seen
+
+Written on 31 December, before either tool ran on these releases. Neither has changed since 25 December: the newest commits are still cc03880 and 4246dc6. So the table above still holds. But its two samples were used to adjust rscleanpc, and it could not say which tool is better on others. The 150 releases of the blind round can, see "A blind round for 0.3.13", because none of the three was adjusted on them. The numbers for rscleanpc are the ones from there.
+
+- 36 of them have a program or a DLL that lacks the Visual C++ runtime, as pefile and the second script say. It counts how often a tool names every missing DLL as an error, and how often at least as information.
+- In the other releases it counts how often a tool fails because of a DLL.
+- Tool A gets the unpacked folder. Tool B gets every program of the release, or every DLL if there is none. Both run on Linux.
+- If a tool names the DLLs in all 36 as errors and fails for none of the others, it does the same job, and this project says so and stops.
+
+Results, 31 December. Both tools read all 150 releases.
+
+| | rscleanpc | tool A | tool B |
+|---|---|---|---|
+| names every missing DLL of the 36 as an error | 36 | 0 | 35 |
+| names them as an error or as information | 36 | 36 | 35 |
+| fails for one of the other 114 because of a DLL | 0 | 28 | 109 |
+
+- Neither does the same job, so the project goes on.
+- Tool A gives the runtime as information, as before. Its errors in the 28 releases are mostly about DLLs that Windows 10 has, such as `uiautomationcore.dll`, `d3dcompiler_47.dll`, `mpr.dll` and `gdiplus.dll`.
+- Tool B misses one DLL that only another packaged DLL needs. Most of its 109 are parts of Windows that it does not find on Linux. Without the DLLs that Windows has, 3 of the 109 are left. So the sentence above still holds: on a Windows PC without the runtime it would do this job about as well.
+- In 3 of the 114 a DLL lacks the runtime too. For two of them rscleanpc has a warning, because no program needs that DLL to start. The third is the zip with LZMA, which it cannot read and says so (exit code 2). Tool A names it for all three as information, tool B only for the third, as an error.
 
 ## Second sample
 
@@ -1391,14 +1412,144 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
-## What is left for 1.0
+## The audits
 
-As of 31 December, 0.3.13 is out, and nothing is left to do before 10 January. One correction is in the code after it and comes with the next version, see "More warnings of the kind that was wrong". `CHANGELOG.md` gets its line then.
+What the program gets in each audit, from a script, in a program built with both sanitizers and with 20 seconds for each input, or 60 for the largest:
 
-- 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
-- The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.
-- Look again whether Winbindex has install images of Windows 11 26H1 or 26H2, and make the list again if it does.
-- Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
+- zips: names that lead out of the folder (`../`, `C:\\`, `\\\\server`, `/etc/`), names with zeros, line breaks, escape sequences and 65,535 letters, the same name twice, a file and a folder with one name, 65,536 entries and zip64, entries that overlap, sizes that are not true, a small zip that unpacks to more than 4 GB, zips in zips 50 deep, a zip that contains itself, encrypted ones, every prefix of a small zip, and every byte of it changed;
+- programs: every field of the headers with 0, 1, 0x7FFFFFFF and 0xFFFFFFFF, imports and exports that point to each other or to themselves, DLLs that need each other in a circle, a chain of 5,000 DLLs, every prefix, and random changes;
+- packages made to keep it busy: a text such as `.exe` or `costura` millions of times, thousands of programs, DLLs, .NET files, settings or installers that all belong together, and small zips that need gigabytes of memory;
+- folders: links in a circle, links that lead out, links to nothing, a pipe, a socket, a device, a folder that cannot be read, a file that cannot be read, a file that disappears, names that are not UTF-8, folders 300 deep;
+- the command: no argument, unknown options, options without a value, empty and very long values, and output into a closed pipe or a full disk;
+- the Action: paths and inputs with spaces, quotes, `$( )`, backticks, `;`, line breaks and names that begin with `-`.
+
+Before and after each run the input is compared byte by byte, and so is the folder around it. The program has to end by itself with 0, 1 or 2, write no line that GitHub takes for a command and leave every file as it was.
+
+`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. The packages that would keep the program busy are in `tests/test_hostile.cpp` and `tests/test_effort.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for real releases are compared before and after each correction. In the first audit these were the 150 releases of the blind round and 1,200 older ones.
+
+### First audit, 31 December
+
+It found mistakes, so it does not count. No input made the program crash, no sanitizer reported anything, and no file was changed.
+
+| What | Before | Now |
+|---|---|---|
+| 500 names with 32,000 `./` each | more than 20 s | under 1 s |
+| 1,500 folders with the same DLLs, needed later | more than 60 s | under 2 s |
+| 3,000 folders, each with an installer of the runtime | 35 s | 1 s |
+| 1,500 .NET programs and DLLs that all refer to each other | several minutes | stops after 4 s with exit code 2 |
+| 200 MB of `.exe` in one program | 132 s | 3 s |
+| a .NET program with a name of 60,000 letters that fits everywhere | 131 s | under 1 s |
+| 1,500 programs that need the same 3,000 DLLs, each without another DLL | more than 60 s | 6 s |
+| 3,000 programs and 50 DLLs that are in 1,000 other folders | 31 s | 12 s |
+| 1,000 DLLs that are missing at the start and for 3,000 files later | 38 s | 7 s |
+| a way of 1,500 DLLs, and one is missing on each step | more than 60 s | 4 s |
+| a zip of 0.1 MB with ten programs that share one long name | 2.9 GB of memory | 1.2 GB |
+| two links that lead to each other | exit code 2 for the whole folder | left out |
+| a pipe instead of a file | waits forever | exit code 2 |
+| the report does not fit on the disk | exit code 0 | 2 |
+| a name with a line break in the Action | can give GitHub a command | printed behind `checking` |
+
+The first script did not find most of these. They came from reading the code for searches inside of searches, so each audit has to read all of it too. The reports for the 1,350 real releases did not change by a single line. The jobs `start` and `arm64` passed with the code after the first corrections, and they are run once more with the last.
+
+### Second audit, 31 December
+
+It found mistakes too, so the count stays at zero. The scripts found none: 5,029 inputs for `tests/audit.py` with the seed 101, 253 for the Action, and all tests with the sanitizers passed. Every mistake came from reading the code again, and all of them are packages that keep the program busy or fill the memory. Some repeat one thing where the first audit had only looked at different ones, such as the same file name thousands of times in one zip.
+
+Measured with a normal build on a machine with two processors that had other work at the same time:
+
+| What | Before | Now |
+|---|---|---|
+| 200 MB in one program that name the same installer again and again, after 998 others | 32 s | 4 s |
+| 600 programs of 0.2 MB with 8,000 DLLs each, whose functions share one text that does not end | 0.8 s for each | 8 s for all, the rest counts as not read |
+| 600 .NET programs of 0.8 MB with 60,000 files inside that share one long name | 0.2 s for each | 4 s for all, the rest counts as not read |
+| a `.deps.json` of 1 MB with a very long name of a file or target | more than 60 s | under 1 s |
+| 5,000 programs with the same name that share settings of 16 MB | more than 60 s | stops after 12 s |
+| a DLL with a manifest that names 16,000 folders, and 3,000 programs | 1.6 GB of memory | 10 MB |
+| 30,000 installers of the runtime and 30,000 programs that lack it | more than 30 s | 7 s |
+| 1,000 .NET programs that share a name, each with 3,000 DLLs packed inside | more than 30 s | stops after 5 s |
+| 20,000 programs, and each has its own copy of a .NET DLL | 15 s | stops after 2 s |
+| 20 .NET programs with one name that refer to 5,800 missing DLLs each | 27 s | under 1 s |
+| 4,000 missing DLLs, each for the same 500 programs and one more | more than 30 s | 3 s |
+| 200 programs that need functions with names of 60,000 letters | 15 s | stops after 6 s |
+| 60 problems in each of 60,000 programs with long names | more than 7 GB of memory | 1.3 GB |
+| 1,000 files named `vc_redist.x64.exe` that say they use 960,000 functions each | 16 s | under 1 s |
+| 1,000 installers in folders with long names, and 1,000 programs that name 999 others each | more than 60 s | stops after 4 s |
+| 1,000 links to one DLL of 20 MB | reads it 1,000 times | reads it 28 times, the rest counts as not read |
+
+The last three, and names of functions with 60,000 letters that the report repeated in full, only turned up when the corrected code was read once more. Such a name is cut after 1,000 letters now, and a function that is passed on to a DLL with a name of more than 260 letters counts as damaged.
+
+Two limits are new. What the reader does beyond the size of a file is counted for the whole package, and a file in a zip that unpacks to more than twenty times its packed size counts there as well. When that is used up, the remaining programs count as not read. The other limit, for following DLLs, now also counts long names, settings that are read again and what the report has to remember.
+
+641 zips from Scoop's lists, up to 150 MB each, were downloaded on 31 December and only read. Their reports before and after all corrections are the same, and so are the exit codes. Of the first limit they used less than one part in a hundred, and none of them reached the second one when it was a hundred times lower. Zips over 150 MB were not tried again.
+
+### Third audit, 31 December
+
+It found mistakes as well, all by reading, so the count stays at zero. Measured with a normal build, on a machine with two processors:
+
+| What | Before | Now |
+|---|---|---|
+| a file of 10 MB in a zip that has only empty blocks of deflate | 20 s, and that twice | under 1 s for 100 MB |
+| a program of 1 MB whose sections all show the same part of it, with a table of 512 MB there | 1.2 s, and up to 4 GB are possible | counts as damaged |
+| a `.deps.json` of 16 MB with millions of texts below one long name | 9 s for each | under 1 s |
+| 1,500 folders with names of 60,000 letters, each with a program and a DLL | more than 90 s | stops after 4 s |
+| 3,000 programs that need a DLL which lies in 3,000 folders with names of 6,000 letters | 57 s | stops after 13 s |
+| 1,000 installers of the runtime, and 100 programs that name another one and import 8,000 DLLs | 3.5 s, and it grows with the programs | 3 s for 3,000 programs |
+| 8,000 DLLs that are missing at the start, and for 20 files later | 6 s, and it grows with the files | 7 s for 500 files |
+| one function with a name of 60,000 letters, passed on and imported 20,000 times | 1.1 GB of memory | under 0.1 GB |
+| a name with `\r` in the Action | GitHub ends a line there as well, so the rest can be a command | printed as `?` |
+
+The last one is from the source of GitHub's runner, which reads lines with `ReadLine`, and was not tried on GitHub. `tests/audit_action.sh` only looked for `\n` and now looks for both.
+
+Three audits in a row found packages that keep the program busy, so it now has a last resort as well: it stops itself with exit code 2 after ten minutes of processor time. That was tried on Linux with two seconds instead. The part for Windows was only compiled so far. What still grows with the size of a zip are blocks of deflate that have their own codes and no content: 100 MB of them take 26 s.
+
+374 zips from Scoop's lists, up to 40 MB each, were downloaded and only read. Their reports and exit codes before and after are the same. They used at most 0.11 % of the first limit, and none reaches the second one when it is a hundred times lower.
+
+### Fourth audit, 31 December
+
+Reading found four more, so the count is still zero:
+
+| What | Before | Now |
+|---|---|---|
+| built with `-D_GLIBCXX_ASSERTIONS`, a repeat that begins where the output is already full | aborts on nearly every zip | works, and the tests with the sanitizers are built like that now |
+| .NET files with paths of 60,000 letters that refer to 120,000 missing DLLs | more than 7 GB of memory | keeps the path once |
+| 760 programs with a path of 6,000 letters that load the same 760 DLLs, each with an old runtime of its own | more than 7 GB of memory | stops after 3 s with exit code 2 |
+| 250 programs with 8,000 functions each that are missing | 4.7 GB of memory, and a report of 640 MB | stops after 1 s, 1.2 GB |
+
+The published programs were never built with that option. It only checks places in memory that nothing is read from or written to here.
+
+`tests/audit.py` with the seed 505 had found nothing in the code after the third audit. The reports of the 374 zips are still the same after these corrections, and none of them reaches the second limit when it is a hundred times lower.
+
+### Fifth audit, 31 December
+
+Reading found five more, so the count is still zero:
+
+| What | Before | Now |
+|---|---|---|
+| the action builds the program in the folder of the project that uses it, where a file named `cmake` stops the build | exit code 2 | builds in a folder of its own, out with 0.3.14 |
+| 100,000 copies of a DLL for another processor in one folder, and 20 programs that ask for it 8,000 times each | 63 s, and it grows with the programs | stops after 1 s |
+| 100,000 ways to one DLL that passes functions on to missing ones | 64 s | 1 s |
+| a DLL in a folder with a name of 60,000 letters that lacks 8,000 parts of the runtime, which another program lacks as well | 3.3 GB of memory for each such DLL, and a report of 900 MB | stops, 0.5 GB |
+| 2,000 functions that are missing for one program in such a folder | 2.8 GB of memory | stops, 0.8 GB |
+
+370 zips from Scoop's lists, up to 40 MB each, were downloaded and only read. Their reports and exit codes before and after are the same, and none of them reaches the limit when it is a hundred times lower.
+
+## What is left for 3.0.0
+
+The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
+It is published as soon as all of this holds, on 5 January at the latest:
+
+1. Two complete audits in a row find nothing. One audit is: all of the source, `action.yml` and the scripts are read, all tests run with the address and undefined behaviour sanitizers, damaged and hostile files are given to the program as listed under "The audits", and libFuzzer runs on both readers. A mistake is anything that crashes, hangs, writes or deletes a file, breaks a sentence of the README or gives a wrong exit code. If one is found, it is corrected and the count starts again.
+2. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
+3. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
+4. No pull request and no draft is open.
+5. README, CHANGELOG and the limits are up to date.
+
+Where this stands on 31 December: the first five audits found mistakes, so two clean ones are still needed (1). With the last correction all tests passed with the sanitizers, `tests/audit.py` (seed 707, 5,031 inputs) and `tests/audit_action.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since then. Most of the mistakes were in loops that did not count what they do, or not how long the names in them are, and in lists that keep or print a path again for each entry. The next audit begins with every loop and every list in `src/check.cpp`, `src/package.cpp`, `src/pe.cpp`, `src/dotnet.cpp` and `src/report.cpp`. The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `release-3.0.0` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4). It replaces the branch `audit`, which 0.3.14 had overtaken.
+
+What stays open and is no reason to wait:
+
+- Winbindex still has no install image of Windows 11 26H1 or 26H2, looked up on 31 December. For 26H1 it has only updates, and nothing for 26H2.
+- Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so.
 
 How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. `tests/documents.cmake` fails if one is forgotten. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
@@ -1528,8 +1679,8 @@ Limits: single-file programs from .NET Core 3 are not recognised, and only the n
 
 ## When to stop
 
-- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. Tool B would if it knew what Windows contains.
-- If more than 1 in 50 releases in the second or third sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
+- If a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 and 31 December: neither does. Tool B would if it knew what Windows contains.
+- If more than 1 in 50 releases in the second or third sample gets a wrong error, no such version is released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
 
 ## Known limits
 

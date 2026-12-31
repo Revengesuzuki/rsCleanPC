@@ -57,7 +57,8 @@ runs:
         while IFS= read -r one; do
           [ -n "$one" ] || continue
           found=1
-          echo "$one"
+          if [[ $one = -* ]]; then one="./$one"; fi  # not an option
+          printf 'checking %s\n' "${one//[[:cntrl:]]/?}"  # so that a name cannot be a command for GitHub, which also ends a line at \r
           code=0
           "$program" "${options[@]}" "$one" || code=$?
           if [ "$code" = 1 ] || [ "$result" = 0 ]; then result=$code; fi
