@@ -302,9 +302,28 @@ jobs:
           if ($text -cnotmatch "GetProcessTimes") { $bad++; "the imports could not be read" }
           foreach ($name in "WSAStartup", "WinHttpOpen", "InternetOpen", "URLDownload", "CreateProcess", "ShellExecute", "DeleteFile", "MoveFile") { if ($text -cmatch $name) { $bad++; "it has $name" } }
           exit $bad
+      # Windows writes every connection into its log, also a refused one, with the program that asked for it.
+      - shell: pwsh
+        run: |
+          auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable
+          if ($LASTEXITCODE) { exit 1 }
+          "NETWORK_LOG_START=$([DateTime]::UtcNow.ToString("o"))" | Add-Content $env:GITHUB_ENV
+          curl.exe -s -o NUL https://github.com  # has to be in the log, or else it says nothing
       - uses: ./
         with:
           path: ${{ github.workspace }}\start\cases\s*c
+      - shell: pwsh
+        run: |
+          & build/Release/rscleanpc.exe start/cases/shipped
+          Start-Sleep 5
+          $connections = @(Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = 5156, 5157; StartTime = [DateTime]::Parse($env:NETWORK_LOG_START) } | ForEach-Object {
+              $data = @{}
+              ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $data[$_.Name] = $_."#text" }
+              [pscustomobject]@{ program = Split-Path -Leaf $data.Application; address = $data.DestAddress; port = $data.DestPort } })
+          $connections | Group-Object program, address, port | Sort-Object Name | ForEach-Object { "{0,4} {1}" -f $_.Count, $_.Name }
+          if ("curl.exe" -notin $connections.program) { "the log does not have the connection of curl"; exit 1 }
+          if ("rscleanpc.exe" -in $connections.program) { "the program connects"; exit 1 }
+          exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rscleanpc-windows-x64
