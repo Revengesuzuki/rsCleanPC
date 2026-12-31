@@ -1,6 +1,6 @@
 # rsCleanPC plan
 
-Written 25 December 2026. Final version due 23 January 2027, deadline 25 January 2027.
+Written 25 December 2026. The dates were changed on 31 December: new things until 5 January 2027, then only audits and corrections, and version 3.0.0 on 14 January at the latest.
 
 Status, 25 December: steps 1 to 4 are done. The two rival tools were run on the same releases, and the result is to go on. The second sample was measured, and what it showed was fixed in 0.1.3. Its warnings were checked one by one after that, and what they showed was fixed in 0.1.4. Since 0.1.5 the .NET version that a program asks for is checked too, see ".NET programs". The third sample had no wrong error, but it had files that could not be read, and that is fixed in 0.1.6. The fourth sample was made only of games. It had no wrong error either, but wrong warnings for Unreal packages, fixed in 0.1.7. On 26 December the code and these documents were read again from start to end, and a fifth sample had only zips over 500 MB, see "Second audit" and "Fifth sample". The fixes are in 0.1.8. On the same day files were taken out of 100 clean packages to see what is not noticed, and 60 more large zips were checked. That showed that nothing was said about missing files of .NET programs, which 0.1.9 does. 0.1.10 does it for programs for .NET Framework as well, see "DLLs of programs for .NET Framework", and no longer warns about DLLs that `.deps.json` lists and nothing uses. On the same day 0.1.9 and 0.1.10 were compared on 200 releases without .NET, and the README, the help and the Action were read as somebody who has never seen the project. What that showed is fixed in 0.1.11, see "What a newcomer runs into". Also on 26 December the code that reads files was tried with files made to break it, and 0.1.11 on 220 .NET, arm64 and x86 releases. 0.2.0 has the fixes and checks arm64, see "Hostile files" and "arm64". After that, three rounds with 163 plugins and other releases without a program showed that missing DLLs were errors there although the program that loads the plugin brings them. They are warnings since 0.3.0, see "Plugins without their program". 0.3.1 fixes what was found by changing the new code on purpose and by more hostile files, see "What the tests do not notice". 0.3.2 fixes the two mistakes that showed up when the rest of the code was changed in the same way. 0.3.3 reads long paths on Windows, which a test for `main.cpp` showed. 0.3.4 has a fix for the action, see "action.yml", and was run on 300 releases that had never been looked at, with no wrong error and no wrong warning. 0.3.5 corrects the advice in the reports, see "What the makers say". 0.3.6 corrects more of it, after the advice was followed on a real Windows, see "The advice on a real Windows". 0.3.7 corrects what showed up when every piece of advice was followed on 205 new releases, see "Is the advice right?". 0.3.8 corrects the reasons in the reports, a wrong warning about plugins and a wrong error about games made with Unreal Engine 4, see "Is the reason right?". 0.3.9 corrects the lines under "not checked", see "Are the notes right?". 0.3.10 corrects what showed up when 120 errors and warnings were read one by one, see "Are the errors and warnings right?". 0.3.11 corrects what the other 125 and 100 from new releases showed. 0.3.12 notices damaged files, see "Damaged files". On 10 January the two rival tools are looked at again. What has never been tried is starting programs on a clean Windows 10 or 11 desktop, only on Windows Server.
 
@@ -97,17 +97,16 @@ Not covered: Windows Server and N editions. For arm64 the names of x64 are used 
 1. Done on 25 December: PE reader with bounds checks, fuzzed with damaged files; the list generator. See the results below.
 2. Done on 25 December: resolution rules, findings, exit codes, the `rscleanpc` command. See the results below.
 3. Done on 25 December: a DLL needed at start that is only in another folder is an error; zip input, Action, README, 0.1.0. See the results below. Tools A and B were run on the same releases, also on 25 December.
-4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes. Until 20 January there is room for more fixes.
-5. Open, on 10 January 2027: look at new versions of tools A and B, run them on the same releases if they changed, and write the result here.
-6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6. Until 20 January only what a new measurement shows is added.
+4. Done on 25 December: a second random sample that was not used while writing the rules; the runtime version rule; fixes.
+5. Open: tools A and B again, see "The two tools on releases that nobody had seen".
+6. Done on 25 December: .NET programs, see below. The third sample showed the need for one more improvement, reading zip files with Deflate64. It is in 0.1.6.
 7. Done on 26 December: a fourth sample made only of games, see below, and reading manifests that are a separate file. Both are in 0.1.7.
 8. Done on 26 December: a second audit, a sample of zips over 500 MB, and `--skip`. All in 0.1.8.
 9. Done on 26 December: 60 more zips over 500 MB, files taken out of clean packages, and the rule for .NET files, in 0.1.9.
 10. Done on 26 December: the rule for programs for .NET Framework, a more careful one for `.deps.json`, and a third audit, in 0.1.10.
 11. Done on 26 December: 0.1.9 against 0.1.10 on releases without .NET, and what a newcomer runs into, in 0.1.11.
 12. Done on 26 December: hostile files, the first run on .NET, arm64 and 32-bit releases, and support for arm64, in 0.2.0.
-13. Open, on 10 January 2027: 1.0.0, see "What is left for 1.0".
-14. From 21 January: audit and bug fixes only. Final version on 23 January.
+13. Open: 3.0.0, see "What is left for 3.0.0". There is no 1.0.0.
 
 Results of step 1:
 
@@ -238,7 +237,16 @@ What this means, without making it look better than it is:
 - Tool A calls the missing runtime information on purpose, because Steam can install it. In 38 of 142 and 78 of 288 releases it calls a DLL missing that Windows 10 has, most often `dwrite.dll`, `gdiplus.dll` and `mpr.dll`. Six releases were not understood by its reader, and there it does not mention the missing DLL.
 - What only rscleanpc has is the list of what each Windows version contains, an exit code that can be used on any machine, the runtime version rules and reading zip files.
 
-Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Look at both again on 10 January, because both are new and change quickly.
+Decision on the 10 January question, taken on 25 December: go on. No rival finds the same problems with as few false alarms today. Both are new and change quickly, so they were looked at again on 31 December.
+
+### The two tools on releases that nobody had seen
+
+Written on 31 December, before either tool ran on these releases. Neither has changed since 25 December: the newest commits are still cc03880 and 4246dc6. So the table above still holds. But its two samples were used to adjust rscleanpc, and it could not say which tool is better on others. The 150 releases of the blind round can, see "A blind round for 0.3.13", because none of the three was adjusted on them. The numbers for rscleanpc are the ones from there.
+
+- 36 of them have a program or a DLL that lacks the Visual C++ runtime, as pefile and the second script say. It counts how often a tool names every missing DLL as an error, and how often at least as information.
+- In the other releases it counts how often a tool fails because of a DLL.
+- Tool A gets the unpacked folder. Tool B gets every program of the release, or every DLL if there is none. Both run on Linux.
+- If a tool names the DLLs in all 36 as errors and fails for none of the others, it does the same job, and this project says so and stops.
 
 ## Second sample
 
@@ -1391,14 +1399,33 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 `tests/documents.cmake` compares what the documents say with the program: the version in the README, `windows.yml` and `CHANGELOG.md`, the inputs of the action, and the three numbers of DLLs. The example at the top of the README has to be what the program prints. All of that was right on 26 December.
 
-## What is left for 1.0
+## The audits
 
-As of 31 December, 0.3.13 is out, and nothing is left to do before 10 January. One correction is in the code after it and comes with the next version, see "More warnings of the kind that was wrong". `CHANGELOG.md` gets its line then.
+What the program gets in each audit, from a script, in a program built with both sanitizers and with 2 GB of memory and 20 seconds for each input:
 
-- 10 January: the two rival tools again, see "When to stop". If that does not end the project, the version of that day is 1.0.0.
-- The Action was only used in workflows of this repository. The repository is public since 31 December, so another one could use it, but that was not tried.
-- Look again whether Winbindex has install images of Windows 11 26H1 or 26H2, and make the list again if it does.
-- Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so, and 1.0.0 does not wait for it.
+- zips: names that lead out of the folder (`../`, `C:\\`, `\\\\server`, `/etc/`), names with zeros, line breaks, escape sequences and 65,535 letters, the same name twice, a file and a folder with one name, 65,536 entries and zip64, entries that overlap, sizes that are not true, a small zip that unpacks to more than 4 GB, zips in zips 50 deep, a zip that contains itself, encrypted ones, every prefix of a small zip, and every byte of it changed;
+- programs: every field of the headers with 0, 1, 0x7FFFFFFF and 0xFFFFFFFF, imports and exports that point to each other or to themselves, DLLs that need each other in a circle, a chain of 5,000 DLLs, every prefix, and random changes;
+- folders: links in a circle, links that lead out, links to nothing, a pipe, a socket, a device, a folder that cannot be read, a file that cannot be read, a file that disappears, names that are not UTF-8, folders 300 deep;
+- the command: no argument, unknown options, options without a value, empty and very long values, and output into a closed pipe or a full disk;
+- the Action: paths and inputs with spaces, quotes, `$( )`, backticks, `;`, line breaks and names that begin with `-`.
+
+Before and after each run the input is compared byte by byte, and so is the folder around it. The program has to end by itself with 0, 1 or 2, write no line that GitHub takes for a command and leave every file as it was.
+
+## What is left for 3.0.0
+
+The next version is 3.0.0. The number is there because twenty projects of the same author get it together. It does not mean that something no longer works. 
+It is published as soon as all of this holds, on 14 January at the latest:
+
+1. Two complete audits in a row find nothing. One audit is: all of the source, `action.yml` and the scripts are read, all tests run with the address and undefined behaviour sanitizers, damaged and hostile files are given to the program as listed under "The audits", and libFuzzer runs on both readers. A mistake is anything that crashes, hangs, writes or deletes a file, breaks a sentence of the README or gives a wrong exit code. If one is found, it is corrected and the count starts again.
+2. The tests of `main` pass on every system that is supported: Linux, Windows and Windows for arm64.
+3. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
+4. No pull request and no draft is open.
+5. README, CHANGELOG and the limits are up to date.
+
+What stays open and is no reason to wait:
+
+- Winbindex still has no install image of Windows 11 26H1 or 26H2, looked up on 31 December. For 26H1 it has only updates, and nothing for 26H2.
+- Nobody has started programs on a clean Windows 10 or 11 desktop. The README says so.
 
 How a release is made: the version is changed in `CMakeLists.txt`, `README.md` and `windows.yml`, and `CHANGELOG.md` gets a section. `tests/documents.cmake` fails if one is forgotten. The exe comes from the job `start` in `windows.yml`, so it is the one that was compared with a real Windows. The Linux program is built with `-static -s`. After the release the job `readme` runs the example of the README with it.
 
@@ -1528,8 +1555,8 @@ Limits: single-file programs from .NET Core 3 are not recognised, and only the n
 
 ## When to stop
 
-- On 10 January, if a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does today. Tool B would if it knew what Windows contains.
-- If more than 1 in 50 releases in the second or third sample gets a wrong error, 1.0 is not released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
+- If a rival finds the same problems on the same releases with no more false alarms, stop and say so. Checked on 25 December: neither does. Tool B would if it knew what Windows contains.
+- If more than 1 in 50 releases in the second or third sample gets a wrong error, no such version is released until that is fixed. Measured on 25 December: 2 of 288 and 0 of 290.
 
 ## Known limits
 
