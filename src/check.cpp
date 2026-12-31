@@ -114,6 +114,9 @@ class Checker {
         (pe.isDll ? dlls : programs).push_back(i);
       }
     }
+    for (const std::string& c : p_.containers)
+      if (lower(c).ends_with("/library.zip")) libraryZips_.insert(lower(folderOf(c)));
+    for (const auto& s : p_.dotNetSettings) settingsNames_.insert(s.first.substr(s.first.rfind('/') + 1));
     std::set<std::string_view> read;
     for (const PackagedFile& f : p_.files) read.insert(f.path);
     for (const UnreadFile& u : p_.unread) {
@@ -286,7 +289,7 @@ class Checker {
     const bool own = std::any_of(std::begin(kRuntime), std::end(kRuntime), [&](std::string_view dll) { return dll != "hostfxr.dll" && (has(std::string(dll)) || files.contains(std::string(dll))); }) ||
                      (config != p_.dotNetSettings.end() && bringsRuntime(config->second.second));
     // a program with its own runtime starts without this file
-    const bool elsewhere = unreadNames_.contains(name + ".runtimeconfig.json") || std::any_of(p_.dotNetSettings.begin(), p_.dotNetSettings.end(), [&](const auto& s) { return ("/" + s.first).ends_with("/" + name + ".runtimeconfig.json"); });
+    const bool elsewhere = unreadNames_.contains(name + ".runtimeconfig.json") || settingsNames_.contains(name + ".runtimeconfig.json");
     if (!own && !elsewhere) add(true, name + ".runtimeconfig.json", "settings");
     std::set<std::string> known{name + ".dll"};
     if (own)
@@ -329,7 +332,7 @@ class Checker {
     std::vector<size_t> queue{root};
     for (size_t at = 0; at < queue.size() && steps_ <= o_.maxSteps; at++) {
       const PackagedFile& f = file(queue[at]);
-      steps_ += 10 + 2 * f.pe.dotNetReferences.size();
+      steps_ += 10 + 5 * f.pe.dotNetReferences.size();
       for (const std::string& r : f.pe.dotNetReferences) {
         const std::string name = lower(r), dll = name + ".dll";
         if (name.empty() || inFramework(name) || !seen.insert(name).second) continue;
@@ -604,10 +607,6 @@ class Checker {
     report(Rule::missingFunction, atStart && !alsoWindows, target.name + " " + missing, target.name, missing, way, from, alsoWindows ? "Windows" : "");
   }
 
-  static bool hasFile(const std::vector<std::string>& paths, const std::string& path) {
-    return std::any_of(paths.begin(), paths.end(), [&](const std::string& p) { return lower(p) == path; });
-  }
-
   // Windows also searches the current folder and PATH. A program can start a helper from another folder
   // that way, and only the program that loads a plugin knows where it looks.
   bool mayStillStart(size_t dll) const {
@@ -617,7 +616,7 @@ class Checker {
     // (initscripts/__startup__.py in 6.6 to 8.3). The programs they start inherit that.
     const size_t slash = folder.rfind('/');
     const std::string program = slash == std::string::npos ? "" : folder.substr(0, slash), name = folder.substr(slash + 1);
-    if (name != "_internal" && (name != "lib" || !hasFile(p_.containers, folder + "/library.zip"))) return false;
+    if (name != "_internal" && (name != "lib" || !libraryZips_.contains(folder))) return false;
     return exeFolders_.contains(program) && file(*root_).folder.starts_with(folder + "/");
   }
 
@@ -682,6 +681,7 @@ class Checker {
             if (fits(from, i)) return {Place::package, i, ""};
             if (!wrong) wrong = i;
           }
+      steps_ += 3 * it->second.size();
       for (size_t i : it->second) {
         if (fits(from, i) && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;
         if (elsewhere && (!root_ || mayStillStart(*elsewhere))) break;
@@ -797,11 +797,17 @@ class Checker {
   }
 
   // A file needs a DLL that it imports, and one that it passes a function on to.
-  bool needsOneOf(const std::string& path, const std::vector<std::string>& dlls) const {
-    const auto isOne = [&](const std::string& name) { return std::find(dlls.begin(), dlls.end(), withExtension(name)) != dlls.end(); };
-    const PeFile& f = std::find_if(p_.files.begin(), p_.files.end(), [&](const PackagedFile& o) { return o.path == path; })->pe;
-    return std::any_of(f.imports.begin(), f.imports.end(), [&](const ImportedDll& d) { return isOne(d.name); }) ||
-           std::any_of(f.exports.begin(), f.exports.end(), [&](const Export& e) { return isOne(lower(e.forwardedTo.substr(0, e.forwardedTo.rfind('.')))); });
+  bool needsOneOf(const std::string& path, const std::vector<std::string>& dlls) {
+    if (needs_.empty())
+      for (const PackagedFile& f : p_.files) {
+        const auto [known, fresh] = needs_.try_emplace(f.path);
+        if (!fresh) continue;  // the first of several with the same name
+        for (const ImportedDll& d : f.pe.imports) known->second.insert(withExtension(d.name));
+        for (const Export& e : f.pe.exports)
+          if (!e.forwardedTo.empty()) known->second.insert(withExtension(lower(e.forwardedTo.substr(0, e.forwardedTo.rfind('.')))));
+      }
+    const std::set<std::string>& needed = needs_.at(path);
+    return std::any_of(dlls.begin(), dlls.end(), [&](const std::string& dll) { return needed.contains(dll); });
   }
 
   // Where a DLL lies in another folder, the warnings are about programs that may start all the same.
@@ -830,6 +836,7 @@ class Checker {
         }
       }
     }
+    std::map<std::tuple<Rule, bool, size_t, std::string>, std::vector<size_t>> groups;  // places in r_.findings
     for (auto& [key, f] : findings_) {
       const auto& [rule, error, group] = key;
       if (!error && sameAtStart(key) != findings_.end()) continue;
@@ -837,12 +844,20 @@ class Checker {
       if (rule == Rule::debugRuntime && group == "shipped" && findings_.contains({rule, true, ""})) continue;
       std::sort(f.dlls.begin(), f.dlls.end());
       // one folder where the same programs do not look is one problem, and so are the DLLs that a plugin wants from its program
-      auto same = r_.findings.end();
-      if (rule == Rule::otherFolder || (rule == Rule::missingDll && !f.isOnlyListed(!r_.programs)))
-        same = std::find_if(r_.findings.begin(), r_.findings.end(), [&](const Finding& o) {
-          return o.rule == rule && o.error == error && o.programs == f.programs && (rule == Rule::otherFolder ? folderOf(o.detail) == folderOf(f.detail) : sameWayAndFix(o, f));
-        });
-      if (same == r_.findings.end()) {
+      Finding* same = nullptr;
+      if (rule == Rule::otherFolder || (rule == Rule::missingDll && !f.isOnlyListed(!r_.programs))) {
+        // only those that are alike in the first of these have to be compared
+        std::vector<size_t>& alike = groups[{rule, error, f.programs.size(), rule == Rule::otherFolder ? folderOf(f.detail) : *f.neededBy.begin() + "/" + f.chain[f.chain.size() - 2]}];
+        for (size_t i : alike) {
+          Finding& o = r_.findings[i];
+          if ((rule == Rule::otherFolder || sameWayAndFix(o, f)) && o.programs == f.programs) {
+            same = &o;
+            break;
+          }
+        }
+        if (!same) alike.push_back(r_.findings.size());
+      }
+      if (!same) {
         r_.findings.push_back(std::move(f));
       } else {
         same->dlls.push_back(f.dlls.front());
@@ -899,6 +914,9 @@ class Checker {
   std::map<std::string, std::string> onlyData_;           // DLLs without code, and one that is missing for each
   std::map<std::string, std::string> unused_;             // DLLs that nothing in the package uses, each with one that it lacks
   std::optional<std::set<std::string>> usedBoost_;        // the DLLs with such a name that a file in the package imports
+  std::map<std::string, std::set<std::string>> needs_;    // by path: the DLLs that a file imports or passes functions on to
+  std::set<std::string> libraryZips_;                     // the folders with a library.zip, lower case
+  std::set<std::string> settingsNames_;                   // the names of all .runtimeconfig.json files, lower case
   std::set<size_t> started_;
   std::map<std::string, std::string> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL
   std::set<std::string> usedByDotNet_;
