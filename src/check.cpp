@@ -25,6 +25,12 @@ bool isLauncherTemplate(const PackagedFile& f) {
   return ("/" + f.folder).ends_with("/setuptools") && std::binary_search(std::begin(kNames), std::end(kNames), f.name);
 }
 
+// Visual Studio up to 2015 put these next to a .NET program for its debugger. Microsoft says that they are not to be shipped or started:
+// https://learn.microsoft.com/previous-versions/visualstudio/visual-studio-2015/ide/hosting-process-vshost-exe
+bool isForDebugger(const PackagedFile& f) {
+  return f.name.ends_with(".vshost.exe") && std::any_of(f.pe.dotNetReferences.begin(), f.pe.dotNetReferences.end(), [](const std::string& r) { return r.starts_with("Microsoft.VisualStudio.HostingProcess."); });
+}
+
 // Up to Python 3.9 its distutils has programs that "setup.py bdist_wininst" puts in front of an installer.
 bool isInstallerTemplate(const PackagedFile& f) {
   const std::string folder = "/" + f.folder;
@@ -69,7 +75,7 @@ class Checker {
         r_.unread.push_back(u);
     }
     std::vector<size_t> programs, dlls, dotNetPrograms;
-    size_t drivers = 0, dotNet = 0, others = 0, templates = 0, installerTemplates = 0;
+    size_t drivers = 0, dotNet = 0, others = 0, templates = 0, installerTemplates = 0, forDebugger = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
@@ -91,6 +97,10 @@ class Checker {
       }
       if (isInstallerTemplate(p_.files[i])) {
         installerTemplates++;
+        continue;
+      }
+      if (isForDebugger(p_.files[i])) {
+        forDebugger++;
         continue;
       }
       if (pe.isDotNet) dotNet++;
@@ -155,6 +165,7 @@ class Checker {
       note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
     note(templates, "launcher template of Python's setuptools, which nobody starts from here", "launcher templates of Python's setuptools, which nobody starts from here");
     note(installerTemplates, "installer template of Python's distutils, which nobody starts from here", "installer templates of Python's distutils, which nobody starts from here");
+    note(forDebugger, "file of the debugger of Visual Studio, which nobody starts from here", "files of the debugger of Visual Studio, which nobody starts from here");
     note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
          "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
