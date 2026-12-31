@@ -25,6 +25,7 @@ enum class Rule {
   wrongProcessor,
   otherFolder,
   someWindows,
+  newerWindows,
   olderRuntime,
   mutexCrash,
   qtPlugin,
@@ -38,7 +39,9 @@ struct Finding {
   Rule rule;
   bool error = false;  // otherwise a warning
   std::vector<std::string> dlls;
+  std::vector<std::string> notKnown;  // for newerWindows: versions between the two in wants and has for which nothing is known
   std::string detail;              // depends on the rule
+  // For newerWindows, detail has the functions and is empty when the whole API set is missing, wants is the first Windows without them, and has the one from which on they are there, empty when they are gone.
   // For dotNet, detail is the runtime, and has is the version that Windows comes with when it is a .NET Framework.
   std::string wants, has;          // processors, for wrongProcessor. For dotNet, wants is that of the first program, and for olderRuntime and mutexCrash the version that is new enough. For a missing DLL, has is set when the package has it for that one only, for a missing function when Windows has the DLL too.
   std::vector<std::string> chain;  // from the program to the DLL
@@ -55,12 +58,22 @@ struct Finding {
   bool isOnlyListed(bool library) const { return rule == Rule::missingDll && !error && (!library || programs.empty()); }
 };
 
+// The oldest Windows that has everything that the programs load at start, as far as the lists show.
+struct OldestWindows {
+  std::string name;                      // empty when no Windows is known to have it all
+  bool looked = false;                   // or else there was no x86 or x64 program, or not all could be followed
+  std::string lacks;                     // the newest Windows that is too old, empty when none is
+  std::string program, needs, dll;       // what is missing there: a function in this DLL, or the DLL itself when needs is empty
+  std::vector<std::string> notKnown;     // versions for which nothing is known
+};
+
 struct Report {
   std::vector<Finding> findings;  // errors first
   std::vector<UnreadFile> unread;
   std::vector<std::string> notChecked;
   std::set<std::string> allowed;  // the allowed names that were really needed
   std::vector<std::pair<std::string, size_t>> skipped;  // every such path, and how many files it matched
+  OldestWindows oldest;
   size_t programs = 0, checked = 0;
   bool onlyDotNetDlls = false;  // the package has nothing else, and that is why nothing was checked
 

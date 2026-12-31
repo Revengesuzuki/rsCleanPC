@@ -5,6 +5,7 @@
 #include "runtime_names.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -156,6 +157,7 @@ class Checker {
       if (tooMany(i)) break;
     }
     programs.resize(programs.size() - dlls.size());
+    oldestWindows();
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
     for (size_t i : dotNetPrograms)
@@ -397,6 +399,7 @@ class Checker {
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
     root_ = root;
+    oldestIsKnown_ = oldestIsKnown_ || (canBeStarted(root) && arch(file(root).pe.machine) != Arch::arm64);
     parents_ = {{root, {root, 1}}};
     const Folders folders = searchFolders({file(root).folder}, root);
     std::vector<size_t> queue{root};
@@ -515,6 +518,7 @@ class Checker {
     for (const ImportedFunction& fn : d.functions) steps_ += fn.name.size() / 64;
     if (isApiSet(dll)) {
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
+      else if (atStart && !allowed(dll)) apiSet(from, d, dll, way);
       return;
     }
     if (allowed(dll)) return;
@@ -527,12 +531,17 @@ class Checker {
       return;
     }
     switch (f.place) {
-      case Place::windows: return;
+      case Place::windows:
+        if (atStart) fromWindows(from, d, dll, way);
+        return;
       case Place::package:
         if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !inPackage(std::string(kQtPlugin)) && !allowed(kQtPlugin))
           report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", way, *root_);
         break;
-      case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, way, from); return;
+      case Place::someWindows:
+        if (atStart) neededFromWindows(dllInEachBuild(dll, arch(file(from).pe.machine)), from, dll, "");
+        report(Rule::someWindows, false, dll, dll, f.detail, way, from);
+        return;
       case Place::otherFolder:
         // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
         if (!atStart) {
@@ -579,7 +588,124 @@ class Checker {
     // a runtime next to some other program says nothing about this file
     if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
     follow(from, f.file);
+    if (atStart && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !file(*root_).pe.isDll) windowsForQtPlugin(f.file);
     functions(from, d, f.file, folders, atStart, way, follow);
+  }
+
+  // The plugin of a Qt program belongs to its start as well, but only what it needs from Windows is looked at here.
+  void windowsForQtPlugin(size_t qt) {
+    const auto all = byName_.find(kQtPlugin);
+    if (all == byName_.end() || !qtLookedAt_.insert(*root_).second) return;
+    // Another program further down can have its own. Real ones are at most five folders below their program.
+    constexpr int kMaxDepth = 8;
+    std::optional<size_t> plugin;
+    const std::string& top = file(*root_).folder;
+    for (size_t i : all->second) {
+      steps_ += kMaxDepth * stepsForFolder(i);
+      if (steps_ > o_.maxSteps) return;
+      if (!isUnder(file(i).folder, top) || !fits(qt, i)) continue;
+      std::string folder = file(i).folder;
+      for (int n = 0; n < kMaxDepth && folder != top && !exeFolders_.contains(folder); n++) folder = folderOf(folder);
+      if (folder == top && (!plugin || file(i).folder.size() < file(*plugin).folder.size())) plugin = i;
+    }
+    if (!plugin || !parents_.try_emplace(*plugin, qt, parents_.at(qt).second + 1).second) return;
+    for (const ImportedDll& d : file(*plugin).pe.imports) {
+      const std::string dll = withExtension(d.name);
+      steps_ += 10 + d.functions.size();
+      if (steps_ > o_.maxSteps) return;
+      if (!d.delayed && !inPackage(dll) && !allowed(dll)) fromWindows(*plugin, d, dll, {*plugin, dll});
+    }
+  }
+
+  void fromWindows(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
+    if (isApiSet(dll)) {
+      if (isKnownApiSet(dll)) apiSet(from, d, dll, way);
+      return;
+    }
+    const InEachBuild there = dllInEachBuild(dll, arch(file(from).pe.machine));
+    if (std::find(there.begin(), there.end(), Known::there) == there.end()) return;
+    neededFromWindows(there, from, dll, "");
+    functionsOfWindows(from, d, dll, dll, way);
+  }
+
+  // An API set that this Windows does not know is looked for like any other DLL. Those that begin with ext- can be missing by design.
+  void apiSet(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
+    if (dll.starts_with("ext-") || arch(file(from).pe.machine) == Arch::arm64 || inPackage(dll)) return;
+    const InEachBuild there = apiSetInEachBuild(dll);
+    neededFromWindows(there, from, dll, "");
+    if (const auto [missing, since] = missingFrom(there); missing) {
+      newerWindows(missing, since, there, "", dll, way, from);
+      return;
+    }
+    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), way);
+  }
+
+  void newerWindows(const WindowsBuild* missing, const WindowsBuild* since, const InEachBuild& there, const std::string& functions, const std::string& dll, const Way& way, size_t from) {
+    Finding& f = report(Rule::newerWindows, false, dll + " " + std::to_string(missing->build) + " " + functions, dll, functions, way, from);
+    f.wants = missing->name, f.has = since ? since->name : "";
+    f.notKnown.clear();
+    for (size_t i = 0; i < there.size(); i++)
+      if (there[i] == Known::unknown && kWindowsBuilds[i].build >= missing->build) f.notKnown.emplace_back(kWindowsBuilds[i].name);
+  }
+
+  // The first Windows that lacks something, of those that the program has to start on, and the one after the last that does. Both can be nothing.
+  std::pair<const WindowsBuild*, const WindowsBuild*> missingFrom(const InEachBuild& there) const {
+    const WindowsBuild *missing = nullptr, *since = nullptr;
+    for (size_t i = 0; i < there.size(); i++) {
+      if (kWindowsBuilds[i].build < o_.oldestBuild) continue;
+      if (there[i] == Known::missing) missing = missing ? missing : &kWindowsBuilds[i], since = nullptr;
+      if (there[i] == Known::there && !since) since = &kWindowsBuilds[i];
+    }
+    return {missing, since};
+  }
+
+  // Windows does not start a program when a function is missing, even if the program would never call it.
+  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const Way& way) {
+    steps_ += 2 * d.functions.size();  // each one is looked up in a long list
+    std::map<InEachBuild, std::set<std::string_view>> groups;
+    for (const ImportedFunction& fn : d.functions) {
+      const auto there = fn.name.empty() ? std::nullopt : functionInEachBuild(behind, fn.name, arch(file(from).pe.machine));
+      if (!there) continue;
+      neededFromWindows(*there, from, dll, fn.name);
+      groups[*there].insert(fn.name);
+    }
+    for (const auto& [there, names] : groups) {
+      const auto [missing, since] = missingFrom(there);
+      if (!missing) continue;
+      std::string all;
+      size_t shown = 0;
+      for (std::string_view n : names)
+        if (++shown <= 3) all += (shown > 1 ? ", " : "") + std::string(n);
+      if (names.size() > 3) all += " and " + std::to_string(names.size() - 3) + " more";
+      newerWindows(missing, since, there, all, dll, way, from);
+    }
+  }
+
+  // Remembers for each Windows the first thing that it lacks, whatever --windows says.
+  void neededFromWindows(const InEachBuild& there, size_t from, const std::string& dll, const std::string& function) {
+    // a graphics driver for example brings its DLL to any Windows
+    if ((function.empty() && !installedBy(dll).who.empty()) || !canBeStarted(*root_) || arch(file(from).pe.machine) == Arch::arm64) return;
+    for (size_t i = 0; i < there.size(); i++) {
+      if (there[i] == Known::unknown) notKnown_[i] = true;
+      if (there[i] == Known::missing && !lacking_[i]) lacking_[i] = {file(*root_).path, function, dll};
+    }
+  }
+
+  void oldestWindows() {
+    OldestWindows& o = r_.oldest;
+    o.looked = oldestIsKnown_ && !stopped_;
+    if (!o.looked) return;
+    size_t first = kFirstWithFunctions;
+    for (size_t i = first; i < lacking_.size(); i++)
+      if (lacking_[i]) {
+        first = i + 1;
+        o.lacks = kWindowsBuilds[i].name;
+        std::tie(o.program, o.needs, o.dll) = *lacking_[i];
+      }
+    size_t good = first;
+    for (size_t i = first; i < notKnown_.size(); i++)
+      if (notKnown_[i]) o.notKnown.emplace_back(kWindowsBuilds[i].name), good = i + 1;
+    if (good < kWindowsBuilds.size()) o.name = kWindowsBuilds[good].name;
   }
 
   // What the advice depends on: whether the runtime can be linked into the files that need it, and what else has to be shipped with it.
@@ -995,6 +1121,11 @@ class Checker {
   const Package& p_;
   const Options& o_;
   Report r_;
+  static constexpr size_t kFirstWithFunctions = 2;  // 1607, nothing is known about the functions of older ones
+  std::array<std::optional<std::tuple<std::string, std::string, std::string>>, kWindowsBuilds.size()> lacking_;  // by Windows: a program, and the function and DLL that it does not get there
+  std::array<bool, kWindowsBuilds.size()> notKnown_{};
+  std::set<size_t> qtLookedAt_;  // the programs whose Qt plugin was looked at
+  bool oldestIsKnown_ = false;  // there is a program for which the two lists above were filled
   size_t steps_ = 0;  // roughly, one for each function and ten for each DLL and each folder with programs
   bool stopped_ = false;
   std::optional<std::vector<const PackagedFile*>> canStartInstallers_;  // programs that name one and start without the runtime

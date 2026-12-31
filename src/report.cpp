@@ -25,6 +25,8 @@ std::string listed(const std::vector<std::string>& names) {
   return shown < names.size() ? s + " and " + std::to_string(names.size() - shown) + " more" : s;
 }
 
+std::string notKnown(const std::vector<std::string>& versions) { return versions.empty() ? "" : " Nothing is known about " + listed(versions) + "."; }
+
 std::string capital(std::string s) {
   if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 'a' + 'A');
   return s;
@@ -52,6 +54,7 @@ std::string headline(const Finding& f, bool library) {
     case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
     case Rule::otherFolder: return (f.error ? fails : may) + dlls + are + " in another folder";
     case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
+    case Rule::newerWindows: return who + (library ? " will not load on " : " will not start on ") + f.wants + ", which does not have " + (f.detail.empty() ? dlls : f.detail + " in " + dlls);
     case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
     case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
     case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
@@ -91,6 +94,10 @@ std::string reason(const Finding& f, const std::string& windows) {
       return f.error ? s : s + " It works only if the program that starts or loads " + f.chain.front() + " takes care of that.";
     }
     case Rule::someWindows: return "It is only part of " + f.detail + "." + (source.empty() ? "" : " On other versions " + source + " installs it.");
+    case Rule::newerWindows: {
+      const std::string it = f.detail.find(' ') == std::string::npos ? "It is" : "They are";
+      return f.has.empty() ? it + " gone from Windows, or only in versions that are older than the ones you support." : it + " in " + f.has + " and later." + notKnown(f.notKnown);
+    }
     case Rule::olderRuntime: return listed(f.dlls) + (many ? " are" : " is") + " version " + f.detail + " was used to build " + f.chain.front() + ". Microsoft supports only a runtime that is at least as new.";
     case Rule::qtPlugin: return "A Qt program cannot open a window without it. Qt loads it by name, so it is not in the list of DLLs that a program needs.";
     case Rule::mutexCrash: return "The runtime is version " + f.detail + ". A std::mutex built with toolset 14.40 or later makes it crash at the first lock.";
@@ -186,6 +193,14 @@ std::string fix(const Finding& f, bool library, bool action) {
       if (f.programs.empty()) return "If the program works without " + it + ", " + allow + (gone ? without : ". If not, " + raise);
       return "Load it only where Windows has it (/DELAYLOAD in Visual C++), or " + (gone ? "do without it" + without : raise);
     }
+    case Rule::newerWindows: {
+      const bool many = f.detail.find(' ') != std::string::npos;
+      const std::string raise = f.has.empty() ? "" : std::string(", or raise the oldest Windows you support ") + (action ? "(windows)" : "(--windows)");
+      const std::string& user = f.chain[f.chain.size() - 2];
+      if (f.dllUsers.contains(user)) return "Ship a version of " + user + " that does not need " + (many ? "them" : "it") + raise + ".";
+      if (f.has.empty()) return "Do without " + std::string(many ? "them." : "it.");
+      return (f.detail.empty() ? "Load it only where Windows has it (/DELAYLOAD in Visual C++)" : "Ask for " + std::string(many ? "them" : "it") + " with GetProcAddress while the program runs") + raise + ".";
+    }
     case Rule::qtPlugin: return "Run windeployqt, or put it into a folder named platforms " + beside + ". If the program has no windows, " + allow;
     case Rule::olderRuntime:
     case Rule::mutexCrash: return "Replace the runtime DLLs in the package with version " + f.wants + " or later. It is in the folder VC\\Redist of Visual Studio and in the newest Visual C++ Redistributable.";
@@ -227,6 +242,15 @@ std::string oldestWindows(const Options& o) {
   for (const WindowsBuild& b : kWindowsBuilds)
     if (b.build >= o.oldestBuild) return std::string(b.name);
   return "Windows";
+}
+
+// Authors have to say this in their README, and otherwise find it out by trying.
+std::string oldestLine(const OldestWindows& o) {
+  if (!o.looked) return {};
+  const auto missing = [&] { return o.lacks + " does not have " + (o.needs.empty() ? "" : o.needs + " in ") + o.dll + ", which " + o.program + " needs"; };
+  const std::string unsure = notKnown(o.notKnown);
+  if (o.name.empty()) return "oldest Windows: not known." + (o.lacks.empty() ? "" : " " + missing() + ".") + unsure + "\n";
+  return "oldest Windows: " + o.name + " with its updates" + (o.lacks.empty() ? ", or an older one that was not looked at." : ". " + missing() + " at start.") + unsure + "\n";
 }
 
 std::string nothingChecked(const Report& r) {
@@ -292,7 +316,7 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   }
   s += count(r.checked, "file", "files") + " checked for " + windows + " and later: " + count(errors, "error", "errors") + ", " + count(warnings, "warning", "warnings");
   if (r.exitCode(warningsFail) == 2) s += ", incomplete";
-  s += "\nDLLs that a program loads by name while running cannot be seen here.\n";
+  s += "\n" + oldestLine(r.oldest) + "DLLs that a program loads by name while running cannot be seen here.\n";
   return s;
 }
 
