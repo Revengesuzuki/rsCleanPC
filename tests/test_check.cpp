@@ -927,6 +927,30 @@ static void newerFunctions() {
   CHECK(check(Pack().with("app.exe", exe({{"icu.dll", {"u_init"}}}))).oldest.name == "Windows 10 1903");
   CHECK(check(Pack().with("app.exe", exe({{"opencl.dll", {"x"}}}))).oldest.lacks.empty());
 
+  // The function came later than its DLL. The line is the same for every --windows, and there is a warning for each of them.
+  Pack cameLater;
+  cameLater.with("app.exe", exe({{"webauthn.dll", {"WebAuthNCancelCurrentOperation"}}}));
+  for (int build : {14393, 17134, 17763, 18362, kDefaultBuild}) {
+    o = {}, o.oldestBuild = build;
+    const Report w = check(cameLater, o);
+    CHECK(w.oldest.name == "Windows 10 1903" && w.oldest.lacks == "Windows 10 1809" && w.oldest.needs == "WebAuthNCancelCurrentOperation");
+    CHECK(w.findings.size() == (build == 14393 ? 2u : build < 18362 ? 1u : 0u));
+    for (const Finding& one : w.findings) CHECK(one.rule == Rule::someWindows || (one.rule == Rule::newerWindows && one.wants == "Windows 10 1809" && one.has == "Windows 10 1903"));
+  }
+
+  // x64 has this function since 2004, and x86 never got it
+  PeBuilder x86;
+  x86.is64 = false, x86.dlls = {{"combase.dll", {"WdtpInterfacePointer_UserFree64"}}};
+  o = {}, o.oldestBuild = 14393;
+  const Report both = check(Pack().with("a.exe", exe({{"combase.dll", {"WdtpInterfacePointer_UserFree64"}}})).with("b.exe", x86.build()), o);
+  CHECK(both.findings.size() == 2);
+  for (const Finding& one : both.findings) CHECK(one.programs.size() == 1 && one.has == (one.programs.contains("a.exe") ? "Windows 10 2004" : ""));
+
+  // what a file needs that could not be read is not known
+  Pack part;
+  part.with("app.exe", exe({{"own.dll", {"run"}}})).with("own.dll", bytes("MZ, cut off"));
+  CHECK(part.unread.size() == 1 && !check(part).oldest.looked);
+
   // no list for arm64, and data with another ending is not a program that has to start
   PeBuilder arm;
   arm.machine = 0xAA64, arm.dlls = {{"kernel32.dll", {"CreatePseudoConsole"}}};
