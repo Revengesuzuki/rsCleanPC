@@ -979,6 +979,27 @@ static void newerFunctions() {
   part.with("platforms/qwindows.dll", dll({{"plugin", ""}}, {{"own.dll", {"run"}}}));
   CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
 
+  // the plugin brings a DLL, and that one needs the file or a newer Windows
+  const std::vector<uint8_t> console = dll({{"run", ""}}, {{"kernel32.dll", {"CreatePseudoConsole"}}});
+  part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", dll({{"plugin", ""}}, {{"font.dll", {"run"}}})).with("font.dll", console);
+  CHECK(check(part, o).oldest.name == "Windows 10 1809" && check(part, o).oldest.needs == "CreatePseudoConsole");
+  o.oldestBuild = 17134;
+  CHECK((only(check(part, o)).chain == std::vector<std::string>{"app.exe", "Qt6Gui.dll", "platforms/qwindows.dll", "font.dll", "kernel32.dll"}));
+  o.oldestBuild = kDefaultBuild;
+  part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", dll({{"plugin", ""}}, {{"font.dll", {"run"}}})).with("font.dll", dll({{"run", ""}}, {{"own.dll", {"run"}}})).with("own.dll", bytes("MZ, cut off"));
+  CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+
+  // A program can also import from its plugin, or from a DLL that the plugin needs. The order must not matter.
+  for (const char* second : {"qwindows.dll", "font.dll"})
+    for (bool qtFirst : {true, false}) {
+      std::vector<Dll> uses{{"Qt6Gui.dll", {"run"}}, {second, {"run"}}};
+      if (!qtFirst) std::swap(uses[0], uses[1]);
+      Pack direct;
+      direct.with("app.exe", exe(uses)).with("Qt6Gui.dll", dll({{"run", ""}})).with("qwindows.dll", dll({{"run", ""}}, {{"font.dll", {"run"}}})).with("font.dll", dll({{"run", ""}}, {{"gone.dll", {"x"}}}));
+      const Finding lacks = only(check(direct));
+      CHECK(lacks.error && lacks.rule == Rule::missingDll && lacks.dlls == std::vector<std::string>{"gone.dll"});
+    }
+
   // nor when the check stops later, at the .NET files
   PeBuilder net;
   net.dotNet = true, net.references = {"mscorlib"};
