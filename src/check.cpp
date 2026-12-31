@@ -518,7 +518,7 @@ class Checker {
     steps_ += 10 + d.functions.size();
     for (const ImportedFunction& fn : d.functions) steps_ += fn.name.size() / 64;
     if (isApiSet(dll)) {
-      if (atStart && unreadNames_.contains(dll) && !allowed(dll)) startNeedsUnread();
+      if (atStart && (unreadNames_.contains(dll) || isMissingInTheList(dll)) && !allowed(dll)) startNeedsUnread();
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
       else if (atStart && !allowed(dll)) apiSet(from, d, dll, way);
       return;
@@ -531,7 +531,7 @@ class Checker {
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
       report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
-      return;
+      if (!shipped) return;
     }
     switch (f.place) {
       case Place::windows:
@@ -589,7 +589,7 @@ class Checker {
         return;
     }
     // a runtime next to some other program says nothing about this file
-    if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
+    if (visualCppRuntime(dll) && !isDebugRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
     follow(from, f.file);
     if (atStart && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !file(*root_).pe.isDll) windowsForQtPlugin(f.file);
     functions(from, d, f.file, folders, atStart, way, follow);
@@ -642,7 +642,7 @@ class Checker {
         for (const auto& [name, next] : passedOn(d, f.file, way)) forQtPlugin(f.file, next, folders, {f.file, withExtension(name), nullptr, way.names + 1}, follow);
         return;
       }
-    if (unreadNames_.contains(dll)) startNeedsUnread();
+    if (unreadNames_.contains(dll) || isMissingInTheList(dll)) startNeedsUnread();
     fromWindows(from, d, dll, way);
   }
 
@@ -719,7 +719,11 @@ class Checker {
   // Nothing is known about arm64, and a program with another ending need not start.
   bool countsForOldest(size_t root) const { return canBeStarted(root) && arch(file(root).pe.machine) != Arch::arm64; }
 
-  // For a file that is needed at start and could not be read. The user can have left it out of the report with --skip.
+  // The report names such an API set, but not since when Windows has it.
+  bool isMissingInTheList(const std::string& dll) const { return isApiSet(dll) && !isKnownApiSet(dll) && !dll.starts_with("ext-") && !inPackage(dll); }
+
+  // For a file that is needed at start and could not be read, or something else of which nothing is known. The user can have left
+  // the file out of the report with --skip.
   void startNeedsUnread() { oldestIsUnsure_ = oldestIsUnsure_ || countsForOldest(*root_); }
 
   void oldestWindows() {
@@ -1167,7 +1171,7 @@ class Checker {
   std::array<bool, kWindowsBuilds.size()> notKnown_{};
   std::set<size_t> qtLookedAt_;  // the programs whose Qt plugin was looked at
   bool oldestIsKnown_ = false;  // there is a program for which the two lists above were filled
-  bool oldestIsUnsure_ = false;  // but it needs a file that could not be read
+  bool oldestIsUnsure_ = false;  // but it needs a file that could not be read, or an API set that is not in the list
   size_t steps_ = 0;  // roughly, one for each function and ten for each DLL and each folder with programs
   bool stopped_ = false;
   std::optional<std::vector<const PackagedFile*>> canStartInstallers_;  // programs that name one and start without the runtime

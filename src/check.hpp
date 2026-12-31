@@ -63,7 +63,7 @@ struct Finding {
 // The oldest Windows that has everything that the programs load at start, as far as the lists show.
 struct OldestWindows {
   std::string name;                      // empty when no Windows is known to have it all
-  bool looked = false;                   // or else there was no x86 or x64 program, or something that it needs could not be read
+  bool looked = false;                   // or else there was no x86 or x64 program, or nothing is known about something that it needs
   std::string lacks;                     // the newest Windows that is too old, empty when none is
   std::string program, needs, dll;       // what is missing there: a function in this DLL, or the DLL itself when needs is empty
   std::vector<std::string> notKnown;     // versions for which nothing is known

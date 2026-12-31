@@ -175,9 +175,12 @@ std::string fix(const Finding& f, bool library, bool action) {
       if (isMinGwRuntime(dll)) return "Put " + it + " " + place + ". Or link with -static, if you build every file that needs " + it + " yourself.";
       if (!f.error) return "Put " + it + " " + beside + ", unless that program brings " + it + ". Then " + allow;
       return "Put " + it + " " + beside + ". If users have to install " + it + " themselves, say so in your README and " + allow;
-    case Rule::debugRuntime:
-      if (f.programs.contains(f.chain[f.chain.size() - 2])) return "Build the Release configuration and ship that.";
-      return "Ship the Release build of " + f.chain[f.chain.size() - 2] + ", or leave the file out if nothing needs it.";
+    case Rule::debugRuntime: {
+      const std::string& user = f.chain[f.chain.size() - 2];
+      // the DLLs of the debug runtime need each other
+      if (f.programs.contains(user) || isDebugRuntime(lower(user.substr(user.rfind('/') + 1)))) return "Build the Release configuration and ship that.";
+      return "Ship the Release build of " + user + ", or leave the file out if nothing needs it.";
+    }
     case Rule::missingFunction: return "Ship the " + dll + " that " + f.chain[f.chain.size() - 2] + " was built with.";
     case Rule::wrongProcessor: return "Put the " + f.wants + " version of " + dll + " " + beside + ".";
     case Rule::otherFolder:

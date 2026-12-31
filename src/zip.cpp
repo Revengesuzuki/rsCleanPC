@@ -124,8 +124,9 @@ std::string addEntry(Bytes zip, uint64_t before, const Entry& e, Package& packag
 
   if (e.method == 0 && e.size != e.packed) return "the zip file is damaged there";
   uint8_t start[2] = {};
-  if (e.size >= 2 && e.method == 0) std::copy_n(packed.begin(), 2, start);
-  if (e.size >= 2 && e.method != 0 && inflate(packed, start, deflate64).written < 2) return "the zip file is damaged there";
+  const size_t known = size_t(std::min<uint64_t>(e.size, 2));
+  if (e.method == 0) std::copy_n(packed.begin(), known, start);
+  if (e.method != 0 && inflate(packed, std::span(start, known), deflate64).written < known) return "the zip file is damaged there";
   const std::string name = lower(e.name);
   if ((start[0] != 'M' || start[1] != 'Z') && !isSettings(name) && !name.ends_with(".exe") && !name.ends_with(".dll")) {
     package.add(e.name, {}, start);
