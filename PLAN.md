@@ -1602,6 +1602,16 @@ The seventh audit read all of the source and found three mistakes, all of them i
 
 The job `start` found two mistakes in the workflow itself. When the container did not run, every program counted as started, and that is an error now. It also looked for names such as `CreateProcess` in the whole program, where the new list has them, and now looks at what the program imports. In the container the program with the function of 1809 started, and the two that need Server 2025 did not. After that the whole job passed (run 95).
 
+The eighth audit read all of the source as well, compared the two lists with each other, and found three more mistakes in the new code. Each has a test that failed first:
+
+- When only some of the supported versions of Windows have a DLL, its functions were not looked at. For a program that takes `WebAuthNCancelCurrentOperation` from `webauthn.dll`, the line said 1809 with `--windows 1607` and 1903 without it. 1903 is right. The lists have 656 such functions, counted for x64 and x86.
+- When x64 and x86 have the same function since different versions, two programs could share one warning, and the version in it was right for only one of them.
+- The line about the oldest Windows was printed when a file could not be read, although nothing is known about what that file needs. It is left out now.
+
+The 534 zips from above were checked again before and after these corrections, with `--windows` 22H2, 1607, 1803, 2004 and 11-24H2. Three packages with a file that cannot be read lost the line, and in five the warnings are in another order. Everything else is the same.
+
+`tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them.
+
 Still to do: two audits in a row that find nothing, the jobs `start` and `arm64` with the last code, the release, and the README sentence by sentence.
 
 ### 0.3.15
