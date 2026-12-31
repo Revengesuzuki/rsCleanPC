@@ -167,7 +167,7 @@ class Checker {
       if (tooMany(i)) break;
     }
     if (const size_t n = usedByLibraries_.size()) {
-      const auto& [dll, user] = *usedByLibraries_.begin();
+      const std::string &dll = usedByLibraries_.begin()->first, &user = file(usedByLibraries_.begin()->second).path;
       r_.notChecked.push_back("whether " + (n > 1 ? std::to_string(n) + " DLLs are needed, for example " + dll : dll + " is needed") + ". " + user + " refers to it. " + (n > 1 ? "They are" : "It is") +
                               " neither in the package nor part of .NET Framework");
     }
@@ -380,7 +380,7 @@ class Checker {
         if (inPackage(dll) || inPackage(name + ".exe")) continue;
         if (allowed(dll)) continue;
         if (at)
-          usedByLibraries_.emplace(dll, f.path);
+          usedByLibraries_.emplace(dll, queue[at]);
         else
           report(Rule::dotNetReference, false, lower(f.path), dll, "", {root, {}}, root).programs.insert(f.path);
       }
@@ -811,7 +811,9 @@ class Checker {
       std::set<std::string> newer;
       const std::string folder = file(runtime).folder;
       for (size_t i : users) {
+        if (tooMany(i)) break;
         const PackagedFile& u = file(i);
+        steps_ += 10 + u.path.size() / 2;  // the path is kept up to twice for each runtime
         // some linkers always write 14.0, so that says nothing
         if (u.pe.linkerMajor != 14 || runtimeForToolset(u.pe.linkerMinor) <= v->minor) continue;
         if (crashesOnLock(runtime, u)) {
@@ -848,8 +850,9 @@ class Checker {
 
   Finding& report(Rule rule, bool error, const std::string& group, const std::string& dll, const std::string& detail, const Way& way, size_t from, const std::string& onlyFor = "") {
     if (root_ && !canBeStarted(*root_)) error = false;
-    if (!error) firstUser_.emplace(std::pair{group, dll}, file(from).path);
-    Finding& f = findings_[{rule, error, group}];
+    const auto [place, fresh] = findings_.try_emplace({rule, error, group});
+    Finding& f = place->second;
+    if (fresh) steps_ += 400 + 2 * (group.size() + detail.size());  // half a million of them would fill several gigabytes
     if (f.chain.empty() || f.chain.size() > lengthOf(way)) {
       f.chain = chainOf(way);
       for (const std::string& s : f.chain) steps_ += 20 + s.size();
@@ -858,7 +861,7 @@ class Checker {
     f.rule = rule;
     f.error = error;
     f.detail = detail;
-    if (named_.emplace(&f, dll).second) f.dlls.push_back(dll);
+    if (named_.try_emplace({&f, dll}, from).second) f.dlls.push_back(dll);
     // only worth saying when it is true for all of them
     f.has = f.dlls.size() == 1 || f.has == onlyFor ? onlyFor : "";
     const auto keep = [&](std::set<std::string>& where, const std::string& path) { steps_ += path.size() / 64 + (where.insert(path).second ? 20 + path.size() / 4 : 0); };
@@ -905,7 +908,7 @@ class Checker {
           e.programs.insert(f.programs.begin(), f.programs.end());
           e.onlyAsDll.insert(f.onlyAsDll.begin(), f.onlyAsDll.end());
           for (const std::string& d : f.dlls)
-            if (!dlls.contains(d)) e.later.emplace_back(d, firstUser_.at({group, d}));
+            if (!dlls.contains(d)) e.later.emplace_back(d, file(named_.at({&f, d})).path);
           std::sort(e.later.begin(), e.later.end());
           continue;
         }
@@ -1002,15 +1005,14 @@ class Checker {
   std::set<std::string> libraryZips_;                     // the folders with a library.zip, lower case
   std::set<std::string> settingsNames_;                   // the names of all .runtimeconfig.json files, lower case
   std::set<size_t> started_;
-  std::map<std::string, std::string> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL
+  std::map<std::string, size_t> usedByLibraries_;  // DLLs that only another DLL refers to, and that DLL
   std::optional<std::set<std::string>> usedByDotNet_;
   std::set<std::string> dotNetFolders_;  // where the published .NET programs are
   std::map<size_t, Exports> exports_;
   std::map<size_t, std::set<size_t>> runtimeUsers_;
   std::set<std::string> unknownApiSets_, fromOtherFolders_, hosts_, usedSettings_;
   std::map<FindingKey, Finding> findings_;
-  std::set<std::pair<const Finding*, std::string>> named_;  // the DLLs of each finding
-  std::map<std::pair<std::string, std::string>, std::string> firstUser_;  // group and DLL of a warning, and the first file that needs it
+  std::map<std::pair<const Finding*, std::string>, size_t> named_;  // the DLLs of each finding, and the first file that needs each one
 };
 
 }  // namespace

@@ -225,7 +225,7 @@ class Inflater {
       const bool fits = length <= out_.size() - at_;
       if (!fits) length = out_.size() - at_;
       if (distance >= length) {
-        std::memcpy(&out_[at_], &out_[at_ - distance], length);
+        if (length) std::memcpy(&out_[at_], &out_[at_ - distance], length);
         at_ += length;
       } else {
         for (; length; length--, at_++) out_[at_] = out_[at_ - distance];
