@@ -901,7 +901,9 @@ class Checker {
   // Where a DLL lies in another folder, the warnings are about programs that may start all the same.
   auto sameAtStart(const FindingKey& key) {
     const auto& [rule, error, group] = key;
-    return rule == Rule::otherFolder ? findings_.end() : findings_.find({rule, !group.ends_with(kLater), withoutLater(group)});
+    // in other groups the word can be the name of a function or a folder
+    const bool later = rule == Rule::missingRuntime && group.ends_with(kLater);
+    return rule == Rule::otherFolder ? findings_.end() : findings_.find({rule, !later, later ? group.substr(0, group.size() - kLater.size()) : group});
   }
 
   void collect() {
@@ -973,8 +975,6 @@ class Checker {
     return a.has == b.has && a.neededBy == b.neededBy && std::equal(a.chain.begin(), a.chain.end() - 1, b.chain.begin(), b.chain.end() - 1) && installedBy(x).who == installedBy(y).who && installedBy(x).package == installedBy(y).package &&
            isMinGwRuntime(x) == isMinGwRuntime(y);
   }
-
-  static std::string withoutLater(const std::string& group) { return group.ends_with(kLater) ? group.substr(0, group.size() - kLater.size()) : group; }
 
   const Exports& exportsOf(size_t i) {
     auto [it, fresh] = exports_.try_emplace(i);
