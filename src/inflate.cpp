@@ -92,8 +92,8 @@ class Inflater {
       last = bits(1);
       switch (bits(2)) {
         case 0: good = stored(); break;
-        case 1: good = fixed() && block(); break;
-        case 2: good = dynamic() && block(); break;
+        case 1: good = fixed(); break;
+        case 2: good = dynamic() && block(codes_, distances_); break;
         default: good = false;
       }
       good = good && !past_;
@@ -157,15 +157,24 @@ class Inflater {
     return true;
   }
 
+  // The codes that every block of this type has. They are made once, because a block can be as short as ten bits.
+  struct Fixed {
+    Huffman codes, distances;
+    Fixed() {
+      std::array<uint8_t, 288> l;
+      std::fill(l.begin(), l.begin() + 144, uint8_t(8));
+      std::fill(l.begin() + 144, l.begin() + 256, uint8_t(9));
+      std::fill(l.begin() + 256, l.begin() + 280, uint8_t(7));
+      std::fill(l.begin() + 280, l.end(), uint8_t(8));
+      std::array<uint8_t, 32> d;
+      d.fill(5);
+      codes.build(l), distances.build(d);
+    }
+  };
+
   bool fixed() {
-    std::array<uint8_t, 288> l;
-    std::fill(l.begin(), l.begin() + 144, uint8_t(8));
-    std::fill(l.begin() + 144, l.begin() + 256, uint8_t(9));
-    std::fill(l.begin() + 256, l.begin() + 280, uint8_t(7));
-    std::fill(l.begin() + 280, l.end(), uint8_t(8));
-    std::array<uint8_t, 32> d;
-    d.fill(5);
-    return codes_.build(l) && distances_.build(d);
+    static const Fixed same;
+    return block(same.codes, same.distances);
   }
 
   bool dynamic() {
@@ -193,13 +202,13 @@ class Inflater {
     return codes_.build(all.first(codes)) && distances_.build(all.subspan(codes, distances));
   }
 
-  bool block() {
+  bool block(const Huffman& codes, const Huffman& distances) {
     static constexpr uint16_t kLength[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
     static constexpr uint8_t kLengthBits[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
     // the last two only exist in Deflate64
     static constexpr uint16_t kDistance[32] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 32769, 49153};
     while (!past_) {
-      const unsigned s = symbol(codes_);
+      const unsigned s = symbol(codes);
       if (s == 256) return true;
       if (s < 256) {
         if (at_ == out_.size() || past_) return false;
@@ -209,7 +218,7 @@ class Inflater {
       if (s > 285) return false;
       // Deflate64 can repeat up to 65,538 bytes with this one
       size_t length = wide_ && s == 285 ? 3 + bits(16) : kLength[s - 257] + bits(kLengthBits[s - 257]);
-      const unsigned d = symbol(distances_);
+      const unsigned d = symbol(distances);
       if (d > (wide_ ? 31u : 29u)) return false;
       const size_t distance = kDistance[d] + bits(d < 4 ? 0 : d / 2 - 1);
       if (distance > at_ || past_) return false;

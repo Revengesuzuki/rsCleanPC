@@ -20,6 +20,7 @@ constexpr size_t kMaxSymbolName = 1 << 16;
 constexpr size_t kMaxNameBytes = 256u << 20;
 constexpr size_t kMaxManifest = 1 << 20;
 constexpr size_t kStepsForFunction = 64;  // it takes as long as that many letters
+constexpr size_t kStepsForEntry = 16;     // the same for an entry of the resources
 
 enum Directory { kExport = 0, kImport = 1, kResource = 2, kSignature = 4, kRelocations = 5, kSettings = 10, kDelay = 13, kDotNet = 14 };
 
@@ -215,6 +216,7 @@ class Reader {
       if (c >= 'A' && c <= 'Z') c = char(c + 32);
     if (!functions(table - base, dll, base)) problem("the functions imported from " + printable(dll.name) + " cannot all be read");
     f_.imports.push_back(std::move(dll));
+    f_.steps += kStepsForFunction;
   }
 
   void imports() {
@@ -282,9 +284,9 @@ class Reader {
     if (functionCount > kMaxFunctions || nameCount > kMaxFunctions) return exportProblem("the export table is too large to be real");
     auto add = [&](std::string name, uint32_t index) {
       uint32_t target;
+      f_.steps += kStepsForFunction;
       if (index >= functionCount || !atRva(functionTable + index * 4ull, target)) return false;
       if (!target) return name.empty();  // an unused number
-      f_.steps += kStepsForFunction;
       Export e{std::move(name), base + index, {}};
       if (target >= rva && target - rva < size && (!text(target, kMaxSymbolName, e.forwardedTo) || e.forwardedTo.rfind('.') + 1 > kMaxDllName + 1)) return false;
       f_.exports.push_back(std::move(e));
@@ -332,6 +334,8 @@ class Reader {
   // but this table and the resources are nearly always behind it.
   void relocations() {
     const auto [rva, size] = dirs_[kRelocations];
+    // sections can all show the same part of a file, and then a small one could have a table of 4 GB
+    if (rva && size > b_.size()) return problem("the relocation table cannot be read to its end");
     for (uint64_t at = 0; rva && at + 8 <= size;) {
       uint32_t page, length;
       if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) return problem("the relocation table cannot be read to its end");
@@ -390,6 +394,7 @@ class Reader {
     uint16_t names, ids;
     if (!atRva(root + node + 12, names) || !atRva(root + node + 14, ids)) return problem("the resources cannot be read"), false;
     for (uint32_t i = 0; i < uint32_t(names) + ids; i++) {
+      f_.steps += kStepsForEntry;
       uint32_t key, value;
       if (!atRva(root + node + 16 + i * 8ull, key) || !atRva(root + node + 20 + i * 8ull, value)) return problem("the resources cannot be read"), false;
       if (id && key != id) continue;

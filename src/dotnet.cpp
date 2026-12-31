@@ -270,11 +270,13 @@ std::set<std::string> filesInDeps(std::string_view depsJson, std::string_view ri
     if (p.size() == 2 && p[0] == "runtimeTarget" && p[1] == "name") target = text;
   }).run();
   std::set<std::string> files;
+  std::string file;
   constexpr size_t kMaxKey = 1000;  // no name of a file or target is as long, and it would be compared again for everything below it
   // targets, the target, a library, what kind of files, a file
   Json(depsJson, [&](const Json::Path& p, const std::string& text) {
     if (p.size() < 5 || p[0] != "targets" || p[1].size() > kMaxKey || p[4].size() > kMaxKey || p[1] != target) return;
-    const std::string file = lower(printable(p[4].substr(p[4].rfind('/') + 1)));  // it may end up in the report
+    // Only once for each file, because it can have millions of texts below it. The name may end up in the report.
+    if (p.size() == 5) file = lower(printable(p[4].substr(p[4].rfind('/') + 1)));
     if (!file.ends_with(".dll")) return;
     if (p.size() == 5 && (p[3] == "runtime" || p[3] == "native")) files.insert(file);
     if (p.size() == 6 && p[3] == "runtimeTargets" && p[5] == "rid" && text == rid) files.insert(file);
@@ -379,7 +381,7 @@ DotNetNames dotNetNames(std::span<const uint8_t> b) {
   DotNetNames names;
   const auto add = [&](std::vector<std::string>& to, uint64_t place) {
     to.push_back(text(place));
-    names.steps += 64 + 4 * to.back().size();
+    names.steps += 64 + (&to == &names.resources ? 16 : 4) * to.back().size();  // bringsDlls searches those again and again
   };
   static constexpr std::string_view kEvent = "AssemblyResolve";
   names.resolvesDlls = std::search(strings.begin(), strings.end(), kEvent.begin(), kEvent.end()) != strings.end();

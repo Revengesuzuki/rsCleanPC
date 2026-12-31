@@ -8,6 +8,17 @@
 #include <random>
 #include <stdexcept>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <signal.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
+
 using namespace cleanpc;
 
 namespace {
@@ -83,6 +94,55 @@ std::string token() {
   return "rscleanpc-" + std::to_string(random()) + std::to_string(random());
 }
 
+// The last resort for a package that is made to take hours in a way that nothing else notices. Real ones take seconds. Only the time
+// of the processor counts, so a slow disk cannot use it up, and it no longer runs when the report is written.
+class TimeLimit {
+  static constexpr int kSeconds = 600;
+  static constexpr char kMessage[] = "rscleanpc: stopped after ten minutes, this package takes too long to check\n";
+#ifdef _WIN32
+  // The thread belongs to the program and ends with it.
+  static DWORD WINAPI watch(void* done) {
+    while (WaitForSingleObject(done, 1000) == WAIT_TIMEOUT) {
+      FILETIME start, end, kernel, user;
+      if (!GetProcessTimes(GetCurrentProcess(), &start, &end, &kernel, &user)) continue;
+      const auto seconds = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime) / 10'000'000; };
+      if (seconds(kernel) + seconds(user) < kSeconds) continue;
+      DWORD written;
+      WriteFile(GetStdHandle(STD_ERROR_HANDLE), kMessage, sizeof kMessage - 1, &written, nullptr);
+      TerminateProcess(GetCurrentProcess(), 2);
+    }
+    return 0;
+  }
+  HANDLE done_ = CreateEventW(nullptr, TRUE, FALSE, nullptr), thread_ = done_ ? CreateThread(nullptr, 0, watch, done_, 0, nullptr) : nullptr;
+
+ public:
+  void stop() {
+    if (!thread_) return;
+    SetEvent(done_);
+    WaitForSingleObject(thread_, INFINITE);
+    CloseHandle(thread_);
+    thread_ = nullptr;
+  }
+#else
+  static void set(int seconds) {
+    itimerval t{};
+    t.it_value.tv_sec = seconds;
+    setitimer(ITIMER_PROF, &t, nullptr);
+  }
+
+ public:
+  TimeLimit() {
+    signal(SIGPROF, [](int) {
+      [[maybe_unused]] const auto written = write(2, kMessage, sizeof kMessage - 1);
+      _exit(2);
+    });
+    set(kSeconds);
+  }
+  void stop() { set(0); }
+#endif
+  ~TimeLimit() { stop(); }
+};
+
 // The arguments are UTF-8 on every system.
 int run(const std::vector<std::string>& args) {
   Options options;
@@ -131,6 +191,7 @@ int run(const std::vector<std::string>& args) {
     }
   }
   if (input.empty()) return wrong("no folder or zip file given");
+  TimeLimit limit;
   try {
     const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
     const std::filesystem::file_status status = std::filesystem::status(path);
@@ -140,7 +201,9 @@ int run(const std::vector<std::string>& args) {
     if (!folder && !std::filesystem::is_regular_file(status)) return wrong(printable(input) + " is neither a folder nor a file");
     const Package package = folder ? readFolder(path) : readZip(readFile(path));
     const Report report = check(package, options);
-    fputs((github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail)).c_str(), stdout);
+    const std::string text = github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail);
+    limit.stop();
+    fputs(text.c_str(), stdout);
     if (fflush(stdout) || ferror(stdout)) return wrong("the report cannot be written");
     return report.exitCode(warningsFail);
   } catch (const std::exception& e) {
@@ -151,11 +214,6 @@ int run(const std::vector<std::string>& args) {
 }  // namespace
 
 #ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
 // The plain main() would lose every character that is not in the system's old code page.
 int wmain(int argc, wchar_t** argv) {
   const UINT before = GetConsoleOutputCP();
