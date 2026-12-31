@@ -1609,13 +1609,15 @@ The eighth audit read all of the source as well, compared the two lists with eac
 - When x64 and x86 have the same function since different versions, two programs could share one warning, and the version in it was right for only one of them.
 - The line about the oldest Windows was printed when a file could not be read, although nothing is known about what that file needs. It is left out now.
 
-`tests/test_oldest.cpp` found the second one. It makes random programs that import from the DLLs of Windows, and compares the oldest Windows and whether there is a warning with a plain calculation that puts all states next to each other. Its 20,000 programs agree now.
+`tests/test_oldest.cpp` found the second one. It makes random programs that import from the DLLs of Windows, and compares the oldest Windows and whether there is a warning with a plain calculation that puts all states next to each other. Its 20,000 programs agree now, and so did 1.9 million more with another seed, each checked for two versions of Windows.
 
-The 534 zips from above were checked again before and after these corrections, with `--windows` 22H2, 1607, 1803, 2004 and 11-24H2. Three packages with a file that cannot be read lost the line, and in five the warnings are in another order. Everything else is the same.
+The 534 zips from above were checked again before and after these corrections, with `--windows` 22H2, 1607, 1803, 2004 and 11-24H2. Three packages with a file that cannot be read lost the line, and in five the warnings are in another order. The correction for API sets then gave one release two warnings for one problem, because the set and the function in it came with the same Windows. That has a test as well, and with the last code the reports for 22H2 and 1607 have no other differences.
 
-`tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them. Run 96 passed with commit dd5455d. rscleanpc made no connection. MSBuild and `vctip.exe`, which belong to Visual Studio, each made one to port 443 while the action built the program. The others were GitHub's own services on that PC and the `curl` that tests the log. The job `arm64` passed with the same commit (run 97).
+`tests/unharmed.sh` now also runs the action in a project that cannot be written, as a user without rights. The job `start` turns on the log of Windows for network connections, prints every program that connects while the action runs, and fails if rscleanpc is one of them. Run 96 passed with commit dd5455d. rscleanpc made no connection. MSBuild and `vctip.exe`, which belong to Visual Studio, each made one to port 443 while the action built the program. The others were GitHub's own services on that PC and the `curl` that tests the log. The job `arm64` passed with the same commit (run 97). Both passed again with the last code, commit 892ebf1 (runs 98 and 99).
 
-Still to do: two audits in a row that find nothing, the jobs `start` and `arm64` with the last code, the release, and the README sentence by sentence.
+With the last code all 20 tests passed with the sanitizers. `tests/audit.py` (seed 1414, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and libFuzzer ran nine minutes on each reader. Nobody has read all of the source again since these corrections, so the count of clean audits is zero.
+
+Still to do: two audits in a row that find nothing, the release, and the README sentence by sentence. If the code changes again, `start` and `arm64` have to run again too.
 
 ### 2.0.0: look into installers
 
