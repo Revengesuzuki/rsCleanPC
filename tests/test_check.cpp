@@ -97,6 +97,13 @@ static void missingRuntime() {
   CHECK(!only(check(Pack().with("app.exe", exe({{"vcruntime140.dll", {"memcpy"}}})).with("vc_redist.x64.exe", installer.build()))).error);
 }
 
+// The end of a group's name says that nothing needs it at start, but it can also be the name of a function or of a folder.
+static void namedLater() {
+  Pack p;
+  p.with("app.exe", exe({{"a.dll", {"later"}}})).with("a.dll", dll({{"run", ""}})).with("plugins/b.dll", dll({{"run", ""}}, {{"a.dll", {"later"}}}));
+  CHECK(only(check(p)).error && only(check(p)).neededBy.size() == 2);
+}
+
 // The program needs one DLL and a plugin needs another one. The error must not blame the program for both.
 static void runtimeOfAPlugin() {
   Pack p;
@@ -2014,6 +2021,7 @@ int main() {
   exportsOfAProgramMayBeUnreadable();
   debugBuild();
   missingFunction();
+  namedLater();
   forwardedFunction();
   notWhereWindowsLooks();
   wrongProcessor();
