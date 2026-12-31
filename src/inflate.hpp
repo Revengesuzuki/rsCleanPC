@@ -12,8 +12,9 @@ struct Inflated {
   bool complete = false;  // the data ended exactly where the output did
 };
 
-// Stops when out is full, so a small out reads only the start of a file.
-Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64 = false);
+// Stops when out is full, so a small out reads only the start of a file. The first bytes of out can be there already, for data that repeats
+// what stands in front of it.
+Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64 = false, size_t before = 0);
 
 // The checksum of zip files, which other formats use as well.
 uint32_t crc32(std::span<const uint8_t> bytes);

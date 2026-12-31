@@ -931,6 +931,10 @@ class Checker {
             if (!wrong) wrong = i;
           }
       }
+      for (const std::string& folder : p_.systemFolders)
+        if (auto here = places.find(folder); here != places.end())
+          for (size_t i : here->second)
+            if (steps_++; fits(from, i)) return {Place::package, i, ""};
       for (size_t i : it->second) {
         steps_ += 2 + stepsForFolder(i);
         if (fits(from, i) && (!elsewhere || (root_ && !mayStillStart(*elsewhere) && mayStillStart(i)))) elsewhere = i;

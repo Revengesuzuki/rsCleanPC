@@ -199,7 +199,13 @@ int run(const std::vector<std::string>& args) {
     const bool folder = std::filesystem::is_directory(status);
     // a pipe could keep the program waiting forever
     if (!folder && !std::filesystem::is_regular_file(status)) return wrong(printable(input) + " is neither a folder nor a file");
-    const Package package = folder ? readFolder(path) : readZip(readFile(path));
+    Package package;
+    if (folder) {
+      package = readFolder(path);
+    } else {
+      const std::vector<uint8_t> file = readFile(path);
+      package = isMsi(file) ? readMsi(file) : readZip(file);
+    }
     const Report report = check(package, options);
     const std::string text = github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail);
     limit.stop();
