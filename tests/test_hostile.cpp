@@ -1,6 +1,7 @@
 // Files that are made to keep a reader busy for hours. CTest stops this test after a minute.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/check.hpp"
+#include "../src/report.hpp"
 #include "check.hpp"
 #include "pe_builder.hpp"
 #include "zip_builder.hpp"
@@ -134,6 +135,46 @@ int main() {
     old.add("tool" + std::to_string(i) + ".exe.manifest", repeated(" ", 1000000));
   }
   check(old);
+
+  // many programs need the same DLLs, and each of those lacks another one
+  using Dlls = std::vector<PeBuilder::Dll>;
+  const auto file = [](bool isDll, const Dlls& dlls) {
+    PeBuilder f;
+    f.isDll = isDll;
+    if (isDll) f.exports = {{"run", ""}};
+    f.dlls = dlls;
+    return f.build();
+  };
+  const auto numbered = [](const char* name, size_t i) { return name + std::to_string(i) + ".dll"; };
+  Package same;
+  Dlls needed;
+  for (size_t i = 0; i < 2000; i++) needed.push_back({numbered("x", i), {"run"}});
+  for (size_t i = 0; i < 1000; i++) same.add("tool" + std::to_string(i) + ".exe", file(false, needed));
+  for (size_t i = 0; i < 2000; i++) same.add(numbered("x", i), file(true, {{numbered("gone", i), {"run"}}}));
+  CHECK(check(same).findings.size() == 2000);
+
+  // DLLs that are missing at the start and later, each for thousands of files
+  Package later;
+  Dlls gone;
+  for (size_t i = 0; i < 600; i++) gone.push_back({numbered("gone", i), {"run"}});
+  later.add("app.exe", file(false, gone));
+  for (size_t i = 0; i < 1500; i++) later.add(numbered("x", i), file(true, gone));
+  CHECK(check(later).errors() == 1);
+
+  // a way of a thousand DLLs, and on each step another one is missing
+  Package way;
+  for (size_t i = 0; i < 600; i++) way.add("tool" + std::to_string(i) + ".exe", file(false, {{link(0), {"run"}}}));
+  for (size_t i = 0; i < 1000; i++) way.add(link(i), file(true, {{numbered("gone", i), {"run"}}, {link(i + 1), {"run"}}}));
+  CHECK(!textReport(check(way), {}, false).empty());
+
+  // folders named lib, which cx_Freeze uses together with a library.zip, and thousands of other archives
+  Package lib;
+  for (size_t i = 0; i < 300; i++) {
+    lib.add("p" + std::to_string(i) + "/app.exe", file(false, {{"own.dll", {"run"}}}));
+    lib.add("q" + std::to_string(i) + "/lib/own.dll", file(true, {}));
+  }
+  for (size_t i = 0; i < 10000; i++) lib.add("z" + std::to_string(i) + ".zip", {});
+  CHECK(check(lib).errors() == 1);
 
   // functions that are passed on without an end, in one DLL and through 4,000 of them
   Package passed;
