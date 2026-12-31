@@ -1414,15 +1414,42 @@ For 0.3.13 it was 15 changes by hand in the new rule. Five were not noticed at f
 
 ## The audits
 
-What the program gets in each audit, from a script, in a program built with both sanitizers and with 2 GB of memory and 20 seconds for each input:
+What the program gets in each audit, from a script, in a program built with both sanitizers and with 20 seconds for each input, or 60 for the largest:
 
 - zips: names that lead out of the folder (`../`, `C:\\`, `\\\\server`, `/etc/`), names with zeros, line breaks, escape sequences and 65,535 letters, the same name twice, a file and a folder with one name, 65,536 entries and zip64, entries that overlap, sizes that are not true, a small zip that unpacks to more than 4 GB, zips in zips 50 deep, a zip that contains itself, encrypted ones, every prefix of a small zip, and every byte of it changed;
 - programs: every field of the headers with 0, 1, 0x7FFFFFFF and 0xFFFFFFFF, imports and exports that point to each other or to themselves, DLLs that need each other in a circle, a chain of 5,000 DLLs, every prefix, and random changes;
+- packages made to keep it busy: a text such as `.exe` or `costura` millions of times, thousands of programs, DLLs, .NET files, settings or installers that all belong together, and small zips that need gigabytes of memory;
 - folders: links in a circle, links that lead out, links to nothing, a pipe, a socket, a device, a folder that cannot be read, a file that cannot be read, a file that disappears, names that are not UTF-8, folders 300 deep;
 - the command: no argument, unknown options, options without a value, empty and very long values, and output into a closed pipe or a full disk;
 - the Action: paths and inputs with spaces, quotes, `$( )`, backticks, `;`, line breaks and names that begin with `-`.
 
 Before and after each run the input is compared byte by byte, and so is the folder around it. The program has to end by itself with 0, 1 or 2, write no line that GitHub takes for a command and leave every file as it was.
+
+`tests/audit.py` makes the zips, programs, folders and commands, and `tests/audit_action.sh` the inputs of the Action. The packages that would keep the program busy are in `tests/test_hostile.cpp`. libFuzzer is built with `-DRSCLEANPC_FUZZ=ON`. The reports for the 150 releases of the blind round and for 1,200 older ones are compared before and after each correction.
+
+### First audit, 31 December
+
+It found mistakes, so it does not count. No input made the program crash, no sanitizer reported anything, and no file was changed.
+
+| What | Before | Now |
+|---|---|---|
+| 500 names with 32,000 `./` each | more than 20 s | under 1 s |
+| 1,500 folders with the same DLLs, needed later | more than 60 s | under 2 s |
+| 3,000 folders, each with an installer of the runtime | 35 s | 1 s |
+| 1,500 .NET programs and DLLs that all refer to each other | several minutes | stops after 4 s with exit code 2 |
+| 200 MB of `.exe` in one program | 132 s | 3 s |
+| a .NET program with a name of 60,000 letters that fits everywhere | 131 s | under 1 s |
+| 1,500 programs that need the same 3,000 DLLs, each without another DLL | more than 60 s | 6 s |
+| 3,000 programs and 50 DLLs that are in 1,000 other folders | 31 s | 12 s |
+| 1,000 DLLs that are missing at the start and for 3,000 files later | 38 s | 7 s |
+| a way of 1,500 DLLs, and one is missing on each step | more than 60 s | 4 s |
+| a zip of 0.1 MB with ten programs that share one long name | 2.9 GB of memory | 1.2 GB |
+| two links that lead to each other | exit code 2 for the whole folder | left out |
+| a pipe instead of a file | waits forever | exit code 2 |
+| the report does not fit on the disk | exit code 0 | 2 |
+| a name with a line break in the Action | can give GitHub a command | printed behind `checking` |
+
+The first script did not find most of these. They came from reading the code for searches inside of searches, so each audit has to read all of it too. The reports for the 1,350 real releases did not change by a single line. The jobs `start` and `arm64` passed with the code after the first corrections, and they are run once more with the last.
 
 ## What is left for 3.0.0
 
@@ -1434,6 +1461,8 @@ It is published as soon as all of this holds, on 14 January at the latest:
 3. The published package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
 4. No pull request and no draft is open.
 5. README, CHANGELOG and the limits are up to date.
+
+Where this stands on 31 December: the first audit found mistakes, so two clean ones are still needed (1). The jobs of `windows.yml` have to run again with the last code, and `test` runs when the branch `audit` is merged (2). The published package and the Action from another repository come after that (3). The branch has all corrections and is merged only together with the release, because the README already names 3.0.0 (4).
 
 What stays open and is no reason to wait:
 

@@ -8,7 +8,7 @@ The number was chosen so that twenty projects of the same author have the same v
 
 The program was given hostile files, and this is corrected:
 
-- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, and a very long name of a .NET program. A search that takes too long ends with exit code 2 and says so.
+- It could run for minutes or longer on a package made for that: names with thousands of `./`, thousands of folders with the same DLLs or with installers of the runtime, thousands of programs that need the same DLLs, .NET files that all refer to each other, a file full of `.exe` or of beginnings of zips, and a very long name of a .NET program. A search that takes too long ends with exit code 2 and says so.
 - A small zip could make it use many gigabytes of memory. There is a limit now, and files beyond it count as not read.
 - Links that lead to each other ended the check of the whole folder. They are left out now, like links to nothing.
 - It waited forever when it was given a pipe instead of a file.
