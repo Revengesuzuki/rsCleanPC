@@ -39,7 +39,7 @@ struct Finding {
   Rule rule;
   bool error = false;  // otherwise a warning
   std::vector<std::string> dlls;
-  std::vector<std::string> notKnown;  // for newerWindows: versions between the two in wants and has for which nothing is known
+  std::vector<std::string> notKnown;  // for newerWindows: versions after the one in wants for which nothing is known
   std::string detail;              // depends on the rule
   // For newerWindows, detail has the functions and is empty when the whole API set is missing, wants is the first Windows without them, and has the one from which on they are there.
   // It is empty when no version after lastWithout is known to have them.

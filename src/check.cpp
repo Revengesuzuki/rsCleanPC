@@ -595,7 +595,7 @@ class Checker {
     functions(from, d, f.file, folders, atStart, way, follow);
   }
 
-  // The plugin of a Qt program belongs to its start as well, but only what it needs from Windows is looked at here.
+  // The plugin of a Qt program belongs to its start as well, but only what it and its DLLs need from Windows is looked at here.
   void windowsForQtPlugin(size_t qt) {
     const auto all = byName_.find(kQtPlugin);
     if (unreadNames_.contains(kQtPlugin)) startNeedsUnread();
@@ -612,16 +612,33 @@ class Checker {
       for (int n = 0; n < kMaxDepth && folder != top && !exeFolders_.contains(folder); n++) folder = folderOf(folder);
       if (folder == top && (!plugin || file(i).folder.size() < file(*plugin).folder.size())) plugin = i;
     }
-    if (!plugin || !parents_.try_emplace(*plugin, qt, parents_.at(qt).second + 1).second) return;
-    if (!file(*plugin).pe.problems.empty()) startNeedsUnread();
-    for (const ImportedDll& d : file(*plugin).pe.imports) {
-      const std::string dll = withExtension(d.name);
-      steps_ += 10 + d.functions.size();
-      if (steps_ > o_.maxSteps) return;
-      if (d.delayed || allowed(dll)) continue;
-      if (unreadNames_.contains(dll)) startNeedsUnread();
-      if (!inPackage(dll)) fromWindows(*plugin, d, dll, {*plugin, dll});
+    if (!plugin) return;
+    // What the plugin loads is followed here, and what is already loaded has been looked at.
+    std::vector<size_t> queue;
+    const auto follow = [&](size_t before, size_t next) {
+      if (parents_.try_emplace(next, before, parents_.at(before).second + 1).second) queue.push_back(next);
+    };
+    follow(qt, *plugin);
+    const Folders folders = searchFolders({top, file(*plugin).folder}, *plugin);
+    for (size_t at = 0; at < queue.size() && steps_ <= o_.maxSteps; at++) {
+      const size_t i = queue[at];
+      if (!file(i).pe.problems.empty()) startNeedsUnread();
+      for (const ImportedDll& d : file(i).pe.imports) {
+        const std::string dll = withExtension(d.name);
+        steps_ += 10 + d.functions.size();
+        if (steps_ > o_.maxSteps) break;
+        if (d.delayed || allowed(dll)) continue;
+        if (!isApiSet(dll))
+          if (const Found f = find(dll, folders, i); f.place == Place::package) {
+            follow(i, f.file);
+            continue;
+          }
+        if (unreadNames_.contains(dll)) startNeedsUnread();
+        if (!inPackage(dll)) fromWindows(i, d, dll, {i, dll});
+      }
     }
+    // the program can still come to one of them in the usual way
+    for (size_t i : queue) parents_.erase(i);
   }
 
   void fromWindows(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
