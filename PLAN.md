@@ -1698,6 +1698,14 @@ Order of work: `.msi` first, because its format is documented by Microsoft and m
 
 It is measured on at least 100 real installers. If fewer than nine in ten of a kind can be read, that kind stays out and the README says so.
 
+Where 2.0.0 stands on 1 January 2027: `src/cab.cpp` unpacks cabinets with MSZIP and LZX, and `src/msi.cpp` reads the tables of an `.msi` and gives its files the paths that the installer would. What goes into System32 is found by every program of the package. It was tried on 86 installers from GitHub releases in Scoop's lists (the commits named above, shuffled by Python's `random` with seed 2):
+
+- 69,345 files in 87 cabinets have the same content as with cabextract. 30 of the 86 installers need LZX.
+- All 86 could be read. 16 end with exit code 1, most of them because the Visual C++ runtime is missing, and one with 2 because of a damaged file. These findings were not checked one by one yet.
+- 500 damaged copies made no crash and no hang with the sanitizers.
+
+Still to do: tests in `tests/`, a libFuzzer program for both readers, reading the 17 reports, installers with a `vc_redist` in the table Binary or with their cabinet next to them, the version, README, CHANGELOG, the Action and `windows.yml`. `.7z` and NSIS come later, in 3.1 or after it.
+
 ### 3.0.0: what does this release need that the last one did not?
 
 A release breaks for users when something has changed: a new compiler asks for a newer runtime, a library now calls a function of a newer Windows, a DLL got lost while packing. 3.0.0 takes the last release as well and lists what is different for users: the oldest Windows, installed runtimes, DLLs that were there before, processors.
