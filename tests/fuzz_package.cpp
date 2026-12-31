@@ -89,6 +89,7 @@ void run(const std::vector<uint8_t>& zip) {
     if (!below(3)) o.oldestBuild = 10240;
     const Report r = check(p, o);
     const int code = r.exitCode(below(2));
+    CHECK(!r.oldest.looked || r.unread.empty());
     CHECK(code >= 0 && code <= 2 && (code != 0 || (r.checked && r.unread.empty() && !r.errors())));
     sound(textReport(r, o, false));
     sound(githubReport(r, o, true, "token"));

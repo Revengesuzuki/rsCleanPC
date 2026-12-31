@@ -974,6 +974,21 @@ static void newerFunctions() {
   CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
   part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("platforms/qwindows.dll", shorter);
   CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+  part = Pack().with("app.exe", exe({{"Qt6Gui.dll", {"run"}}})).with("Qt6Gui.dll", dll({{"run", ""}})).with("own.dll", bytes("MZ, cut off"));
+  CHECK(check(part, o).oldest.looked);
+  part.with("platforms/qwindows.dll", dll({{"plugin", ""}}, {{"own.dll", {"run"}}}));
+  CHECK(check(part, o).unread.empty() && !check(part, o).oldest.looked);
+
+  // nor when the check stops later, at the .NET files
+  PeBuilder net;
+  net.dotNet = true, net.references = {"mscorlib"};
+  for (int i = 0; i < 50; i++) net.references.push_back("lib" + std::to_string(i));
+  part = Pack().with("app.exe", exe({{"kernel32.dll", {"Sleep"}}})).with("net.exe", net.build());
+  CHECK(check(part).oldest.looked);
+  for (o = {}, o.maxSteps = 0; o.maxSteps < 1000; o.maxSteps += 10) {
+    const Report stopped = check(part, o);
+    CHECK(!stopped.oldest.looked || stopped.unread.empty());
+  }
 
   // no list for arm64, and data with another ending is not a program that has to start
   PeBuilder arm;
