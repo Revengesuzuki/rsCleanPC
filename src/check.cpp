@@ -5,8 +5,10 @@
 #include "runtime_names.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -70,21 +72,20 @@ class Checker {
 
   Report run() {
     for (const std::string& s : o_.skipped) r_.skipped.emplace_back(s, 0);
-    std::set<std::string> unreadSkipped;  // a file can have several problems
-    for (const UnreadFile& u : p_.unread) {
-      if (unreadSkipped.contains(u.path)) continue;
-      if (skip(u.path))
-        unreadSkipped.insert(u.path);
-      else
-        r_.unread.push_back(u);
-    }
+    std::set<std::string> named, skipped;  // a file can have several problems, and a zip two files with one name
+    const auto skips = [&](const std::string& path) {
+      if (named.insert(path).second && skip(path)) skipped.insert(path);
+      return skipped.contains(path);
+    };
+    for (const UnreadFile& u : p_.unread)
+      if (!skips(u.path)) r_.unread.push_back(u);
     std::vector<size_t> programs, dlls, dotNetPrograms;
     size_t drivers = 0, dotNet = 0, others = 0, templates = 0, installerTemplates = 0, forDebugger = 0;
     for (size_t i = 0; i < p_.files.size(); i++) {
       const PeFile& pe = p_.files[i].pe;
       byName_[p_.files[i].name].push_back(i);
       byPlace_[p_.files[i].name][p_.files[i].folder].push_back(i);
-      const bool skipped = unreadSkipped.contains(p_.files[i].path) || skip(p_.files[i].path);
+      const bool leftOut = skips(p_.files[i].path);
       if (!pe.isDll && isRuntimeInstaller(p_.files[i].name)) continue;  // Microsoft's, not a program of this package
       if (pe.subsystem == 1 || (pe.subsystem >= 10 && pe.subsystem <= 13)) {
         drivers++;
@@ -92,7 +93,7 @@ class Checker {
       }
       // a .NET program without native code can run as any of them
       if (!pe.isDll) exeFolders_[p_.files[i].folder].insert(pe.isPureDotNet ? 0 : pe.machine);
-      if (skipped) continue;
+      if (leftOut) continue;
       const std::string& path = p_.files[i].path;
       const bool pyInstaller = ("/" + p_.files[i].folder).find("/pyinstaller/bootloader/") != std::string::npos;  // PyInstaller itself
       if (p_.files[i].lacksArchive && !pyInstaller && !p_.pythonArchives.contains(lower(path.substr(0, path.rfind('.'))) + ".pkg")) r_.unread.push_back({path, "the end of the file is missing"});
@@ -117,6 +118,9 @@ class Checker {
         (pe.isDll ? dlls : programs).push_back(i);
       }
     }
+    std::vector<std::string> containers, notPrograms;
+    std::copy_if(p_.containers.begin(), p_.containers.end(), std::back_inserter(containers), std::not_fn(skips));
+    std::copy_if(p_.notPrograms.begin(), p_.notPrograms.end(), std::back_inserter(notPrograms), std::not_fn(skips));
     for (const std::string& c : p_.containers)
       if (lower(c).ends_with("/library.zip")) libraryZips_.insert(lower(folderOf(c)));
     for (const auto& s : p_.dotNetSettings) settingsNames_.insert(s.first.substr(s.first.rfind('/') + 1));
@@ -125,8 +129,8 @@ class Checker {
     for (const UnreadFile& u : p_.unread) {
       if (read.contains(u.path)) continue;  // only a part of it could not be read
       const std::string low = lower(u.path), folder = folderOf(low), name = low.substr(folder.empty() ? 0 : folder.size() + 1);
-      if (!u.noProgram) unreadNames_.insert(name);
-      if (name.ends_with(".exe") && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
+      if (!u.noProgram) unreadNames_[name].insert(folder);
+      if (isProgramName(name) && !isRuntimeInstaller(name)) exeFolders_[folder].insert(0);
     }
     for (const auto& f : exeFolders_) {
       exeMachines_.insert(f.second.begin(), f.second.end());
@@ -158,8 +162,8 @@ class Checker {
     programs.resize(programs.size() - dlls.size());
     olderRuntimes();
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
-    for (size_t i : dotNetPrograms)
-      if (file(i).startsDotNet) dotNetFolders_.insert(file(i).folder);
+    for (const PackagedFile& f : p_.files)  // also a skipped one, whose DLLs still belong to it
+      if (f.startsDotNet) dotNetFolders_.insert(f.folder);
     for (size_t i : dotNetPrograms) {
       dotNetRuntime(i);
       dotNetFiles(i);
@@ -178,7 +182,7 @@ class Checker {
     for (const auto& [path, dll] : unused_) r_.notChecked.push_back("whether " + path + " is needed. No file in the package uses it, and it lacks " + dll);
     note(dotNet, ".NET file: rscleanpc does not look at the native DLLs it calls", ".NET files: rscleanpc does not look at the native DLLs they call");
     note(drivers, "driver or boot program: it does not start like a normal program", "drivers or boot programs: they do not start like normal programs");
-    if (const auto& all = p_.containers; !all.empty())
+    if (const auto& all = containers; !all.empty())
       note(all.size(), "installer or archive: what is inside it is not read: " + all[0], "installers or archives: what is inside them is not read, for example " + all[0]);
     note(templates, "launcher template of Python's setuptools, which nobody starts from here", "launcher templates of Python's setuptools, which nobody starts from here");
     note(installerTemplates, "installer template of Python's distutils, which nobody starts from here", "installer templates of Python's distutils, which nobody starts from here");
@@ -186,7 +190,7 @@ class Checker {
     note(others, "file for another processor: only x86, x64 and arm64 are supported", "files for another processor: only x86, x64 and arm64 are supported");
     note(fromOtherFolders_.size(), "DLL: it uses DLLs from other folders of the package, which only works if the program loads those first",
          "DLLs: they use DLLs from other folders of the package, which only works if the program loads those first");
-    if (const auto& all = p_.notPrograms; !all.empty())
+    if (const auto& all = notPrograms; !all.empty())
       note(all.size(), "file is named like a program or DLL but is not a 32-bit or 64-bit Windows file: " + all[0],
            "files are named like programs or DLLs but are not 32-bit or 64-bit Windows files, for example " + all[0]);
     for (const auto& [low, settings] : p_.dotNetSettings) {
@@ -204,6 +208,7 @@ class Checker {
       for (const std::string& n : unknownApiSets_) s += " " + n;
       r_.notChecked.push_back(s);
     }
+    oldestWindows();
     collect();
     return std::move(r_);
   }
@@ -278,10 +283,9 @@ class Checker {
   // A program with another ending can only be started by one that knows it, and it may as well be data.
   bool canBeStarted(size_t i) const { return file(i).pe.isDll || hasProgramName(i); }
 
-  bool hasProgramName(size_t i) const {
-    const std::string& n = file(i).name;
-    return n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com");
-  }
+  bool hasProgramName(size_t i) const { return isProgramName(file(i).name); }
+
+  static bool isProgramName(const std::string& n) { return n.ends_with(".exe") || n.ends_with(".scr") || n.ends_with(".com"); }
 
   // What "dotnet publish" puts next to the exe. Each kind was taken away from a real program, see windows.yml and PLAN.md.
   void dotNetFiles(size_t i) {
@@ -290,11 +294,15 @@ class Checker {
     const std::string path = lower(f.path), stem = path.substr(0, path.size() - 4), name = f.name.substr(0, f.name.size() - 4);
     // a program can be changed so that it looks in another folder, but not in that of another .NET program
     auto has = [&](const std::string& dll) {
-      if (unreadNames_.contains(dll)) return true;
+      const auto theirs = [&](const std::string& folder) { return folder != f.folder && dotNetFolders_.contains(folder); };
+      if (const auto unread = unreadNames_.find(dll); unread != unreadNames_.end()) {
+        steps_ += unread->second.size() * stepsForFolder(i);
+        if (!std::all_of(unread->second.begin(), unread->second.end(), theirs)) return true;
+      }
       const auto all = byName_.find(dll);
       return all != byName_.end() && std::any_of(all->second.begin(), all->second.end(), [&](size_t o) {
                steps_ += stepsForFolder(o);
-               return file(o).folder == f.folder || !dotNetFolders_.contains(file(o).folder);
+               return !theirs(file(o).folder);
              });
     };
     auto missing = [&](const std::string& dll) { return !has(dll) && !allowed(dll); };
@@ -397,6 +405,7 @@ class Checker {
   // Everything that Windows loads before the program runs its first line.
   void start(size_t root) {
     root_ = root;
+    oldestIsKnown_ = oldestIsKnown_ || countsForOldest(root);
     parents_ = {{root, {root, 1}}};
     const Folders folders = searchFolders({file(root).folder}, root);
     std::vector<size_t> queue{root};
@@ -407,6 +416,7 @@ class Checker {
     for (size_t at = 0; at < queue.size() && steps_ <= o_.maxSteps; at++) {
       const size_t i = queue[at];
       started_.insert(i);
+      if (!file(i).pe.problems.empty()) startNeedsUnread();
       for (const ImportedDll& d : file(i).pe.imports)
         if (!d.delayed) resolve(i, d, folders, true, {i, withExtension(d.name)}, follow);
     }
@@ -514,25 +524,34 @@ class Checker {
     steps_ += 10 + d.functions.size();
     for (const ImportedFunction& fn : d.functions) steps_ += fn.name.size() / 64;
     if (isApiSet(dll)) {
+      if (atStart && (unreadNames_.contains(dll) || isMissingInTheList(dll)) && !allowed(dll)) startNeedsUnread();
       if (!isKnownApiSet(dll)) unknownApiSets_.insert(dll);
+      else if (atStart && !allowed(dll)) apiSet(from, d, dll, way);
       return;
     }
-    if (allowed(dll)) return;
     const Found f = find(dll, folders, from);
+    // users may have it, but Windows takes a copy that lies next to the program, with everything that this one needs
+    if (f.place != Place::package && allowed(dll)) return;
+    if (atStart && f.place != Place::package && unreadNames_.contains(dll)) startNeedsUnread();
     // nothing is known about a damaged file, except that it is there
     if (f.place != Place::package && f.place != Place::windows && unreadNames_.contains(dll)) return;
     if (isDebugRuntime(dll)) {
       const bool shipped = f.place == Place::package;
-      report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
-      return;
+      if (!shipped || !allowed(dll)) report(Rule::debugRuntime, atStart && !shipped, shipped ? "shipped" : "", dll, shipped ? "shipped" : "", way, from);
+      if (!shipped) return;
     }
     switch (f.place) {
-      case Place::windows: return;
+      case Place::windows:
+        if (atStart) fromWindows(from, d, dll, way);
+        return;
       case Place::package:
         if (root_ && !file(*root_).pe.isDll && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !inPackage(std::string(kQtPlugin)) && !allowed(kQtPlugin))
           report(Rule::qtPlugin, false, "", std::string(kQtPlugin), "", way, *root_);
         break;
-      case Place::someWindows: report(Rule::someWindows, false, dll, dll, f.detail, way, from); return;
+      case Place::someWindows:
+        if (atStart) fromWindows(from, d, dll, way);
+        report(Rule::someWindows, false, dll, dll, f.detail, way, from);
+        return;
       case Place::otherFolder:
         // A plugin finds a DLL that is already loaded, wherever it came from. Only the program knows.
         if (!atStart) {
@@ -577,9 +596,159 @@ class Checker {
         return;
     }
     // a runtime next to some other program says nothing about this file
-    if (visualCppRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
+    if (visualCppRuntime(dll) && !isDebugRuntime(dll) && (atStart || file(f.file).folder == file(from).folder)) runtimeUsers_[f.file].insert(from);
     follow(from, f.file);
+    if (atStart && (dll == "qt5gui.dll" || dll == "qt6gui.dll") && !file(*root_).pe.isDll) windowsForQtPlugin(f.file);
     functions(from, d, f.file, folders, atStart, way, follow);
+  }
+
+  // The plugin of a Qt program belongs to its start as well, but only what it and its DLLs need from Windows is looked at here.
+  void windowsForQtPlugin(size_t qt) {
+    const auto all = byName_.find(kQtPlugin);
+    if (unreadNames_.contains(kQtPlugin)) startNeedsUnread();
+    if (all == byName_.end() || !qtLookedAt_.insert(*root_).second) return;
+    // Another program further down can have its own. Real ones are at most five folders below their program.
+    constexpr int kMaxDepth = 8;
+    std::optional<size_t> plugin;
+    const std::string& top = file(*root_).folder;
+    for (size_t i : all->second) {
+      steps_ += kMaxDepth * stepsForFolder(i);
+      if (steps_ > o_.maxSteps) return;
+      if (!isUnder(file(i).folder, top) || !fits(qt, i)) continue;
+      std::string folder = file(i).folder;
+      for (int n = 0; n < kMaxDepth && folder != top && !exeFolders_.contains(folder); n++) folder = folderOf(folder);
+      if (folder == top && (!plugin || file(i).folder.size() < file(*plugin).folder.size())) plugin = i;
+    }
+    if (!plugin) return;
+    // What the plugin loads is followed here, and what is already loaded has been looked at.
+    std::vector<size_t> queue;
+    const auto follow = [&](size_t before, size_t next) {
+      if (parents_.try_emplace(next, before, parents_.at(before).second + 1).second) queue.push_back(next);
+    };
+    follow(qt, *plugin);
+    const Folders folders = searchFolders({top, file(*plugin).folder}, *plugin);
+    for (size_t at = 0; at < queue.size() && steps_ <= o_.maxSteps; at++) {
+      const size_t i = queue[at];
+      if (!file(i).pe.problems.empty()) startNeedsUnread();
+      for (const ImportedDll& d : file(i).pe.imports)
+        if (!d.delayed) forQtPlugin(i, d, folders, {i, withExtension(d.name)}, follow);
+    }
+    // the program can still come to one of them in the usual way
+    for (size_t i : queue) parents_.erase(i);
+  }
+
+  // Like resolve(), but what the plugin lacks is not reported here.
+  template <class Follow>
+  void forQtPlugin(size_t from, const ImportedDll& d, const Folders& folders, const Way& way, Follow follow) {
+    const std::string dll = withExtension(d.name);
+    steps_ += 10 + d.functions.size();
+    if (steps_ > o_.maxSteps) return;
+    if (!isApiSet(dll))
+      if (const Found f = find(dll, folders, from); f.place == Place::package) {
+        follow(from, f.file);
+        for (const auto& [name, next] : passedOn(d, f.file, way)) forQtPlugin(f.file, next, folders, {f.file, withExtension(name), nullptr, way.names + 1}, follow);
+        return;
+      }
+    if (allowed(dll)) return;
+    if (unreadNames_.contains(dll) || isMissingInTheList(dll)) startNeedsUnread();
+    fromWindows(from, d, dll, way);
+  }
+
+  void fromWindows(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
+    if (isApiSet(dll)) {
+      if (isKnownApiSet(dll)) apiSet(from, d, dll, way);
+      return;
+    }
+    const InEachBuild there = dllInEachBuild(dll, arch(file(from).pe.machine));
+    if (std::find(there.begin(), there.end(), Known::there) == there.end()) return;
+    neededFromWindows(there, from, dll, "");
+    functionsOfWindows(from, d, dll, dll, there, way);
+  }
+
+  // An API set that this Windows does not know is looked for like any other DLL. Those that begin with ext- can be missing by design.
+  void apiSet(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
+    if (dll.starts_with("ext-") || arch(file(from).pe.machine) == Arch::arm64 || inPackage(dll)) return;
+    const InEachBuild there = apiSetInEachBuild(dll);
+    neededFromWindows(there, from, dll, "");
+    newerWindows(there, "", dll, way, from);
+    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), there, way);
+  }
+
+  // Only when one of the versions that the program has to start on lacks them.
+  void newerWindows(const InEachBuild& there, const std::string& functions, const std::string& dll, const Way& way, size_t from) {
+    const WindowsBuild *missing = nullptr, *last = nullptr, *since = nullptr;
+    for (size_t i = 0; i < there.size(); i++) {
+      if (kWindowsBuilds[i].build < o_.oldestBuild) continue;
+      if (there[i] == Known::missing) missing = missing ? missing : &kWindowsBuilds[i], last = &kWindowsBuilds[i], since = nullptr;
+      if (there[i] == Known::there && !since) since = &kWindowsBuilds[i];
+    }
+    if (!missing) return;
+    const std::string has(since ? since->name : ""), without(since ? "" : last->name);  // both can be another version for x64 than for x86
+    Finding& f = report(Rule::newerWindows, false, dll + " " + std::to_string(missing->build) + " " + has + " " + functions + " " + without, dll, functions, way, from);
+    f.wants = missing->name, f.has = has, f.lastWithout = without;
+    f.notKnown.clear();
+    for (size_t i = 0; i < there.size(); i++)
+      if (there[i] == Known::unknown && kWindowsBuilds[i].build >= missing->build) f.notKnown.emplace_back(kWindowsBuilds[i].name);
+  }
+
+  // Windows does not start a program when a function is missing, even if the program would never call it. Where the whole DLL or API set
+  // is missing, that has its own warning.
+  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const InEachBuild& whole, const Way& way) {
+    steps_ += 2 * d.functions.size();  // each one is looked up in a long list
+    std::map<InEachBuild, std::set<std::string_view>> groups;
+    for (const ImportedFunction& fn : d.functions) {
+      auto there = fn.name.empty() ? std::nullopt : functionInEachBuild(behind, fn.name, arch(file(from).pe.machine));
+      if (!there) continue;
+      neededFromWindows(*there, from, dll, fn.name);
+      for (size_t i = 0; i < whole.size(); i++)
+        if (whole[i] == Known::missing) (*there)[i] = Known::unknown;
+      groups[*there].insert(fn.name);
+    }
+    for (const auto& [there, names] : groups) {
+      std::string all;
+      size_t shown = 0;
+      for (std::string_view n : names)
+        if (++shown <= 3) all += (shown > 1 ? ", " : "") + std::string(n);
+      if (names.size() > 3) all += " and " + std::to_string(names.size() - 3) + " more";
+      newerWindows(there, all, dll, way, from);
+    }
+  }
+
+  // Remembers for each Windows the first thing that it lacks, whatever --windows says.
+  void neededFromWindows(const InEachBuild& there, size_t from, const std::string& dll, const std::string& function) {
+    // a graphics driver for example brings its DLL to any Windows
+    if ((function.empty() && !installedBy(dll).who.empty()) || !countsForOldest(*root_) || arch(file(from).pe.machine) == Arch::arm64) return;
+    for (size_t i = 0; i < there.size(); i++) {
+      if (there[i] == Known::unknown) notKnown_[i] = true;
+      if (there[i] == Known::missing && !lacking_[i]) lacking_[i] = {file(*root_).path, function, dll};
+    }
+  }
+
+  // Nothing is known about arm64, and a program with another ending need not start.
+  bool countsForOldest(size_t root) const { return canBeStarted(root) && arch(file(root).pe.machine) != Arch::arm64; }
+
+  // The report names such an API set, but not since when Windows has it.
+  bool isMissingInTheList(const std::string& dll) const { return isApiSet(dll) && !isKnownApiSet(dll) && !dll.starts_with("ext-") && !inPackage(dll); }
+
+  // For a file that is needed at start and could not be read, or something else of which nothing is known. The user can have left
+  // the file out of the report with --skip.
+  void startNeedsUnread() { oldestIsUnsure_ = oldestIsUnsure_ || countsForOldest(*root_); }
+
+  void oldestWindows() {
+    OldestWindows& o = r_.oldest;
+    o.looked = oldestIsKnown_ && !oldestIsUnsure_ && r_.unread.empty();
+    if (!o.looked) return;
+    size_t first = kFirstWithFunctions;
+    for (size_t i = first; i < lacking_.size(); i++)
+      if (lacking_[i]) {
+        first = i + 1;
+        o.lacks = kWindowsBuilds[i].name;
+        std::tie(o.program, o.needs, o.dll) = *lacking_[i];
+      }
+    size_t good = first;
+    for (size_t i = first; i < notKnown_.size(); i++)
+      if (notKnown_[i]) o.notKnown.emplace_back(kWindowsBuilds[i].name), good = i + 1;
+    if (good < kWindowsBuilds.size()) o.name = kWindowsBuilds[good].name;
   }
 
   // What the advice depends on: whether the runtime can be linked into the files that need it, and what else has to be shipped with it.
@@ -590,56 +759,66 @@ class Checker {
       if (const Place at = find(n, folders, from).place; at != Place::package && at != Place::windows && !unreadNames_.contains(n) && !allowed(n)) f.together.emplace(n, dll);
   }
 
-  // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
-  template <class Follow>
-  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const Way& way, Follow follow) {
-    const PackagedFile& target = file(to);
-    if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
-    const Exports& known = exportsOf(to);
-    std::map<std::string, ImportedDll> passedOn;
+  // Nothing when the DLL does not have it.
+  const Export* exported(size_t dll, const ImportedFunction& fn) {
+    const Exports& known = exportsOf(dll);
+    if (fn.name.empty()) {
+      const auto it = known.byNumber.find(fn.ordinal);
+      return it == known.byNumber.end() ? nullptr : it->second;
+    }
+    const auto it = known.byName.find(fn.name);
+    return it == known.byName.end() ? nullptr : it->second;
+  }
+
+  // The functions that a packaged DLL does not have itself, but gets from yet another DLL, which can pass them on as well. By the name of that DLL.
+  std::map<std::string, ImportedDll> passedOn(const ImportedDll& d, size_t to, const Way& way) {
+    std::map<std::string, ImportedDll> all;
+    const PeFile& pe = file(to).pe;
+    constexpr size_t kMaxPassedOn = 30;  // only two DLLs that pass it to each other get this far
+    if (way.names >= kMaxPassedOn || !pe.problems.empty() || !pe.exportsKnown) return all;
     std::set<const Export*> forwarded;
-    constexpr size_t kMaxShown = 1000;  // letters of a function's name in the report
-    std::string missing;
-    size_t count = 0;
     for (const ImportedFunction& fn : d.functions) {
-      const Export* e = nullptr;
-      if (fn.name.empty()) {
-        auto it = known.byNumber.find(fn.ordinal);
-        if (it != known.byNumber.end()) e = it->second;
-      } else {
-        auto it = known.byName.find(fn.name);
-        if (it != known.byName.end()) e = it->second;
-      }
-      if (!e) {
-        if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name.size() > kMaxShown ? fn.name.substr(0, kMaxShown) + "..." : fn.name);
-        continue;
-      }
+      const Export* e = exported(to, fn);
       // the same one can be imported a million times, and every DLL on the way keeps a copy of the name
-      if (e->forwardedTo.empty() || !forwarded.insert(e).second) continue;
+      if (!e || e->forwardedTo.empty() || !forwarded.insert(e).second) continue;
       steps_ += 1 + e->forwardedTo.size() / 4;
       const size_t dot = e->forwardedTo.rfind('.');
       if (dot == std::string::npos) continue;
-      // the function lives in yet another DLL, which can pass it on as well
-      ImportedDll& next = passedOn[lower(e->forwardedTo.substr(0, dot))];
+      ImportedDll& next = all[lower(e->forwardedTo.substr(0, dot))];
       const std::string function = e->forwardedTo.substr(dot + 1);
       if (function.starts_with('#'))
         next.functions.push_back({"", uint16_t(strtoul(function.c_str() + 1, nullptr, 10))});
       else
         next.functions.push_back({function});
     }
-    constexpr size_t kMaxPassedOn = 30;  // only two DLLs that pass it to each other get this far
-    if (way.names < kMaxPassedOn)
-      for (auto& [name, next] : passedOn) {
-        next.name = name;
-        // several functions can end up at the same one
-        const auto key = [](const ImportedFunction& fn) { return std::tie(fn.name, fn.ordinal); };
-        std::sort(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
-        next.functions.erase(std::unique(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) == key(b); }), next.functions.end());
-        const Way here{way.file, target.path, way.before, way.names};
-        const std::string dll = withExtension(name);
-        resolve(to, next, folders, atStart, {way.file, dll, &here, way.names + 1}, follow);
-      }
-    if (!count) return;
+    for (auto& [name, next] : all) {
+      next.name = name;
+      // several functions can end up at the same one
+      const auto key = [](const ImportedFunction& fn) { return std::tie(fn.name, fn.ordinal); };
+      std::sort(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
+      next.functions.erase(std::unique(next.functions.begin(), next.functions.end(), [&](const auto& a, const auto& b) { return key(a) == key(b); }), next.functions.end());
+    }
+    return all;
+  }
+
+  // Every imported function has to exist in the packaged DLL, or Windows refuses to start the program.
+  template <class Follow>
+  void functions(size_t from, const ImportedDll& d, size_t to, const Folders& folders, bool atStart, const Way& way, Follow follow) {
+    const PackagedFile& target = file(to);
+    if (!target.pe.problems.empty() || !target.pe.exportsKnown) return;  // a DLL like this is already reported as unread
+    constexpr size_t kMaxShown = 1000;  // letters of a function's name in the report
+    std::string missing;
+    size_t count = 0;
+    for (const ImportedFunction& fn : d.functions) {
+      if (exported(to, fn)) continue;
+      if (++count <= 3) missing += (missing.empty() ? "" : ", ") + (fn.name.empty() ? "number " + std::to_string(fn.ordinal) : fn.name.size() > kMaxShown ? fn.name.substr(0, kMaxShown) + "..." : fn.name);
+    }
+    for (const auto& [name, next] : passedOn(d, to, way)) {
+      const Way here{way.file, target.path, way.before, way.names};
+      const std::string dll = withExtension(name);
+      resolve(to, next, folders, atStart, {way.file, dll, &here, way.names + 1}, follow);
+    }
+    if (!count || allowed(target.name)) return;
     if (count > 3) missing += " and " + std::to_string(count - 3) + " more";
     // Windows prefers its own copy of some DLLs, and that copy may well have the function
     const bool alsoWindows = inWindows(target.name, arch(target.pe.machine), o_.oldestBuild).state == Presence::always;
@@ -823,6 +1002,7 @@ class Checker {
         steps_ += 10 + u.path.size() / 2;  // the path is kept up to twice for each runtime
         // some linkers always write 14.0, so that says nothing
         if (u.pe.linkerMajor != 14 || runtimeForToolset(u.pe.linkerMinor) <= v->minor) continue;
+        if (allowed(file(runtime).name)) break;
         if (crashesOnLock(runtime, u)) {
           const bool atStart = started_.contains(i);
           Finding& f = findings_[{Rule::mutexCrash, atStart, folder}];
@@ -995,6 +1175,12 @@ class Checker {
   const Package& p_;
   const Options& o_;
   Report r_;
+  static constexpr size_t kFirstWithFunctions = 2;  // 1607, nothing is known about the functions of older ones
+  std::array<std::optional<std::tuple<std::string, std::string, std::string>>, kWindowsBuilds.size()> lacking_;  // by Windows: a program, and the function and DLL that it does not get there
+  std::array<bool, kWindowsBuilds.size()> notKnown_{};
+  std::set<size_t> qtLookedAt_;  // the programs whose Qt plugin was looked at
+  bool oldestIsKnown_ = false;  // there is a program for which the two lists above were filled
+  bool oldestIsUnsure_ = false;  // but it needs a file that could not be read, or an API set that is not in the list
   size_t steps_ = 0;  // roughly, one for each function and ten for each DLL and each folder with programs
   bool stopped_ = false;
   std::optional<std::vector<const PackagedFile*>> canStartInstallers_;  // programs that name one and start without the runtime
@@ -1005,7 +1191,7 @@ class Checker {
   std::map<size_t, std::pair<size_t, size_t>> parents_;  // for start(): the file that leads to each one, and how many files that way has
   std::map<std::string, std::vector<size_t>> byName_;
   std::map<std::string, std::map<std::string, std::vector<size_t>>> byPlace_;  // by name and folder
-  std::set<std::string> unreadNames_;  // files that are not in byName_, because they are damaged
+  std::map<std::string, std::set<std::string>> unreadNames_;  // files that are not in byName_, because they are damaged, with their folders
   std::map<std::string, std::set<uint16_t>> exeFolders_;  // with the processors of the programs in it, 0 for any
   std::set<uint16_t> exeMachines_;                        // all processors in exeFolders_
   size_t stepsForExeFolders_ = 0;                         // to copy and sort all of them

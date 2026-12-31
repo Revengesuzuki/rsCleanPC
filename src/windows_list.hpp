@@ -1,8 +1,9 @@
-// Which DLLs a fresh Windows installation has.
+// Which DLLs a fresh Windows installation has, and which functions some versions of it lack.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -47,11 +48,28 @@ std::string lower(std::string_view s);
 // oldestBuild is the oldest Windows the program has to start on.
 DllPresence inWindows(std::string_view dll, Arch arch, int oldestBuild = kDefaultBuild);
 
+// What is known about each of kWindowsBuilds. For DLLs the list covers all of them, and nothing is ever unknown.
+enum class Known : uint8_t { unknown, missing, there };
+using InEachBuild = std::array<Known, kWindowsBuilds.size()>;
+
+InEachBuild dllInEachBuild(std::string_view dll, Arch arch);
+
+// The lists of functions and API sets come from container images, and only nine builds have one. For the others something is only said
+// when the images before and after agree. The images of 1607, 1809, Server 2022 and 2025 have later updates in them, and that can add functions.
+// Nothing for a function that all images have or none of them. There is no image for arm64.
+std::optional<InEachBuild> functionInEachBuild(std::string_view dll, std::string_view function, Arch arch);
+
 // api-ms-win-*, ext-ms-* and two others are names Windows maps to real DLLs by itself.
 // It never looks for them next to the program on Windows 10 and later.
 bool isApiSet(std::string_view dll);
 
 // Whether Windows 10 is known to have something behind that name.
 bool isKnownApiSet(std::string_view dll);
+
+// Only for a known one.
+InEachBuild apiSetInEachBuild(std::string_view dll);
+
+// The DLL that Windows uses instead, or nothing when that is not the same one in all versions.
+std::string_view behindApiSet(std::string_view dll);
 
 }  // namespace cleanpc

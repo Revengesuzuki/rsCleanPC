@@ -177,7 +177,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
   if (zeros && (isExe || isDll || (isContainer(f.name) && !f.name.ends_with(".tar")))) return unreadable("it is empty or begins with zeros");
   if (isExe && first.size() >= 2 && (first[0] != 'M' || first[1] != 'Z')) return unreadable("it is not a program for Windows");
   const bool installer = isRuntimeInstaller(f.name);
-  if (installer && f.name.ends_with(".msi") && !canBeContainer(f.name, start)) return unreadable("it is not an installer");
+  if (installer && f.name.ends_with(".msi") && !canBeContainer(f.name, first)) return unreadable("it is not an installer");
   if ((installer || visualCppRuntime(f.name)) && isChangedSinceSigning(bytes)) {
     unread.push_back({path, "it was cut off, damaged or changed after it was signed"});
     if (installer) return;
@@ -186,7 +186,7 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
     const auto has = [&](const char* s) { return f.name.find(s) != std::string::npos; };
     const bool unreal = isUnrealInstaller(f.name);
     runtimeInstallers.push_back({path, 0, uint16_t(unreal ? 0 : has("arm64") ? 0xAA64 : has("x64") ? 0x8664 : has("x86") ? 0x14C : 0), unreal});
-  } else if (isContainer(f.name) && canBeContainer(f.name, start)) {
+  } else if (isContainer(f.name) && canBeContainer(f.name, first)) {
     containers.push_back(path);
   }
   if (isSettings(f.name)) {

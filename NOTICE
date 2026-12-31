@@ -12,5 +12,5 @@ The list of Windows DLLs in src/windows_dlls.inc is generated from the data of W
 (https://github.com/m417z/winbindex), licensed under the GNU General Public License, version 3. The names in
 src/not_on_arm64.inc were compared with its data for arm64 (https://github.com/m417z/winbindex-data-arm64, same license).
 
-The list of API sets in src/api_sets.inc is generated from https://github.com/ww898/api_set_schema:
-Copyright (c) 2019 Mikhail Pilin, MIT License. The text of that license is in LICENSES/MIT-api_set_schema.txt.
+The names of functions in src/windows_functions.inc and of API sets in src/api_sets.inc were read from the Windows DLLs in
+Microsoft's container images. No code of those DLLs is in rsCleanPC.

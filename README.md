@@ -16,6 +16,7 @@ error: app.exe will not start: vcruntime140.dll is missing
   fix: Put it next to app.exe. Or link the runtime into own.dll, if you build it yourself (/MT in Visual C++, crt-static in Rust).
 
 2 files checked for Windows 10 22H2 and later: 1 error, 0 warnings
+oldest Windows: Windows 10 1607 with its updates, or an older one that was not looked at.
 DLLs that a program loads by name while running cannot be seen here.
 ```
 
@@ -30,7 +31,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v0.3.15
+- uses: Revengesuzuki/rsCleanPC@v1.0.0
   with:
     path: dist/*.zip
 ```
@@ -63,7 +64,21 @@ A package can contain programs that nobody starts, such as a tool that some libr
 
 It exits with 1 when it found an error, and with `--fail-on-warnings` also for a warning. 2 means that something could not be read, that there was nothing to check or that the command was wrong, and a build should stop for that as well. 0 means no errors were found in what it could check. `rscleanpc --help` lists all options.
 
-Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file".
+Near its end the report repeats the names you gave to `--allow` and `--skip`. A name with a typing mistake shows up there as "had no effect" or "no such file". When a DLL is in the package, `--allow` accepts that copy, but what the copy needs itself is still checked.
+
+## The oldest Windows it starts on
+
+> The procedure entry point SetThreadDescription could not be located in the dynamic link library KERNEL32.dll.
+
+This is the other message that only your users see. The DLL is part of their Windows, but the function in it is newer than that Windows. Since 1.0.0 the report ends with a line you can use for your README:
+
+```
+oldest Windows: Windows 10 1809 with its updates. Windows 10 1803 does not have CreatePseudoConsole in kernel32.dll, which app.exe needs at start.
+```
+
+It looks at everything that Windows loads before the first line of your program runs, so the function can also be needed by a DLL that you got from somebody else. For a Qt program `qwindows.dll` counts as well, because no window opens without it. If the oldest Windows you support (`--windows`) lacks something, there is a warning with the way that leads to it.
+
+I tried it on 534 releases from Scoop's lists. 36 need something newer than Windows 10 1607, and no line or warning was wrong. The report says so when nothing is known about a version, and leaves the line out when a file could not be read or the program needs an API set that is not in its list. With `--skip` for the file the line is there again, unless a program needs the file at start. It does not count what is delay-loaded or what a program asks for while it runs, because then the program decides what happens on an older Windows.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
@@ -80,7 +95,7 @@ A program in the package will not start because
 
 One error is about a crash. If your compiler is Visual Studio 2022 17.10 or later and the package has a `msvcp140.dll` of version 14.37 or older, the program starts and then crashes at the first locked `std::mutex`.
 
-You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program in the package contains its name and so probably runs it, as in Unreal packages. Problems of a program whose file does not end in `.exe`, `.com` or `.scr` are warnings, because such a file may only be data.
+You get a warning when the package alone does not settle it, or when the program starts and something may break later. Examples are a DLL that lies next to a different program of the package, a plugin with a missing DLL, a Qt program without `qwindows.dll`, a runtime older than the one that comes with the compiler, a DLL or a function that only some versions of Windows have, and a Visual C++ 2005 or 2008 program without its runtime, because Windows seems to have a copy for it. A `vc_redist` installer in the package is a warning too, unless a program in the package contains its name and so probably runs it, as in Unreal packages. Problems of a program whose file does not end in `.exe`, `.com` or `.scr` are warnings, because such a file may only be data.
 
 A .NET program gets a warning when it needs a .NET runtime that is not in the package, .NET Framework 3.5, or a newer .NET Framework than your oldest Windows has. Users then see a message that tells them what to install. If that is fine for you, use `--allow dotnet`. A DLL that is nowhere in the package is a warning too when its `.deps.json` lists it and another file refers to it. A program for .NET Framework has no such list. It gets a warning when it refers to a DLL that is neither in the package nor part of .NET Framework.
 
@@ -158,7 +173,8 @@ For version 0.3.15 I gave it files that are made to do harm: names that lead out
 - A program can ask for a DLL by name while it is running. That name is not in the import table, so rsCleanPC does not see it. The exceptions are `qwindows.dll`, which Qt programs need to open a window, and the files of .NET programs described above.
 - It does not check the native DLLs that .NET files call. When only a library of a .NET Framework program refers to a missing DLL, that is a line under "not checked" and no warning, because the program often never needs it. Nothing is said when the DLL is in some other folder of the package, or when the program seems to have DLLs packed inside. Listed as not checked are archives inside the package and installers made with MSI, Inno Setup or NSIS. Other installers, and programs that unpack DLLs from inside themselves, are checked like any program, without a word about what is in them.
 - It does not know `DXSETUP.exe` and `dxwebsetup.exe`, Microsoft's installers of the old DirectX. If your package has one of them, use `--allow` for the DLLs it installs. Of about 18,100 zips with Windows files from GitHub, nine have one.
-- It knows which DLLs Windows has. It does not check whether your oldest Windows has every function you call in them.
+- What it knows about functions in the DLLs of Windows comes from nine versions, 1607, 1803 to 20H2, Server 2022 and Server 2025. For the versions between them it only says something when both neighbours agree, and nothing for Windows 10 1507 and 1511. The images of 1607, 1809 and the two Servers have later updates in them, so a PC without updates can lack a function that the report takes for granted. There is no such list for arm64.
+- It does not notice a function that no version of Windows has, one that is imported by its number, or one in a DLL that programs are not normally linked with. A plugin that needs a newer Windows than the program gets no warning either.
 - The list ends with Windows 11 25H2. According to Microsoft, 26H2 has [the same system files as 25H2](https://support.microsoft.com/help/5121794). 26H1, which only comes with some new arm64 PCs, is a different Windows and was not looked at.
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
@@ -172,7 +188,7 @@ If you already link the runtime into your program, you will rarely see an error 
 
 ## Where the list of DLLs comes from
 
-It has 3,931 names, taken from [Winbindex](https://github.com/m417z/winbindex), which indexes Microsoft's own install images from Windows 10 1507 to Windows 11 25H2. The names of the 344 .NET DLLs in Windows come from Microsoft's container image of Windows 10 20H2 and its reference assemblies. [PLAN.md](PLAN.md) describes how the list and the rules were tested.
+It has 3,931 names, taken from [Winbindex](https://github.com/m417z/winbindex), which indexes Microsoft's own install images from Windows 10 1507 to Windows 11 25H2. The names of the 344 .NET DLLs in Windows come from Microsoft's container image of Windows 10 20H2 and its reference assemblies. It also knows 4,527 functions that some versions of Windows have and others do not. They were read from the DLLs in Microsoft's container images. [PLAN.md](PLAN.md) describes how the lists and the rules were tested.
 
 [CHANGELOG.md](CHANGELOG.md) says what changed in each version.
 

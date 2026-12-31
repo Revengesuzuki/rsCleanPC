@@ -31,7 +31,7 @@ if(NOT inputs STREQUAL rows)
 endif()
 
 # the numbers of DLLs that the README names
-foreach(list "windows_dlls.inc=has ([0-9,]+) names" "framework_dlls.inc=names of the ([0-9,]+) .NET DLLs" "not_on_arm64.inc=x64 without ([0-9,]+) DLLs")
+foreach(list "windows_dlls.inc=has ([0-9,]+) names" "windows_functions.inc=knows ([0-9,]+) functions" "framework_dlls.inc=names of the ([0-9,]+) .NET DLLs" "not_on_arm64.inc=x64 without ([0-9,]+) DLLs")
   string(REGEX REPLACE "=.*" "" file "${list}")
   string(REGEX REPLACE "^[^=]*=" "" sentence "${list}")
   file(STRINGS src/${file} names REGEX "^{?\"")

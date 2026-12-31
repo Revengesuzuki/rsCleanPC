@@ -483,6 +483,11 @@ int main() {
     q.add("a.dll", passes("b", 1000)), q.add("b.dll", passes("a", 1000));
     q.add("app.exe", program({{"a.dll", all}}));
     CHECK(stops(q));
+    // the same for the plugin of a Qt program
+    Package r;
+    r.add("a.dll", passes("b", 1000)), r.add("b.dll", passes("a", 1000)), r.add("qt6gui.dll", library({})), r.add("qwindows.dll", library({{"a.dll", all}}));
+    r.add("app.exe", program({{"qt6gui.dll", {"run"}}}));
+    CHECK(stops(r));
   }
 
   // .NET files in folders with long names that refer to thousands of missing DLLs. Each of these three would need 7 GB or more if the
@@ -592,6 +597,13 @@ int main() {
       for (size_t j = 0; j < 8000; j++) d.push_back({"own.dll", {"f" + std::to_string(8000 * i + j)}});
       p.add(number(i) + ".exe", program(d));
     }
+    CHECK(stops(p));
+  }
+  // a DLL that asks for the same function of Windows again and again, and thousands of programs that need it
+  for (const char* dll : {"kernel32.dll", "api-ms-win-core-processthreads-l1-1-3.dll"}) {
+    Package p;
+    p.add("own.dll", library({{dll, std::vector<std::string>(100000, dll[0] == 'k' ? "CreatePseudoConsole" : "SetThreadDescription")}}));
+    for (size_t i = 0; i < 200; i++) p.add(number(i) + ".exe", program({{"own.dll", {"run"}}}));
     CHECK(stops(p));
   }
 #ifndef _WIN32

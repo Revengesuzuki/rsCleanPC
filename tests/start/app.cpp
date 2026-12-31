@@ -21,6 +21,10 @@ extern "C" __declspec(dllimport) void* _encoded_null();
 extern "C" __declspec(dllimport) const int value;
 #endif
 
+#ifdef USE_FUNCTION
+extern "C" __declspec(dllimport) void USE_FUNCTION();
+#endif
+
 int main(int argc, char**) {
   try {
     std::string s(size_t(argc) + 40, 'x');
@@ -45,6 +49,9 @@ int main(int argc, char**) {
     if (!GetFileVersionInfoSizeW(L"kernel32.dll", nullptr)) return 9;
 #endif
     std::cout << "started\n";
+#ifdef USE_FUNCTION
+    if (argc > 4) USE_FUNCTION();
+#endif
 #ifdef USE_LIB
     if (argc > 4) return first() + second();
 #endif

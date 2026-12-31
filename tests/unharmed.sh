@@ -83,10 +83,19 @@ for signal in INT TERM KILL; do
 done
 
 # a project that cannot be written, as somebody without rights
+rm -rf "$action/build-action"
 chmod -R a+rX "$top"
 chmod -R a-w "$project"
+nobody=()
+if [ "$(id -u)" = 0 ]; then
+  nobody=(setpriv --reuid=65534 --regid=65534 --clear-groups)
+  chown 65534:65534 "$action" "$TMPDIR"  # the action builds the program in its own folder
+fi
 before=$(state)
-if [ "$(id -u)" = 0 ]; then expect "read-only" 0 setpriv --reuid=65534 --regid=65534 --clear-groups "$program" dist/good.zip; else expect "read-only" 0 "$program" dist/good.zip; fi
+! "${nobody[@]}" touch "$project/new" 2> /dev/null || fail "the project can be written"
+expect "read-only" 0 "${nobody[@]}" "$program" dist/good.zip
+expect "the action in a read-only project" 0 "${nobody[@]}" bash -c 'act "dist/good.zip"'
+[ -x "$action/build-action/rscleanpc" ] || fail "the action did not build the program"
 # the output of the program is a file that exists
 expect "output into a file" 0 bash -c "\"$program\" dist/good.zip > \"$top/report\""
 chmod -R u+w "$project"

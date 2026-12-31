@@ -2,6 +2,19 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 1.0.0, 1 January 2027
+
+**The report says what the oldest Windows is that your programs start on.** Until now rsCleanPC knew which DLLs Windows has, but not which functions are in them. A program that imports `CreatePseudoConsole` does not start on Windows 10 1803, although `kernel32.dll` is there.
+
+- A new line near the end names the oldest Windows that has everything the programs load at start, and what the version before it lacks.
+- There is a warning when the Windows given with `--windows` lacks a function or a whole API set that is needed at start. With `--fail-on-warnings` such a release ends with 1 now.
+- The list of API sets is newer and has 175 more names. Some releases had a line under "not checked" because of a name that was not in the old one.
+- The DLLs of a debug build that are in the package are followed like all others. Before, a program could end with 0 although one of these DLLs lacked another one, or a function.
+- A folder and a zip with the same files give the same report. In a folder, a program with the name of an `.msi` installer of the runtime counted as that installer, one with the name of an archive was listed as one, and a file of one byte could be read in another way than in a zip.
+- `--allow` for a DLL that is in the package no longer hides what that copy needs itself. Before, such a program could end with 0 although a runtime was missing.
+- A .NET program that lacks a part of .NET is an error also when another .NET program in the package is left out with `--skip` or is damaged.
+- `--skip` also takes archives and 16-bit programs that the report names, and no longer says "no such file" for them.
+
 ## 0.3.15, 31 December 2026
 
 The program was given hostile files, and this is corrected:
