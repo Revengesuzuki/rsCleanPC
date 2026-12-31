@@ -30,7 +30,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v3.0.0
+- uses: Revengesuzuki/rsCleanPC@v0.3.15
   with:
     path: dist/*.zip
 ```
@@ -149,7 +149,7 @@ These are the kinds of mistakes it was written for, and four of the five package
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
-For version 3.0.0 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one. If that ever fails, it stops itself with exit code 2 after ten minutes of processor time.
+For version 0.3.15 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one. If that ever fails, it stops itself with exit code 2 after ten minutes of processor time.
 
 ## What it cannot tell you
 
@@ -163,6 +163,7 @@ For version 3.0.0 I gave it files that are made to do harm: names that lead out 
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
+- In a folder, links to files are followed and links to other folders are not. The report does not mention those.
 - Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in another program is only noticed when it is in the code, has at least 4,096 zeros and the header has a checksum, which most programs lack. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
 - It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it. There is a similar limit for programs in a zip that unpack to more than twenty times their size: all together may have about 500 MB beyond that.
 - Zip files with encryption or a compression other than deflate and Deflate64 cannot be read. It says so and exits with 2.
