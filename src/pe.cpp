@@ -340,8 +340,8 @@ class Reader {
       uint32_t page, length;
       if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) {
         // The table has a section of its own. Tools that change the icons of a program can move that and leave the old address in the header.
-        // Windows starts such a program all the same (tried in damaged.ps1).
-        if (!f_.isDll && !at && std::none_of(sections_.begin(), sections_.end(), [&](const Section& s) { return s.address == rva; })) return;
+        // Windows starts such a program all the same, but not when there is no section at that address (tried in damaged.ps1).
+        if (!f_.isDll && !at && offset(rva) != kNowhere && std::none_of(sections_.begin(), sections_.end(), [&](const Section& s) { return s.address == rva; })) return;
         return problem("the relocation table cannot be read to its end");
       }
       at += length;
