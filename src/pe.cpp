@@ -73,7 +73,7 @@ class Reader {
     if (!at(place, checksum) || !checksum) return false;
     uint64_t sum = 0;
     for (size_t i = 0; i < b_.size(); i += 2)
-      if (i < place || i >= place + 4) sum += b_[i] | (i + 1 < b_.size() ? b_[i + 1] << 8 : 0);
+      if (i < place || i >= place + 4) sum += b_[i] | (i + 1 < b_.size() ? uint64_t(b_[i + 1]) << 8 : 0);
     while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
     return uint32_t(sum + b_.size()) != checksum;
   }
@@ -338,7 +338,12 @@ class Reader {
     if (rva && size > b_.size()) return problem("the relocation table cannot be read to its end");
     for (uint64_t at = 0; rva && at + 8 <= size;) {
       uint32_t page, length;
-      if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) return problem("the relocation table cannot be read to its end");
+      if (!atRva(rva + at, page) || !atRva(rva + at + 4, length) || length < 8 || length % 2 || length > size - at || page >= imageSize_) {
+        // The table has a section of its own. Tools that change the icons of a program can move that and leave the old address in the header.
+        // Windows starts such a program all the same, but not when there is no section at that address (tried in damaged.ps1).
+        if (!f_.isDll && !at && offset(rva) != kNowhere && std::none_of(sections_.begin(), sections_.end(), [&](const Section& s) { return s.address == rva; })) return;
+        return problem("the relocation table cannot be read to its end");
+      }
       at += length;
     }
   }

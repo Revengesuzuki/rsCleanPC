@@ -492,7 +492,7 @@ static void zerosAtTheEnd() {
   PeBuilder b = full(true);
   b.code = 40;
   std::vector<uint8_t> v = b.build();
-  const size_t blocks = v.size() - 40;
+  const size_t blocks = v.size() - 40, flags = size_t(v[0x3C] | v[0x3D] << 8) + 23;
   const auto relocations = [&](std::initializer_list<std::pair<uint32_t, uint32_t>> list, uint32_t size) {
     std::vector<uint8_t> f = v;
     PeBuilder::set32(f, tableAt(true) + 5 * 8, PeBuilder::kBase + uint32_t(blocks - PeBuilder::kRaw)), PeBuilder::set32(f, tableAt(true) + 5 * 8 + 4, size);
@@ -511,6 +511,23 @@ static void zerosAtTheEnd() {
   complains(relocations({{0x1000, 9}}, 12), table);
   complains(relocations({{0x2000, 12}}, 12), table);
   complains(relocations({{0x1000, 40}}, 48), table);
+  // the header of a program can name a place where the table was before its icons were changed
+  v[flags] &= uint8_t(~0x20);  // no DLL
+  good(relocations({{0x1000, 9}}, 12));
+  good(relocations({{0x2000, 12}}, 12));
+  good(relocations({}, 8));
+  std::vector<uint8_t> nowhere = relocations({{0x1000, 9}}, 12);
+  PeBuilder::set32(nowhere, tableAt(true) + 5 * 8, 0x7F0000);  // where no section is
+  complains(nowhere, table);
+  // and where a section begins, zeros mean a damaged file
+  PeBuilder zeros;
+  zeros.code = 40, zeros.startCode = 0;
+  std::vector<uint8_t> begin = zeros.build();
+  good(begin);
+  PeBuilder::set32(begin, tableAt(true) + 5 * 8, PeBuilder::kBase), PeBuilder::set32(begin, tableAt(true) + 5 * 8 + 4, 8);
+  complains(begin, table);
+  complains(relocations({{0x1000, 12}}, 20), table);
+  complains(relocations({{0x1000, 12}, {0x1000, 9}}, 24), table);
 
   // the resources
   std::vector<uint8_t> f = v;

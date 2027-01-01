@@ -164,6 +164,12 @@ class Checker {
     dotNetPrograms.insert(dotNetPrograms.end(), programs.begin(), programs.end());
     for (const PackagedFile& f : p_.files)  // also a skipped one, whose DLLs still belong to it
       if (f.startsDotNet) dotNetFolders_.insert(f.folder);
+    for (const UnreadFile& u : p_.unread) {  // also one that is damaged, when its settings are there
+      const std::string low = lower(u.path);
+      if (!low.ends_with(".exe")) continue;
+      const std::string stem = low.substr(0, low.size() - 4);
+      if (p_.dotNetSettings.contains(stem + ".runtimeconfig.json") || p_.dotNetSettings.contains(stem + ".deps.json")) dotNetFolders_.insert(folderOf(low));
+    }
     for (size_t i : dotNetPrograms) {
       dotNetRuntime(i);
       dotNetFiles(i);
@@ -567,6 +573,8 @@ class Checker {
         return;
       }
       case Place::nowhere:
+        // a version that is older than the supported ones can have it, and then this is about Windows as well
+        if (atStart && !file(*root_).pe.isDll) fromWindows(from, d, dll, way);
         if (const int v = visualCppRuntime(dll)) {
           if (isSideBySideRuntime(dll) && wantsSideBySide(from, v)) {
             howToShip(report(Rule::sideBySide, false, std::to_string(v), dll, "", way, from), dll, folders, from);
@@ -667,11 +675,14 @@ class Checker {
 
   // An API set that this Windows does not know is looked for like any other DLL. Those that begin with ext- can be missing by design.
   void apiSet(size_t from, const ImportedDll& d, const std::string& dll, const Way& way) {
-    if (dll.starts_with("ext-") || arch(file(from).pe.machine) == Arch::arm64 || inPackage(dll)) return;
+    if (dll.starts_with("ext-") || arch(file(from).pe.machine) == Arch::arm64) return;
     const InEachBuild there = apiSetInEachBuild(dll);
-    neededFromWindows(there, from, dll, "");
-    newerWindows(there, "", dll, way, from);
-    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), there, way);
+    const bool shipped = inPackage(dll);
+    if (!shipped) {
+      neededFromWindows(there, from, dll, "");
+      newerWindows(there, "", dll, way, from);
+    }
+    if (const std::string_view behind = behindApiSet(dll); !behind.empty()) functionsOfWindows(from, d, dll, std::string(behind), there, way, shipped);
   }
 
   // Only when one of the versions that the program has to start on lacks them.
@@ -693,15 +704,18 @@ class Checker {
 
   // Windows does not start a program when a function is missing, even if the program would never call it. Where the whole DLL or API set
   // is missing, that has its own warning.
-  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const InEachBuild& whole, const Way& way) {
+  void functionsOfWindows(size_t from, const ImportedDll& d, const std::string& dll, const std::string& behind, const InEachBuild& whole, const Way& way, bool shipped = false) {
     steps_ += 2 * d.functions.size();  // each one is looked up in a long list
     std::map<InEachBuild, std::set<std::string_view>> groups;
     for (const ImportedFunction& fn : d.functions) {
       auto there = fn.name.empty() ? std::nullopt : functionInEachBuild(behind, fn.name, arch(file(from).pe.machine));
       if (!there) continue;
+      // where Windows does not know the API set, it takes the copy in the package
+      for (size_t i = 0; shipped && i < whole.size(); i++)
+        if (whole[i] == Known::missing) (*there)[i] = Known::there;
       neededFromWindows(*there, from, dll, fn.name);
       for (size_t i = 0; i < whole.size(); i++)
-        if (whole[i] == Known::missing) (*there)[i] = Known::unknown;
+        if (whole[i] == Known::missing && !shipped) (*there)[i] = Known::unknown;
       groups[*there].insert(fn.name);
     }
     for (const auto& [there, names] : groups) {

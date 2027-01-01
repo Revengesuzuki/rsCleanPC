@@ -1561,7 +1561,7 @@ A version with a large feature is published when all of this holds:
 4. The package was tried in an empty folder with the commands of the README, and the Action in a public repository that is not this one.
 5. No pull request and no draft is open, and README, CHANGELOG and the limits are up to date.
 
-This was changed on 1 January 2027. Until then two complete audits in a row had to find nothing. None of the first fourteen came out clean, so the rule would have kept back a feature that works. Three things still stop a release: harm to somebody's files or PC, a security hole, and a wrong result of the main feature. Everything else goes into the list for 3.1 below, and the long audits come after 3.0.0.
+This was changed on 1 January 2027. Until then two complete audits in a row had to find nothing. None of the first fourteen came out clean, so the rule would have kept back a feature that works. Three things still stop a release: harm to somebody's files or PC, a security hole, and a wrong result of the main feature. Everything else went into a list for 3.1, and the long audits came after 3.0.0.
 
 If there is no time left for one of them by 7 January, it is not published, and this section says how far it got.
 
@@ -1675,23 +1675,42 @@ The fourteenth audit read the source, `action.yml`, the workflows, `tools`, the 
 - A damaged `.scr` or `.com` did not count as a program, so a DLL next to it was an error for other programs and not a warning.
 - `--skip` said "no such file" for an archive or a 16-bit program that the report names.
 
-In 160,000 random packages with the new code, such a change still altered an error in 11, each time after damage to the exe of a .NET program or to an installer of the runtime, see the list for 3.1. For 133 releases from Scoop's lists the reports before and after are the same, with 22H2 and with 1607.
+In 160,000 random packages with the new code, such a change still altered an error in 11, each time after damage to the exe of a .NET program or to an installer of the runtime, see 3.1.0 below. For 133 releases from Scoop's lists the reports before and after are the same, with 22H2 and with 1607.
 
 With the corrected code all 20 tests passed with the sanitizers, and `tests/audit_action.sh` and `tests/unharmed.sh` found nothing.
 
-### For 3.1
+### 3.1.0: corrections only
 
-- When the small exe of a .NET program is damaged, its folder no longer counts as that of a .NET program, and another program without its own .NET can get an error too many. The exit code is not 0 in either case.
-- A DLL in the top folder that imports from itself is missing under "same for".
-- When the package has a file with the name of an API set that Windows knows, the functions behind that set are not looked at.
-- A DLL that only versions older than the supported ones had is an error, and the line about the oldest Windows does not count it.
-- The comparison of 200,000 packages in the thirteenth audit: only three of the six differences were read.
-- Nobody has read all of the unit tests and `reports.txt` in one round.
+Decided on 1 January 2027: what is known to be wrong is corrected in one release, no feature is added, and the project ends there. 3.2.0 only comes if one more audit finds mistakes.
+
+There were no open issues. The source was read from beginning to end, for 2.0.0 and 3.0.0 for the second time. Ten mistakes are corrected, and each has a test that failed before. Six come from the list for 3.1:
+
+- When the exe of a .NET program is damaged, its folder still counts as that of a .NET program if its settings are there.
+- A DLL in the top folder that imports from itself is listed under "same for".
+- When the package has a file with the name of an API set that Windows knows, the functions behind that set are looked at. A Windows that does not know the set takes the file.
+- A DLL that only versions older than the supported ones had counts for the line about the oldest Windows. `test_oldest` compares that line for 20,000 random programs with a plain calculation, now also when there is such an error.
+- A program is no longer damaged because its header names a wrong place for the table of relocations. The one among the 119 installers names the place where the table was before its icons were changed. `damaged.ps1` has such a program, and Windows starts it. The first version of this correction also accepted an address where no section is, which Windows refuses, and `damaged.ps1` noticed that. A table that begins with a section still has to be right, and so does one that goes wrong after its first block, and any in a DLL.
+- `--since` says when a .NET program that ran on every processor becomes one for x64.
+
+Four were found while reading:
+
+- `--since` repeated all DLLs of a finding when only one was new or gone.
+- It also counted programs that are left out with `--skip`, and named only one of the processors that are left.
+- Files of an `.msi` that its table MsiAssembly puts into WinSxS counted as lying in the folder that the table Directory names, so a program for Visual C++ 2008 could get an error. The same for `System32` below `WindowsFolder`.
+- Settings in UTF-16 or with a byte order mark passed the test for completeness, and then nothing was found in them.
+
+Measured with 298 zips and 106 `.msi` files from Scoop's lists (the commits named above, files of up to 130 MB), with `--windows` 22H2, 1607 and 11-24H2. The reports of 3.0.0 and of this version are the same for 401. The other three are programs made with a browser engine inside, whose icons were changed and whose header names a wrong place for the relocations. 3.0.0 said that they were damaged and ended with 2, and now they are read and have no error. None of the 106 installers has a DLL that goes into WinSxS, and that case was only tried with an installer made by `test_msi`.
+
+All tests passed with the sanitizers. `tests/audit.py` (seed 3131, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, `fuzz_package` ran 40,000 rounds with seed 3131, and libFuzzer ran five minutes on the reader of installers.
+
+What stays as it is, because it would be a feature or cannot be decided from the files. The README lists the ones that matter to a user:
+
 - `setup.exe` files made with NSIS and Inno Setup, and `.7z`.
-- The comparison with an earlier release does not look at DLLs that are only needed later, and does not find a program again that was renamed. When a .NET program that ran on every processor becomes one for x64, it says nothing.
+- `--since` does not look at DLLs that are only needed later, and does not find a program again that was renamed.
 - For an `.msi`: files in a `.cab` next to it, what it adds to PATH, conditions of components, and what it copies after the installation.
-- A program whose header names a wrong place for the relocation table counts as not read. One of the 119 installers has one.
-- Programs that are started by a launcher made with jpackage may find the DLLs in its `runtime/bin`, because the launcher changes where Windows looks. Not tried. One installer has an error of this kind.
+- Programs that are started by a launcher made with jpackage may find the DLLs in its `runtime/bin`, because the launcher changes where Windows looks. Not tried.
+- A damaged `vc_redist` does not count as an installer, so a missing runtime is an error then. That is meant to be so.
+- Nobody has read all of the unit tests and `reports.txt` in one round.
 
 ### 2.0.0: look into installers
 
@@ -1721,7 +1740,7 @@ What the tests and this reading found in the first version, and what was changed
 
 `tests/test_msi.cpp` makes its own installers and cabinets. `tests/fuzz_msi.cpp` changes them at random 30,000 times, and libFuzzer ran nine minutes with them (4.2 million inputs) and found nothing. `tests/audit.py` (seed 2121, 5,031 inputs) and `tests/unharmed.sh` found nothing either. `tests/unharmed.sh` has an `.msi` now as well. 1,000 damaged copies of small real installers made no crash and no hang with the sanitizers.
 
-`.7z` and NSIS, which need LZMA, and Inno Setup come later, in 3.1 or after it.
+`.7z` and NSIS, which need LZMA, and Inno Setup were not built.
 
 ### 3.0.0: what does this release need that the last one did not?
 
@@ -1745,7 +1764,7 @@ The condition above was written before the measurement, and 451 of 472 is nearly
 
 3.0.0 was published on 1 January 2027. The jobs `start` and `arm64` passed before (runs 121 and 122), and `readme` ran the published action (run 123). The action was also tried in [a public repository of its own](https://github.com/Revengesuzuki/rsCleanPC-example), on a Windows runner with Visual C++: the program with the runtime linked in passes and is compared with an earlier release, and the same program with the default of Visual C++ is an error. Before that it had only run in this repository.
 
-What comes next is the list for 3.1 and a long audit. Nobody has read the code of 2.0.0 and 3.0.0 a second time yet.
+The code of 2.0.0 and 3.0.0 was read a second time for 3.1.0.
 
 The native DLLs that .NET files call were the other candidate. They were measured for 0.1.5 on two samples, and every hit was noise, so they are no feature on their own.
 

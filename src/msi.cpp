@@ -263,8 +263,10 @@ Package readMsi(Bytes msi) {
     constexpr int kMaxDepth = 100;
     for (int n = 0; n < kMaxDepth; n++) {
       const auto it = folders.find(at);
-      if (it == folders.end() || it->second.first.empty() || it->second.first == at) break;  // the last one is where everything goes
-      const std::string known = windowsFolder(at), name = known.empty() ? it->second.second : known;
+      if (it == folders.end()) break;
+      const std::string known = windowsFolder(at);
+      if (known.empty() && (it->second.first.empty() || it->second.first == at)) break;  // the last one is where everything goes
+      const std::string name = known.empty() ? it->second.second : known;
       if (name != ".") path = name + (path.empty() ? "" : "/" + path);
       if (path.size() > kMaxPath) damaged();
       if (!known.empty()) break;
@@ -276,13 +278,19 @@ Package readMsi(Bytes msi) {
 
   std::map<std::string, std::string> folderOfComponent;
   for (Database::Row& r : data.table("Component")) folderOfComponent[r["Component"]] = r["Directory_"];
+  // These go into WinSxS, where every program finds them that names them in its manifest. The folder in the table says nothing then.
+  // With a file in File_Application they stay next to that one.
+  constexpr const char* kSideBySide = "Windows/WinSxS";
+  std::set<std::string> sideBySide;
+  for (Database::Row& r : data.table("MsiAssembly"))
+    if (r["Attributes"] == "1" && r["File_Application"].empty()) sideBySide.insert(r["Component_"]);
   struct File {
     std::string path;
     int sequence;
   };
   std::map<std::string, File> files;  // by key, which is the name in the cabinet
   for (Database::Row& r : data.table("File")) {
-    const std::string folder = pathOf(folderOfComponent[r["Component_"]]);
+    const std::string folder = sideBySide.contains(r["Component_"]) ? kSideBySide : pathOf(folderOfComponent[r["Component_"]]);
     data.use(2 * folder.size());
     files[r["File"]] = {(folder.empty() ? "" : folder + "/") + longName(r["FileName"], false), atoi(r["Sequence"].c_str())};
   }
@@ -338,7 +346,7 @@ Package readMsi(Bytes msi) {
       package.unread.push_back({printable(r.path), r.why});
       continue;
     }
-    if (const std::string folder = folderOf(low); folder == "systemfolder" || folder == "system64folder") package.systemFolders.insert(folder);
+    if (const std::string folder = folderOf(low); folder == "systemfolder" || folder == "system64folder" || folder == "windows/system32" || folder == "windows/syswow64" || folder == lower(kSideBySide)) package.systemFolders.insert(folder);
     uint8_t start[2] = {};
     std::copy_n(r.bytes.begin(), std::min<size_t>(r.bytes.size(), 2), start);
     const bool program = r.bytes.size() >= 2 && start[0] == 'M' && start[1] == 'Z';

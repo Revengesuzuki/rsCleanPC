@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <utility>
 
 namespace cleanpc {
 namespace {
@@ -38,6 +39,25 @@ std::set<std::string> subjects(const Finding& f, const std::map<std::string_view
   return all;
 }
 
+// The same finding with only those of its DLLs that it does not have in the other release.
+Finding onlyTheOthers(Finding f, const std::set<std::string>& other, const std::map<std::string_view, uint16_t>& machines) {
+  std::vector<std::string> dlls;
+  for (const std::string& dll : std::exchange(f.dlls, {})) {
+    Finding one = f;
+    one.dlls = {dll};
+    const std::set<std::string> all = subjects(one, machines);
+    if (!std::all_of(all.begin(), all.end(), [&](const std::string& s) { return other.contains(s); })) dlls.push_back(dll);
+  }
+  f.dlls = dlls;
+  return f;
+}
+
+std::string processorNames(const std::set<uint16_t>& machines) {
+  std::string s;
+  for (uint16_t m : machines) s += (s.empty() ? "" : m == *machines.rbegin() ? " and " : ", ") + machineName(m);
+  return s;
+}
+
 struct Side {
   std::set<std::string> subjects;
   std::map<std::string, std::set<uint16_t>> programs;  // by lower-case name: the processors it is there for, 0 for a .NET program that runs on any
@@ -49,7 +69,7 @@ struct Side {
     for (const PackagedFile& f : p.files) {
       machines.emplace(f.path, f.pe.machine);
       if (f.pe.isDll) dlls.emplace(f.name, f.path);
-      else programs[f.name].insert(f.pe.isPureDotNet ? 0 : f.pe.machine);
+      else if (std::none_of(r.skipped.begin(), r.skipped.end(), [&](const auto& s) { return matches(f.path, s.first); })) programs[f.name].insert(f.pe.isPureDotNet ? 0 : f.pe.machine);
     }
     for (const Finding& f : r.findings) {
       if (f.isOnlyListed(!r.programs)) continue;
@@ -99,9 +119,10 @@ Comparison compare(const Package& before, const Report& old, const Package& now,
           if (!other.subjects.contains(s)) to.push_back((isNew ? "new: the Visual C++ runtime is missing for " : "no longer: the Visual C++ runtime is missing for ") + s.substr(s.rfind(' ') + 1) + " as well");
         continue;
       }
-      std::string line = (isNew ? "new: " : "no longer: ") + headline(f, !r.programs);
+      const Finding others = onlyTheOthers(f, other.subjects, machines);
+      std::string line = (isNew ? "new: " : "no longer: ") + headline(others, !r.programs);
       if (isNew)
-        for (const std::string& dll : f.dlls)
+        for (const std::string& dll : others.dlls)
           if (const auto it = other.dlls.find(dll); it != other.dlls.end() && !b.dlls.contains(dll)) {
             line += ". The earlier release has it as " + it->second;
             break;
@@ -125,8 +146,8 @@ Comparison compare(const Package& before, const Report& old, const Package& now,
     const auto it = b.programs.find(name);
     if (it == b.programs.end()) continue;
     for (uint16_t processor : {kX86, kX64, kArm64})
-      if (processors.contains(processor) && !runsWhere(processor, it->second)) {
-        c.worse.push_back(name + " does not run on " + machineName(processor) + " any more, only on " + machineName(*it->second.begin()));
+      if ((processors.contains(processor) || processors.contains(0)) && !runsWhere(processor, it->second)) {
+        c.worse.push_back(name + " does not run on " + machineName(processor) + " any more, only on " + processorNames(it->second));
         break;
       }
   }

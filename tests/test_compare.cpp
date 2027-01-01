@@ -64,6 +64,11 @@ int main() {
   CHECK(c.worse == Lines{"new: v2/app.exe will not start: own.dll is missing. The earlier release has it as v1/own.dll"});
   c = difference({{"app.exe", program({{"libown-3.dll", {"run"}}})}}, {{"app.exe", program({{"libown-4.1.dll", {"run"}}})}});
   CHECK(c.worse.empty() && c.better.empty());
+  // one problem can be about several DLLs, and only some of them are new or gone
+  c = difference({{"app.exe", program({{"a.dll", {"x"}}})}}, {{"app.exe", program({{"a.dll", {"x"}}, {"b.dll", {"x"}}})}});
+  CHECK(c.worse == Lines{"new: app.exe will not start: b.dll is missing"} && c.better.empty());
+  c = difference({{"app.exe", program({{"a.dll", {"x"}}, {"b.dll", {"x"}}})}}, {{"app.exe", program({{"a.dll", {"x"}}})}});
+  CHECK(c.better == Lines{"no longer: app.exe will not start: b.dll is missing"} && c.worse.empty());
   Options o;
   o.allowed = {"own.dll"};
   CHECK(difference({{"app.exe", program({kOwn})}, {"own.dll", library()}}, {{"app.exe", program({kOwn})}}, o).worse.empty());
@@ -80,6 +85,18 @@ int main() {
   CHECK(c.worse == Lines{"app.exe does not run on x86 any more, only on x64"});
   CHECK(difference({{"app.exe", program({kSleep})}}, {{"app.exe", program({kSleep}, 0x14C)}}).worse.empty());
   CHECK(difference({{"x86/app.exe", program({kSleep}, 0x14C)}, {"x64/app.exe", program({kSleep})}}, {{"x86/app.exe", program({kSleep}, 0x14C)}}).worse.empty());
+
+  c = difference({{"x86/app.exe", program({kSleep}, 0x14C)}}, {{"x64/app.exe", program({kSleep})}, {"arm/app.exe", program({kSleep}, 0xAA64)}});
+  CHECK(c.worse == Lines{"app.exe does not run on x86 any more, only on x64 and arm64"});
+  // a .NET program can run on all of them
+  PeBuilder net = program({});
+  net.dotNet = true;
+  CHECK(difference({{"app.exe", net}}, {{"app.exe", program({kSleep})}}).worse == Lines{"app.exe does not run on x86 any more, only on x64"});
+  CHECK(difference({{"app.exe", program({kSleep})}}, {{"app.exe", net}}).worse.empty());
+  // what is left out does not count
+  Options skip;
+  skip.skipped = {"*.exe"};
+  CHECK(difference({{"app.exe", program({kSleep}, 0x14C)}, {"own.dll", library()}}, {{"app.exe", program({kSleep})}, {"own.dll", library()}}, skip).worse.empty());
 
   // nothing is claimed about a release that cannot be checked
   c = difference({}, {{"app.exe", program({kRuntime})}});

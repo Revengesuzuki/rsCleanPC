@@ -94,6 +94,16 @@ foreach ($name in $places.Keys) {
   # The second one starts here all the same. It is reported because the rest of such a file is hardly ever intact.
   Compare-Case $name ($name -eq "zeros-in-relocations") 2
 }
+# The header names another place for that table, as tools leave it that change the icons. With and without the flag that lets Windows choose the address.
+foreach ($moves in $true, $false) {
+  $name = if ($moves) { "relocations-elsewhere" } else { "relocations-fixed" }
+  New-Item -ItemType Directory "damaged/$name" -Force | Out-Null
+  $copy = $file.Clone()
+  [Array]::Copy($file, $opt + 16, $copy, $opt + 112 + 40, 4)  # where the code starts
+  if (-not $moves) { $copy[$opt + 70] = $copy[$opt + 70] -band 0x9F }
+  [IO.File]::WriteAllBytes("$PWD/damaged/$name/app.exe", $copy)
+  Compare-Case $name $true 0
+}
 foreach ($size in 0, 1, 64, 200, 1000) {
   New-Item -ItemType Directory "damaged/cut-$size" -Force | Out-Null
   $copy = [byte[]]::new($size)
