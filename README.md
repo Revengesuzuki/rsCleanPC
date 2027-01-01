@@ -31,14 +31,14 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v1.0.0
+- uses: Revengesuzuki/rsCleanPC@v2.0.0
   with:
     path: dist/*.zip
 ```
 
 | Input | Meaning |
 |---|---|
-| `path` | A folder or a zip file, not a single exe. With `*` it can match several, and each one is checked. |
+| `path` | A folder, a zip file or an `.msi` installer, not a single exe. With `*` it can match several, and each one is checked. |
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs that your users install themselves, or that the program brings which loads your plugin, separated by spaces. `dotnet` stands for every .NET runtime. |
 | `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/tools/*`, and also for a space in a name. |
@@ -58,6 +58,7 @@ To build it yourself, run `cmake -S . -B build -DBUILD_TESTING=OFF` and `cmake -
 rscleanpc dist/
 rscleanpc --windows 1809 --allow vulkan-1.dll app.zip
 rscleanpc --skip "*/tools/*" app.zip
+rscleanpc app-1.2-x64.msi
 ```
 
 A package can contain programs that nobody starts, such as a tool that some library brought along. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program. The templates for launchers and installers that a bundled Python has in `setuptools` and `distutils` are left out without that, and the report says so.
@@ -104,6 +105,14 @@ Some DLLs belong to something else that users install, such as a graphics driver
 A damaged file is no error but ends with exit code 2, under "could not be read". That is an exe or DLL that is empty, was cut off, has only zeros from some place on, has a hole of zeros in its code and a wrong checksum, or has headers that Windows refuses, an exe that is something else, such as the web page of a failed download, and a `.runtimeconfig.json`, `.deps.json`, `.exe.config` or `.exe.manifest` that ends too early. Programs that bring more data behind their code are checked for that as well when they come from PyInstaller (4.10 or later), a single-file `dotnet publish`, Inno Setup or NSIS. A damaged `vc_redist` does not count as an installer.
 
 If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning, because the program that loads it may bring that DLL. A missing runtime of Visual C++ or MinGW is an error. If you know that the program brings the runtime, use `--allow` for its DLLs.
+
+### Installers
+
+An `.msi` is checked like a zip with the files that it would install. Nothing is installed or unpacked to disk. The paths in the report are the ones after the installation, such as `Program Files/App/app.exe`, and a DLL that the installer puts into System32 counts for every program. When the installer starts the `vc_redist` of Microsoft from its table `Binary`, the missing runtime is a warning and no error.
+
+I tried it on 119 installers from the GitHub releases of 93 projects in Scoop's lists. All of them could be read, and the 98,084 files inside are the same as the ones that `cabextract` takes out. 26 have an error. In 21 of these the Visual C++ runtime is missing, and in the other five a DLL lies in a folder where Windows does not look for it. I read these 26 reports and compared them with the tables of the installers, and found no wrong error. I did not install any of them.
+
+A `setup.exe` made with Inno Setup, NSIS or another tool cannot be read.
 
 ## How often it was wrong
 
@@ -178,7 +187,8 @@ For version 0.3.15 I gave it files that are made to do harm: names that lead out
 - The list ends with Windows 11 25H2. According to Microsoft, 26H2 has [the same system files as 25H2](https://support.microsoft.com/help/5121794). 26H1, which only comes with some new arm64 PCs, is a different Windows and was not looked at.
 - The list does not cover Windows Server or the N editions of Windows. For arm64 it is the list of x64 without 92 DLLs that arm64 does not have. That is less certain than the lists for x64 and x86.
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
-- Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first.
+- Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first. An `.msi` inside a zip or a folder is not opened, so check it on its own.
+- An `.msi` is read as if everything in it were installed. Conditions, such as a part only for some versions of Windows, are not looked at, and neither is what the installer adds to PATH or copies after the installation. Files in a `.cab` next to the `.msi` are listed as not read, with exit code 2. The most memory I measured was 2 GB, for an `.msi` of 292 MB.
 - In a folder, links to files are followed and links to other folders are not. The report does not mention those.
 - Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in another program is only noticed when it is in the code, has at least 4,096 zeros and the header has a checksum, which most programs lack. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
 - It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it. There is a similar limit for programs in a zip that unpack to more than twenty times their size: all together may have about 500 MB beyond that.

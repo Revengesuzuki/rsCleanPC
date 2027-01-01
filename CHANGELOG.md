@@ -2,6 +2,18 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 2.0.0, 1 January 2027
+
+**Reads `.msi` installers.** Until now only a folder or a zip could be checked. Give it the finished `.msi`, and it checks what would be installed. Nothing is run, installed or written to disk.
+
+- The report names the files as they are after the installation, such as `Program Files/App/app.exe`. DLLs that the installer puts into System32 are found by every program.
+- It reads cabinets that are stored, or compressed with MSZIP or LZX. What it cannot read is listed, with exit code 2.
+- When the `vc_redist` of Microsoft is in the table `Binary` of the installer, the missing runtime is a warning and no error.
+- `path` of the action takes an `.msi` as well, so `dist/*.msi` works.
+- `setup.exe` files cannot be read. An `.msi` inside a zip is still one line under "not checked".
+
+Nothing changed in how folders and zips are checked.
+
 ## 1.0.0, 1 January 2027
 
 **The report says what the oldest Windows is that your programs start on.** Until now rsCleanPC knew which DLLs Windows has, but not which functions are in them. A program that imports `CreatePseudoConsole` does not start on Windows 10 1803, although `kernel32.dll` is there.
