@@ -31,7 +31,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v3.0.0
+- uses: Revengesuzuki/rsCleanPC@v3.1.0
   with:
     path: dist/*.zip
 ```
@@ -123,19 +123,19 @@ compared with app-1.1.zip:
   app.exe does not run on x86 any more, only on x64
 ```
 
-It compares the errors and warnings, the oldest Windows, and the processors of programs with the same name. It says nothing about files that have only changed, and it does not change the exit code. In a workflow you can get the last release like this. Without one there is a note, and the release is checked as usual.
+It compares the errors and warnings, the oldest Windows, and the processors of programs with the same name. It says nothing about files that have only changed, about DLLs that are only needed later, or about a program that got another name. The exit code stays the same, except that it is 2 when nothing could be checked in the earlier release. In a workflow you can get the last release like this. Without one there is a note, and the release is checked as usual.
 
 ```yaml
 - run: gh release download --pattern '*.zip' --dir last || true
   env:
     GH_TOKEN: ${{ github.token }}
-- uses: Revengesuzuki/rsCleanPC@v3.0.0
+- uses: Revengesuzuki/rsCleanPC@v3.1.0
   with:
     path: dist/*.zip
     since: last/*.zip
 ```
 
-When there are several files, each one is compared with the one that has the same name except for the version.
+When there are several files, each one is compared with the one that has the same name except for the version. A version is found by its dots, as in 1.2 or 1.2.3, so `app-v2.zip` and `app-v3.zip` do not fit together.
 
 I tried it on 472 pairs of releases that followed each other, from Scoop's lists. 451 have no difference. For 14 of the other 21 something got worse for some users, such as two DLLs that were missing from then on, a newer Windows that is needed, or no program for x86 any more. I read all 21. One more had a line because a library got a new number, which no longer happens.
 
@@ -144,6 +144,8 @@ I tried it on 472 pairs of releases that followed each other, from Scoop's lists
 An `.msi` is checked like a zip with the files that it would install. Nothing is installed or unpacked to disk. The paths in the report are the ones after the installation, such as `Program Files/App/app.exe`, and a DLL that the installer puts into System32 counts for every program. When the installer starts the `vc_redist` of Microsoft from its table `Binary`, the missing runtime is a warning and no error.
 
 I tried it on 119 installers from the GitHub releases of 93 projects in Scoop's lists. All of them could be read, and the 98,084 files inside are the same as the ones that `cabextract` takes out. 26 have an error. In 21 of these the Visual C++ runtime is missing, and in the other five a DLL lies in a folder where Windows does not look for it. I read these 26 reports and compared them with the tables of the installers, and found no wrong error. I did not install any of them.
+
+A DLL that the installer puts into WinSxS, as the merge modules of Visual C++ 2008 do, counts for every program too.
 
 A `setup.exe` made with Inno Setup, NSIS or another tool cannot be read.
 
@@ -190,7 +192,7 @@ Twenty-four small programs were started in a Windows Server container that has n
 
 Seventeen small .NET programs were started there as well. Three asked for a .NET that the container does not have, six lacked a file that .NET needs to start, and one for .NET Framework lacked its own DLL. Those ten did not run. rsCleanPC had an error for the six and a warning for the other four. The remaining seven ran. Two of them lacked a DLL that they only need later, and that was a warning. Twenty-one more programs showed whether the advice in the reports helps, for OpenMP, C++/CLI, C++/CX, Java, a DLL that not every Windows has, the DLLs that the C++ runtime needs itself, and plugins in a folder of their own. The eight that follow it ran, and the other thirteen did not. For the plugins the report names two folders, because the right one depends on the program, and it does not notice when the runtime lies in the wrong one. Three programs for x64 used a DLL for x86. The one whose DLL has only data ran, the other two did not, and rsCleanPC says the same. You can repeat all of it with [windows.yml](.github/workflows/windows.yml).
 
-The same workflow damages some of these programs, their DLLs and their settings in 51 ways, such as cutting them off or changing one number in the header. 39 of the results do not start, and rsCleanPC gives exit code 0 for none of them. One of the 12 that do start has a table full of zeros, and it is reported as damaged.
+The same workflow damages some of these programs, their DLLs and their settings in 53 ways, such as cutting them off or changing one number in the header. 39 of the results do not start, and rsCleanPC gives exit code 0 for none of them. One of the 14 that do start has a table full of zeros, and it is reported as damaged.
 
 Eighteen small arm64 programs were started on Windows 11 for arm64, on a PC of GitHub from which the runtime had been taken away. Eleven did not run, and rsCleanPC reported an error for each of them and for none of the seven that did.
 
@@ -202,11 +204,11 @@ Then I took files out of 100 releases from GitHub that had come out clean, one f
 
 For version 0.3.12 I took 400 new releases and damaged one exe or DLL in each. When the file was empty or had only zeros, 0.3.11 still ended with exit code 0 for 142 of them, and 0.3.12 does for none. With zeros from some place to the end of the file it was 396, and it is 26 now. With the end cut off at any byte it was 67, and it is 11. In those 11, everything that Windows loads is still there, and only a signature or data for debuggers is missing. A hole of 64 KB in the middle was not noticed in 338 of 400 folders, and with 0.3.13 it is not in 299.
 
+For version 0.3.15 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one. If that ever fails, it stops itself with exit code 2 after ten minutes of processor time.
+
 These are the kinds of mistakes it was written for, and four of the five packages from PyPI are versions of the same one. Do not read it as a promise for every program. The next section lists what it does not see.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
-
-For version 0.3.15 I gave it files that are made to do harm: names that lead out of the folder or look like commands for GitHub, zips that claim or unpack to gigabytes, zips in zips, links in a circle, files that need each other without an end, and thousands of random changes. It never wrote, changed or started a file. But it could hang for minutes on some of these inputs or need several gigabytes of memory, one link in a circle stopped the whole check, and it ended with 0 when the disk was full and the report was lost. All of this is fixed. A package made for it can still take half a minute, and it says so when it gives up on one. If that ever fails, it stops itself with exit code 2 after ten minutes of processor time.
 
 ## What it cannot tell you
 
@@ -222,6 +224,7 @@ For version 0.3.15 I gave it files that are made to do harm: names that lead out
 - A zip file is read into memory as a whole, and its largest program is unpacked there. The most I measured was 3.4 GB, for zips of up to 2 GB.
 - Other archives, such as `.7z` and `.tar.gz`, have to be unpacked first. An `.msi` inside a zip or a folder is not opened, so check it on its own.
 - An `.msi` is read as if everything in it were installed. Conditions, such as a part only for some versions of Windows, are not looked at, and neither is what the installer adds to PATH or copies after the installation. Files in a `.cab` next to the `.msi` are listed as not read, with exit code 2. The most memory I measured was 2 GB, for an `.msi` of 292 MB.
+- A program can change where Windows looks for DLLs before it starts another one. rsCleanPC knows that only for PyInstaller and cx_Freeze. With other launchers, such as those of `jpackage`, a program that starts can get an error about a DLL in another folder. Use `--skip` or `--allow` there.
 - In a folder, links to files are followed and links to other folders are not. The report does not mention those.
 - Damage in the middle of a file is only noticed in a zip, which has a checksum for each file, in NSIS installers, and in `vc_redist` and the runtime DLLs, because those are signed. In a folder, a hole in another program is only noticed when it is in the code, has at least 4,096 zeros and the header has a checksum, which most programs lack. Of files that are neither programs nor settings only the first two bytes are read, so a damaged picture or data file is not noticed even in a zip.
 - It keeps up to about 1 GB of what it reads about the files, and settings files of up to 16 MB. What is beyond that counts as not read, with exit code 2. None of 1,350 real releases came near it. There is a similar limit for programs in a zip that unpack to more than twenty times their size: all together may have about 500 MB beyond that.

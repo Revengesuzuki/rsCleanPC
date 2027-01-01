@@ -2,6 +2,19 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 3.1.0, 1 January 2027
+
+Only corrections, and no new feature.
+
+- `--since` named every DLL of a finding as new or gone when only one of them was. It also says now that a .NET program for every processor no longer runs on x86, lists all processors that are left, and leaves out programs that you skip.
+- A program in an `.msi` got an error when its Visual C++ 2005 or 2008 runtime comes from a merge module, which puts it into WinSxS. The same for a DLL that goes into a folder `System32` below the one of Windows.
+- A program counted as damaged when its header names a wrong place for the relocation table. Tools that change the icons of a program can leave that behind, and Windows starts it all the same.
+- When the package has a file with the name of an API set that Windows knows, the functions behind that set are checked now.
+- The line about the oldest Windows counts a DLL that only versions have which are older than the supported ones.
+- When the exe of one .NET program was damaged, another program without its own .NET could get a wrong error.
+- Settings files of .NET in UTF-16, or with a byte order mark, were not understood, and missing DLLs could go unnoticed.
+- "same for" left out a DLL in the top folder that lacks a function it imports from itself.
+
 ## 3.0.0, 1 January 2027
 
 **Says what is different since the last release.** `--since app-1.1.zip` compares the release with an earlier one, and the input `since` of the action does the same.
