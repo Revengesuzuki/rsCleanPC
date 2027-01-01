@@ -48,7 +48,7 @@ Directory readDirectory(Bytes zip) {
     end = zip.size() - back;
     found = number(zip, end, 4) == 0x06054B50 && number(zip, end + 20, 2) <= back - 22;
   }
-  if (!found) throw std::runtime_error("this is not a complete zip file. A single program can only be checked together with its folder");
+  if (!found) throw std::runtime_error("this is neither a complete zip file nor an .msi. A single program can only be checked together with its folder");
   uint64_t disk = number(zip, end + 4, 2), count = number(zip, end + 10, 2), size = number(zip, end + 12, 4), offset = number(zip, end + 16, 4);
   uint64_t stop = end;
   if (end >= 20 && number(zip, end - 20, 4) == 0x07064B50 && (count == 0xFFFF || size == 0xFFFFFFFF || offset == 0xFFFFFFFF)) {

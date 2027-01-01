@@ -91,7 +91,7 @@ class Code {
       if (lengths[s]) symbol_[place[lengths[s]]++] = uint16_t(s);
     for (size_t l = 1; l <= kFast; l++)
       for (uint32_t i = 0; i < count_[l]; i++)
-        std::fill_n(&fast_[(first_[l] + i) << (kFast - l)], size_t(1) << (kFast - l), uint16_t(symbol_[start_[l] + i] << 4 | l));
+        std::fill_n(&fast_[(first_[l] + i) << (kFast - l)], size_t(1) << (kFast - l), uint16_t(symbol_[start_[l] + i] * 16u + l));
     return true;
   }
   // kSymbols when there is no such code
@@ -261,36 +261,54 @@ class Lzx {
   Code<8> aligned_;
 };
 
+// Of a block of data. The last one to three bytes count in the other direction.
+uint32_t checksum(Bytes b, uint32_t sum) {
+  size_t at = 0;
+  for (; b.size() - at >= 4; at += 4) sum ^= number(b, at, 4);
+  uint32_t rest = 0;
+  for (; at < b.size(); at++) rest = rest << 8 | b[at];
+  return sum ^ rest;
+}
+
 struct Folder {
   uint32_t data, blocks, method;
 };
 
 // Returns why it could not be unpacked, or nothing.
-const char* unpack(Bytes cab, const Folder& f, unsigned reserved, size_t size, size_t& effort, std::vector<uint8_t>& out) {
+const char* unpack(Bytes cab, const Folder& f, unsigned reserved, size_t size, size_t& effort, size_t& seen, std::vector<uint8_t>& out) {
   constexpr const char* kDamaged = "the cabinet in the installer is damaged there";
   const unsigned method = f.method & 15, window = f.method >> 8 & 31;
   if (method == 2 || method > 3 || (method == 3 && (window < 15 || window > 21))) return "it uses a compression that is not supported";
   size_t at = f.data, whole = 0, packed = 0;
-  std::vector<std::pair<Bytes, size_t>> blocks;
+  struct Block {
+    Bytes in;
+    size_t to;
+    uint32_t sum, sizes;
+  };
+  std::vector<Block> blocks;
   for (uint32_t i = 0; i < f.blocks; i++) {
     const size_t in = number(cab, at + 4, 2), to = number(cab, at + 6, 2);
     if (to > kFrame || (to != kFrame && i + 1 != f.blocks) || in > cab.size() - at || cab.size() - at - in < 8 + reserved) return kDamaged;
-    blocks.emplace_back(cab.subspan(at + 8 + reserved, in), to);
+    blocks.push_back({cab.subspan(at + 8 + reserved, in), to, number(cab, at, 4), number(cab, at + 4, 4)});
     at += 8 + reserved + in, whole += to, packed += in;
   }
   if (whole < size) return kDamaged;
-  if (whole > 20 * packed) {
-    if (whole - 20 * packed > effort) return "the installer has too much in it to look at this file as well";
-    effort -= whole - 20 * packed;
-  }
+  seen += packed;
+  // many folders can share the same data
+  const size_t more = seen > cab.size() ? whole + packed : whole > 20 * packed ? whole - 20 * packed : 0;
+  if (more > effort) return "the installer has too much in it to look at this file as well";
+  effort -= more;
+  // 0 stands for no checksum, and with more in the header it is not clear what it covers
+  for (const Block& b : blocks)
+    if (b.sum && !reserved && (checksum(b.in, 0) ^ b.sizes) != b.sum) return kDamaged;
   out.assign(whole, 0);
   if (method == 3) {
     std::vector<uint8_t> all;
-    for (const auto& [in, to] : blocks) all.insert(all.end(), in.begin(), in.end());
+    for (const Block& b : blocks) all.insert(all.end(), b.in.begin(), b.in.end());
     return unpackLzx(all, out, window) ? nullptr : kDamaged;
   }
   size_t done = 0;
-  for (const auto& [in, to] : blocks) {
+  for (const auto& [in, to, sum, sizes] : blocks) {
     if (method == 0) {
       if (in.size() != to) return kDamaged;
       std::copy(in.begin(), in.end(), out.begin() + ptrdiff_t(done));
@@ -333,12 +351,13 @@ void readCab(Bytes cab, size_t& effort, const CabFile& found) {
   }
   std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.folder < b.folder; });
   std::vector<uint8_t> bytes;
+  size_t seen = 0;
   for (size_t i = 0; i < files.size();) {
     size_t end = i, size = 0;
     for (; end < files.size() && files[end].folder == files[i].folder; end++) size = std::max(size, files[end].start + files[end].size);
     const char* why = "it is in another cabinet";
     if (files[i].folder < folders.size()) try {
-        why = unpack(cab, folders[files[i].folder], unsigned(ofData), size, effort, bytes);
+        why = unpack(cab, folders[files[i].folder], unsigned(ofData), size, effort, seen, bytes);
       } catch (const std::runtime_error&) {
         why = "the cabinet in the installer is damaged there";
       }

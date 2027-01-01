@@ -24,7 +24,7 @@ using namespace cleanpc;
 namespace {
 
 constexpr const char* kUsage =
-    "usage: rscleanpc [options] FOLDER-OR-ZIP\n"
+    "usage: rscleanpc [options] FOLDER-ZIP-OR-MSI\n"
     "\n"
     "Checks whether the Windows programs of a release will start on a PC that has\n"
     "no developer tools. It reads the files and never runs them.\n"
@@ -185,12 +185,12 @@ int run(const std::vector<std::string>& args) {
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + printable(a));
     } else if (!input.empty()) {
-      return wrong("only one folder or zip file can be checked at a time");
+      return wrong("only one folder, zip file or .msi can be checked at a time");
     } else {
       input = a;
     }
   }
-  if (input.empty()) return wrong("no folder or zip file given");
+  if (input.empty()) return wrong("no folder, zip file or .msi given");
   TimeLimit limit;
   try {
     const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));

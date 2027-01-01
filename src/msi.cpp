@@ -6,8 +6,11 @@
 #include "windows_list.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <map>
+#include <set>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -144,7 +147,7 @@ class Database {
   }
 
   // Numbers are texts here too. An empty list for a table that the installer does not have.
-  std::vector<Row> table(const std::string& name) const {
+  std::vector<Row> table(const std::string& name) {
     std::vector<Row> rows;
     const auto it = columns_.find(name);
     if (it == columns_.end() || !file_.has("!" + name)) return rows;
@@ -152,6 +155,8 @@ class Database {
     size_t width = 0;
     for (const Column& c : it->second) width += c.width(wide_);
     if (!width) damaged();
+    constexpr size_t kCell = 100;
+    use(all.size() / width * it->second.size() * kCell);
     rows.resize(all.size() / width);
     size_t at = 0;
     for (const Column& c : it->second) {
@@ -159,10 +164,17 @@ class Database {
       for (Row& r : rows) {
         const uint32_t v = number(all, at, w);
         at += w;
+        if (c.isText()) use(text(v).size());
         r[c.name] = c.isText() ? text(v) : v ? std::to_string(int64_t(v) - (w == 4 ? 0x80000000ll : 0x8000)) : "";
       }
     }
     return rows;
+  }
+
+  // Every row can have the same long text, so what is kept of them is counted.
+  void use(size_t bytes) {
+    if (bytes > room_) throw std::runtime_error("the installer has too much in its tables");
+    room_ -= bytes;
   }
 
  private:
@@ -180,9 +192,12 @@ class Database {
 
   const Compound& file_;
   unsigned wide_ = 2;
+  size_t room_ = size_t(1) << 29;
   std::vector<std::string> texts_;
   std::map<std::string, std::vector<Column>> columns_;
 };
+
+constexpr size_t kMaxPath = 32767;  // of Windows
 
 // "SHORT~1|A longer name" and "target:source"
 std::string longName(std::string s, bool folder) {
@@ -190,7 +205,38 @@ std::string longName(std::string s, bool folder) {
   const size_t bar = s.find('|');
   if (bar != std::string::npos) s = s.substr(bar + 1);
   std::replace(s.begin(), s.end(), '\\', '/');
+  if (s.size() > kMaxPath) damaged();
   return s;
+}
+
+// What the installer calls a folder that every Windows has, or nothing. The name in the table says little about these, and two of them can
+// have the same one. Merge modules add a dot and a number.
+std::string windowsFolder(const std::string& key) {
+  static const std::map<std::string, std::string> kNames{
+      {"programfilesfolder", "Program Files (x86)"}, {"programfiles64folder", "Program Files"}, {"programfiles6432folder", "Program Files"},
+      {"commonfilesfolder", "Program Files (x86)/Common Files"}, {"commonfiles64folder", "Program Files/Common Files"}, {"commonfiles6432folder", "Program Files/Common Files"},
+      {"windowsfolder", "Windows"}, {"fontsfolder", "Windows/Fonts"}, {"localappdatafolder", "AppData/Local"}, {"appdatafolder", "AppData/Roaming"}, {"commonappdatafolder", "ProgramData"},
+      {"desktopfolder", "Desktop"}, {"personalfolder", "Documents"}, {"tempfolder", "Temp"}, {"startmenufolder", "Start Menu"}, {"programmenufolder", "Start Menu/Programs"}, {"startupfolder", "Start Menu/Programs/Startup"}};
+  const std::string low = lower(key);
+  for (const char* system : {"system64folder", "systemfolder", "system16folder"})
+    if (low.starts_with(system)) return system[6] == '6' ? "System64Folder" : "SystemFolder";
+  const auto it = kNames.find(low.substr(0, low.find('.')));
+  return it == kNames.end() ? "" : it->second;
+}
+
+std::string wide(std::string_view s) {
+  std::string w;
+  for (char c : s) w += c, w += '\0';
+  return w;
+}
+
+// The installer of the Visual C++ runtime can be in the table Binary, from which it is started while the rest is installed.
+void addRuntimeInstaller(const std::string& name, Bytes b, Package& package) {
+  if (b.size() < 2 || b[0] != 'M' || b[1] != 'Z') return;
+  const auto has = [&](const std::string& s) { return std::search(b.begin(), b.end(), std::boyer_moore_horspool_searcher(s.begin(), s.end())) != b.end(); };
+  if (!has(wide("Microsoft Visual C++")) || !has(wide("Redistributable (x"))) return;
+  const PeResult r = readPe(b);
+  package.runtimeInstallers.push_back({printable(name) + " in the table Binary", r.file.version ? r.file.version->major * 10 : 0, uint16_t(has(wide("Redistributable (x64)")) ? 0x8664 : 0x14C), false});
 }
 
 }  // namespace
@@ -203,7 +249,7 @@ bool isMsi(Bytes b) {
 Package readMsi(Bytes msi) {
   const Compound file(msi);
   if (!file.has("!_StringPool") || !file.has("!_StringData") || !file.has("!_Columns")) throw std::runtime_error("this is not an installer for Windows");
-  const Database data(file);
+  Database data(file);
   Package package;
 
   std::map<std::string, std::pair<std::string, std::string>> folders;  // by key: the one above, and the name
@@ -217,14 +263,13 @@ Package readMsi(Bytes msi) {
     for (int n = 0; n < kMaxDepth; n++) {
       const auto it = folders.find(at);
       if (it == folders.end() || it->second.first.empty() || it->second.first == at) break;  // the last one is where everything goes
-      std::string name = it->second.second;
-      const std::string low = lower(at);
-      const bool system = low.starts_with("systemfolder") || low.starts_with("system64folder") || low.starts_with("system16folder");
-      if (system) name = low.starts_with("system64") ? "System64Folder" : "SystemFolder";
+      const std::string known = windowsFolder(at), name = known.empty() ? it->second.second : known;
       if (name != ".") path = name + (path.empty() ? "" : "/" + path);
-      if (system) break;
+      if (path.size() > kMaxPath) damaged();
+      if (!known.empty()) break;
       at = it->second.first;
     }
+    data.use(path.size());
     return paths[key] = path;
   };
 
@@ -237,6 +282,7 @@ Package readMsi(Bytes msi) {
   std::map<std::string, File> files;  // by key, which is the name in the cabinet
   for (Database::Row& r : data.table("File")) {
     const std::string folder = pathOf(folderOfComponent[r["Component_"]]);
+    data.use(2 * folder.size());
     files[r["File"]] = {(folder.empty() ? "" : folder + "/") + longName(r["FileName"], false), atoi(r["Sequence"].c_str())};
   }
 
@@ -248,16 +294,21 @@ Package readMsi(Bytes msi) {
   std::map<std::string, bool> done;
   uint64_t kept = 0;
   std::vector<Database::Row> media = data.table("Media");
-  std::stable_sort(media.begin(), media.end(), [](const auto& a, const auto& b) { return atoi(a.at("LastSequence").c_str()) < atoi(b.at("LastSequence").c_str()); });
+  const auto lastOf = [](const Database::Row& r) {
+    const auto it = r.find("LastSequence");
+    return it == r.end() ? 0 : atoi(it->second.c_str());
+  };
+  std::stable_sort(media.begin(), media.end(), [&](const auto& a, const auto& b) { return lastOf(a) < lastOf(b); });
+  std::set<std::string> cabinets;
   std::vector<Read> all;  // the report must not depend on the order in the cabinets
   int first = 0;
   for (Database::Row& m : media) {
     const std::string cabinet = m["Cabinet"];
-    const int last = atoi(m["LastSequence"].c_str());
+    const int last = lastOf(m);
     const char* why = nullptr;
     if (!cabinet.starts_with('#')) why = "the installer does not have it inside, but next to it";
     else if (!file.has(cabinet.substr(1))) why = "the installer is damaged there";
-    if (!why) try {
+    if (!why && cabinets.insert(cabinet).second) try {
         const std::vector<uint8_t> cab = file.read(cabinet.substr(1));
         readCab(cab, package.effort, [&](const std::string& name, Bytes bytes, const char* reason) {
           const auto it = files.find(name);
@@ -286,13 +337,15 @@ Package readMsi(Bytes msi) {
       package.unread.push_back({printable(r.path), r.why});
       continue;
     }
-    if (low.starts_with("systemfolder/") || low.starts_with("system64folder/")) package.systemFolders.insert(folderOf(low));
+    if (const std::string folder = folderOf(low); folder == "systemfolder" || folder == "system64folder") package.systemFolders.insert(folder);
     uint8_t start[2] = {};
     std::copy_n(r.bytes.begin(), std::min<size_t>(r.bytes.size(), 2), start);
     const bool program = r.bytes.size() >= 2 && start[0] == 'M' && start[1] == 'Z';
     package.add(r.path, program || isSettings(low) ? Bytes(r.bytes) : Bytes{}, start);
     r.bytes = {};
   }
+  for (Database::Row& r : data.table("Binary"))
+    if (const std::string stream = "Binary." + r["Name"]; file.has(stream) && cabinets.insert(stream).second) addRuntimeInstaller(r["Name"], file.read(stream), package);
   return package;
 }
 
