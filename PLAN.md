@@ -1689,7 +1689,7 @@ There were no open issues. The source was read from beginning to end, for 2.0.0 
 - A DLL in the top folder that imports from itself is listed under "same for".
 - When the package has a file with the name of an API set that Windows knows, the functions behind that set are looked at. A Windows that does not know the set takes the file.
 - A DLL that only versions older than the supported ones had counts for the line about the oldest Windows. `test_oldest` compares that line for 20,000 random programs with a plain calculation, now also when there is such an error.
-- A program is no longer damaged because its header names a wrong place for the table of relocations. The one among the 119 installers names the place where the table was before its icons were changed. `damaged.ps1` has such a program, and Windows starts it. A table that begins with a section still has to be right, and so does one that goes wrong after its first block, and any in a DLL.
+- A program is no longer damaged because its header names a wrong place for the table of relocations. The one among the 119 installers names the place where the table was before its icons were changed. `damaged.ps1` has such a program, and Windows starts it. The first version of this correction also accepted an address where no section is, which Windows refuses, and `damaged.ps1` noticed that. A table that begins with a section still has to be right, and so does one that goes wrong after its first block, and any in a DLL.
 - `--since` says when a .NET program that ran on every processor becomes one for x64.
 
 Four were found while reading:
@@ -1699,9 +1699,9 @@ Four were found while reading:
 - Files of an `.msi` that its table MsiAssembly puts into WinSxS counted as lying in the folder that the table Directory names, so a program for Visual C++ 2008 could get an error. The same for `System32` below `WindowsFolder`.
 - Settings in UTF-16 or with a byte order mark passed the test for completeness, and then nothing was found in them.
 
-Measured with 298 zips and 106 `.msi` files from Scoop's lists (the commits named above, files of up to 130 MB), with `--windows` 22H2, 1607 and 11-24H2. The reports of 3.0.0 and of this version are the same, except for the installer with the wrong place for the relocations, which is read to the end now. So these mistakes are rare in real releases. None of the 106 installers has a DLL that goes into WinSxS, and that case was only tried with an installer made by `test_msi`.
+Measured with 298 zips and 106 `.msi` files from Scoop's lists (the commits named above, files of up to 130 MB), with `--windows` 22H2, 1607 and 11-24H2. The reports of 3.0.0 and of this version are the same for 401. The other three are programs made with a browser engine inside, whose icons were changed and whose header names a wrong place for the relocations. 3.0.0 said that they were damaged and ended with 2, and now they are read and have no error. None of the 106 installers has a DLL that goes into WinSxS, and that case was only tried with an installer made by `test_msi`.
 
-All tests passed with the sanitizers. `tests/audit.py` (seed 3131, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, and `fuzz_package` ran 40,000 rounds with seed 3131.
+All tests passed with the sanitizers. `tests/audit.py` (seed 3131, 5,031 inputs), `tests/audit_action.sh` (261 runs) and `tests/unharmed.sh` found nothing, `fuzz_package` ran 40,000 rounds with seed 3131, and libFuzzer ran five minutes on the reader of installers.
 
 What stays as it is, because it would be a feature or cannot be decided from the files. The README lists the ones that matter to a user:
 
