@@ -1,4 +1,4 @@
-usage: rscleanpc [options] FOLDER-OR-ZIP
+usage: rscleanpc [options] FOLDER-ZIP-OR-MSI
 
 Checks whether the Windows programs of a release will start on a PC that has
 no developer tools. It reads the files and never runs them.

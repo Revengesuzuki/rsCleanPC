@@ -1687,6 +1687,10 @@ With the corrected code all 20 tests passed with the sanitizers, and `tests/audi
 - A DLL that only versions older than the supported ones had is an error, and the line about the oldest Windows does not count it.
 - The comparison of 200,000 packages in the thirteenth audit: only three of the six differences were read.
 - Nobody has read all of the unit tests and `reports.txt` in one round.
+- `setup.exe` files made with NSIS and Inno Setup, and `.7z`.
+- For an `.msi`: files in a `.cab` next to it, what it adds to PATH, conditions of components, and what it copies after the installation.
+- A program whose header names a wrong place for the relocation table counts as not read. One of the 119 installers has one.
+- Programs that are started by a launcher made with jpackage may find the DLLs in its `runtime/bin`, because the launcher changes where Windows looks. Not tried. One installer has an error of this kind.
 
 ### 2.0.0: look into installers
 
@@ -1697,6 +1701,26 @@ Why this one: of 4,242 manifests in Scoop's Main and Extras (the two commits nam
 Order of work: `.msi` first, because its format is documented by Microsoft and most of them pack their files with the deflate that is here already. Then `.7z` and NSIS, which need LZMA. Inno Setup is last, because its format changes with every version. Nothing is run or written to disk, as with a zip. Everything new reads hostile input, so each reader gets a libFuzzer program before it is used. What it cannot open has to stay a line in the report with exit code 2, and never a clean result.
 
 It is measured on at least 100 real installers. If fewer than nine in ten of a kind can be read, that kind stays out and the README says so.
+
+`src/cab.cpp` unpacks cabinets with MSZIP and LZX, and `src/msi.cpp` reads the tables of an `.msi` and gives its files the paths that the installer would.
+
+Measured on 1 January 2027 with 119 installers of 93 projects. They are all `.msi` files of GitHub releases in Scoop's lists (the commits named above, every processor), 126 in all, without seven that are over 400 MB.
+
+- All 119 could be read, which is more than the nine in ten that were asked for. Their 129 cabinets have 98,084 files, and each has the same content as with cabextract. The paths are the same as with msiextract, except for the names of the folders of Windows.
+- 26 end with exit code 1. In 21 the Visual C++ runtime is missing. In five a DLL lies in another folder. All 26 reports were read. None of these installers has the missing DLL in its table File, a `vc_redist` in Binary or an action that starts one.
+- One ends with 2. The header of one program says that its relocation table is where the icons are. Whether Windows starts it was not tried.
+- None was installed, and no program was started.
+
+What the tests and this reading found in the first version, and what was changed:
+
+- The checksums in a cabinet were not looked at, so damage in a file could go unnoticed.
+- Two folders of Windows with the same name in the table Directory counted as one. They have their own names now.
+- A folder below System32 counted like System32.
+- An installer that names the same cabinet for 20,000 disks, or has the same long text in every row, could use up time and memory. Both have a limit now.
+
+`tests/test_msi.cpp` makes its own installers and cabinets. `tests/fuzz_msi.cpp` changes them at random 30,000 times, and libFuzzer ran nine minutes with them (4.2 million inputs) and found nothing. `tests/audit.py` (seed 2121, 5,031 inputs) and `tests/unharmed.sh` found nothing either. `tests/unharmed.sh` has an `.msi` now as well. 1,000 damaged copies of small real installers made no crash and no hang with the sanitizers.
+
+`.7z` and NSIS, which need LZMA, and Inno Setup come later, in 3.1 or after it.
 
 ### 3.0.0: what does this release need that the last one did not?
 

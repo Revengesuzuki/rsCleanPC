@@ -49,10 +49,13 @@ expect() {
 # the program
 expect "a folder" 2 "$program" dist/good
 expect "a zip" 0 "$program" dist/good.zip
+expect "an installer" 0 "$program" dist/good.msi
 expect "a zip with an error" 1 "$program" --github dist/bad.zip
-strace -f -qq -e trace=%network,%process,%file -o "$top/calls" "$program" "$project/dist/good.zip" > /dev/null
-[ "$(grep -c execve "$top/calls")" = 1 ] || fail "the program starts others"
-! grep -E 'socket|connect|O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod|chown|link\(|truncate|utime' "$top/calls" || fail "the program writes or connects"
+for one in good.zip good.msi; do
+  strace -f -qq -e trace=%network,%process,%file -o "$top/calls" "$program" "$project/dist/$one" > /dev/null
+  [ "$(grep -c execve "$top/calls")" = 1 ] || fail "the program starts others"
+  ! grep -E 'socket|connect|O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod|chown|link\(|truncate|utime' "$top/calls" || fail "the program writes or connects"
+done
 
 # the action
 awk '/^      run: \|$/ { run = 1; next } run { print substr($0, 9) }' "$source/action.yml" > "$top/script"

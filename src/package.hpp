@@ -53,6 +53,9 @@ struct Package {
 
   std::map<std::string, std::string> manifests;  // files like app.exe.manifest: the text by the lower-case path of the exe
 
+  // Where an installer puts DLLs for every program of the PC, lower case. Windows finds them there.
+  std::set<std::string> systemFolders;
+
   size_t room = size_t(1) << 30;  // for everything that is kept about the files. The most that a real release needed is far below.
 
   size_t effort = size_t(1) << 31;  // for what takes longer than the size of the files explains, in letters that are read. Real releases need hardly any.
@@ -70,6 +73,12 @@ Package readFolder(const std::filesystem::path& folder);
 
 // Throws std::runtime_error when this is not a zip file or its list of files is damaged.
 Package readZip(std::span<const uint8_t> zip);
+
+// What an .msi would install. Throws std::runtime_error when its tables are damaged.
+Package readMsi(std::span<const uint8_t> msi);
+
+// Whether a file begins like one.
+bool isMsi(std::span<const uint8_t> file);
 
 // Names come out of files, so they must not be able to control a terminal or add lines to a log.
 std::string printable(std::string name);

@@ -24,7 +24,7 @@ using namespace cleanpc;
 namespace {
 
 constexpr const char* kUsage =
-    "usage: rscleanpc [options] FOLDER-OR-ZIP\n"
+    "usage: rscleanpc [options] FOLDER-ZIP-OR-MSI\n"
     "\n"
     "Checks whether the Windows programs of a release will start on a PC that has\n"
     "no developer tools. It reads the files and never runs them.\n"
@@ -185,12 +185,12 @@ int run(const std::vector<std::string>& args) {
     } else if (a.starts_with("-")) {
       return wrong("unknown option " + printable(a));
     } else if (!input.empty()) {
-      return wrong("only one folder or zip file can be checked at a time");
+      return wrong("only one folder, zip file or .msi can be checked at a time");
     } else {
       input = a;
     }
   }
-  if (input.empty()) return wrong("no folder or zip file given");
+  if (input.empty()) return wrong("no folder, zip file or .msi given");
   TimeLimit limit;
   try {
     const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
@@ -199,7 +199,13 @@ int run(const std::vector<std::string>& args) {
     const bool folder = std::filesystem::is_directory(status);
     // a pipe could keep the program waiting forever
     if (!folder && !std::filesystem::is_regular_file(status)) return wrong(printable(input) + " is neither a folder nor a file");
-    const Package package = folder ? readFolder(path) : readZip(readFile(path));
+    Package package;
+    if (folder) {
+      package = readFolder(path);
+    } else {
+      const std::vector<uint8_t> file = readFile(path);
+      package = isMsi(file) ? readMsi(file) : readZip(file);
+    }
     const Report report = check(package, options);
     const std::string text = github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail);
     limit.stop();

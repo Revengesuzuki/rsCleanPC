@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  # The example in the README, with a published version. One of the two zips is broken on purpose.
+  # The examples in the README, with a published version. One of the two zips is broken on purpose.
   readme:
     if: inputs.job == 'readme'
     runs-on: ubuntu-24.04
@@ -22,17 +22,17 @@ jobs:
           g++ -std=c++20 tests/make_release.cpp -o make_release
           mkdir dist && ./make_release dist
           cd dist && zip -qr good.zip good && zip -qr bad.zip bad
-      - uses: Revengesuzuki/rsCleanPC@v1.0.0
+      - uses: Revengesuzuki/rsCleanPC@v2.0.0
         with:
-          path: dist/good.zip
-      - uses: Revengesuzuki/rsCleanPC@v1.0.0
+          path: dist/good.*  # the zip and the .msi
+      - uses: Revengesuzuki/rsCleanPC@v2.0.0
         id: all
         continue-on-error: true
         with:
           path: dist/*.zip
       - run: test "${{ steps.all.outcome }}" = failure
       # every other input, in the ways the table in the README allows
-      - uses: Revengesuzuki/rsCleanPC@v1.0.0
+      - uses: Revengesuzuki/rsCleanPC@v2.0.0
         with:
           path: dist/bad*.zip
           windows: 1809
@@ -41,14 +41,14 @@ jobs:
             */setuptools/*
             bad/no-such-tool.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v1.0.0
+      - uses: Revengesuzuki/rsCleanPC@v2.0.0
         id: skipped
         continue-on-error: true
         with:
           path: dist/bad
           skip: bad/app.exe app.exe
           fail-on-warnings: true
-      - uses: Revengesuzuki/rsCleanPC@v1.0.0
+      - uses: Revengesuzuki/rsCleanPC@v2.0.0
         id: nothing
         continue-on-error: true
         with:

@@ -6,7 +6,7 @@ branding:
   color: blue
 inputs:
   path:
-    description: The release, as a folder or a zip file. May contain * to match several.
+    description: The release, as a folder, a zip file or an .msi installer. May contain * to match several.
     required: true
   windows:
     description: Oldest Windows to support, such as 1809, 22H2 or 11-24H2

@@ -84,7 +84,7 @@ class Huffman {
 
 class Inflater {
  public:
-  Inflater(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64) : in_(in), out_(out), wide_(deflate64) {}
+  Inflater(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64, size_t before) : in_(in), out_(out), wide_(deflate64), at_(before) {}
 
   Inflated run() {
     bool last = false, good = true;
@@ -238,7 +238,7 @@ class Inflater {
   std::span<const uint8_t> in_;
   std::span<uint8_t> out_;
   const bool wide_;
-  size_t next_ = 0, at_ = 0;
+  size_t at_, next_ = 0;
   uint64_t hold_ = 0;
   unsigned have_ = 0, padding_ = 0;
   bool past_ = false;
@@ -247,7 +247,7 @@ class Inflater {
 
 }  // namespace
 
-Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64) { return Inflater(in, out, deflate64).run(); }
+Inflated inflate(std::span<const uint8_t> in, std::span<uint8_t> out, bool deflate64, size_t before) { return Inflater(in, out, deflate64, before).run(); }
 
 uint32_t crc32(std::span<const uint8_t> b) {
   // tables[n][v] is what the byte v does to the checksum when n more bytes follow it, so eight bytes can be done at once

@@ -1,7 +1,7 @@
 // Writes two small releases into a folder, one that starts on a clean PC and one that does not.
 // The tests and the workflow check them with the finished program.
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "pe_builder.hpp"
+#include "msi_builder.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -20,6 +20,10 @@ int main(int argc, char** argv) {
   dll.exports = {{"run", ""}};
   write(out / "good/app.exe", app.build());
   write(out / "good/own.dll", dll.build());
+  MsiBuilder msi;
+  msi.add("app", "app.exe", app.build());
+  msi.add("app", "own.dll", dll.build());
+  write(out / "good.msi", msi.build());
   dll.dlls = {{"VCRUNTIME140.dll", {"memcpy"}}};
   write(out / "bad/app.exe", app.build());
   write(out / "bad/own.dll", dll.build());
