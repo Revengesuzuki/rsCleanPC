@@ -1688,6 +1688,7 @@ With the corrected code all 20 tests passed with the sanitizers, and `tests/audi
 - The comparison of 200,000 packages in the thirteenth audit: only three of the six differences were read.
 - Nobody has read all of the unit tests and `reports.txt` in one round.
 - `setup.exe` files made with NSIS and Inno Setup, and `.7z`.
+- The comparison with an earlier release does not look at DLLs that are only needed later, and does not find a program again that was renamed. When a .NET program that ran on every processor becomes one for x64, it says nothing.
 - For an `.msi`: files in a `.cab` next to it, what it adds to PATH, conditions of components, and what it copies after the installation.
 - A program whose header names a wrong place for the relocation table counts as not read. One of the 119 installers has one.
 - Programs that are started by a launcher made with jpackage may find the DLLs in its `runtime/bin`, because the launcher changes where Windows looks. Not tried. One installer has an error of this kind.
@@ -1741,6 +1742,10 @@ The condition above was written before the measurement, and 451 of 472 is nearly
 `src/compare.cpp` compares the findings by what they are about and not by the paths, because the top folder often has the version in its name. What is not compared: DLLs that are only needed later, the .NET files that are not checked, and programs that were renamed. No program was started.
 
 `fuzz_package` now compares each random package with itself and with the one before it, in both directions. 20,000 rounds with seed 30 found nothing. The jobs `start` and `arm64` passed for 2.0.0 with commit 8936889 (runs 118 and 119). Run 116 had failed, because Visual C++ did not compile a search that the other compilers take.
+
+3.0.0 was published on 1 January 2027. The jobs `start` and `arm64` passed before (runs 121 and 122), and `readme` ran the published action (run 123). The action was also tried in [a public repository of its own](https://github.com/Revengesuzuki/rsCleanPC-example), on a Windows runner with Visual C++: the program with the runtime linked in passes and is compared with an earlier release, and the same program with the default of Visual C++ is an error. Before that it had only run in this repository.
+
+What comes next is the list for 3.1 and a long audit. Nobody has read the code of 2.0.0 and 3.0.0 a second time yet.
 
 The native DLLs that .NET files call were the other candidate. They were measured for 0.1.5 on two samples, and every hit was noise, so they are no feature on their own.
 

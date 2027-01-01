@@ -47,6 +47,8 @@ Put it after the step that makes the release:
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
 
+[rsCleanPC-example](https://github.com/Revengesuzuki/rsCleanPC-example) is a small project that uses it, with a release that passes and one that does not.
+
 ## On your own computer
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/install-light.webp"><img align="right" width="110" src="docs/images/art/install-dark.webp" alt=""></picture>
