@@ -113,6 +113,19 @@ expect 0 "*0 errors, 1 warning${n}*" path=warning fail-on-warnings=false
 expect 1 "*0 errors, 1 warning${n}*" path=warning fail-on-warnings=true
 expect 2 "${built}::error title=rsCleanPC::fail-on-warnings has to be true or false" path=dist/good fail-on-warnings=yes
 
+# an earlier release: the only one there is, or the one with the same name except for the version
+none="::notice title=rsCleanPC::there is no earlier release to compare this one with"
+put good "last/app-1.9.0-x64"
+expect 0 "*checking dist/good${n}::stop*compared with last/app-1.9.0-x64:${n}  no difference*" path=dist/good "since=last/*"
+expect 1 "*::notice title=rsCleanPC::compared with last/app-1.9.0-x64:%0A  new: *${n}*" path=dist/bad "since=last/*"
+put bad "last/app-1.9.0-x86"
+put good "next/app-1.10.0-x64"
+put bad "next/app-1.10.0-x86"
+expect 1 "*next/app-1.10.0-x64${n}*compared with last/app-1.9.0-x64:${n}  no difference*next/app-1.10.0-x86${n}*compared with last/app-1.9.0-x86:${n}  no difference*" "path=next/*" "since=last/*"
+expect 0 "${built}checking dist/good${n}${none}${n}${clean}" path=dist/good "since=last/*"
+expect 0 "${built}checking dist/good${n}${none}${n}${clean}" path=dist/good "since=no-such/*.zip"
+expect 2 "*nothing could be checked in empty*" path=dist/good since=empty
+
 # the folder of the caller is not the one that the program is built in
 echo harmless > "$work/cmake"
 expect 0 "${built}checking dist/good${n}${clean}" path=dist/good

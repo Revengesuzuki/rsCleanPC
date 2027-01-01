@@ -25,6 +25,14 @@ set(missing "error: (bad/)?app.exe will not start: vcruntime140.dll is missing\n
 expect(0 "${clean}" "" good)
 expect(0 "${clean}" "" good.zip)
 expect(0 "${clean}" "" good.msi)
+
+# an earlier release
+string(REPLACE "DLLs that a program loads" "compared with good.msi:\n  no difference.*\nDLLs that a program loads" same "${clean}")
+expect(0 "${same}" "" --since good.msi good)
+expect(1 ".*compared with good.zip:\n  new: .*app.exe will not start: vcruntime140.dll is missing\n.*" "" --since good.zip bad)
+expect(0 ".*compared with bad:\n  no longer: app.exe will not start: .*" "" good --since bad)
+expect_wrong("no-such.zip does not exist" --since no-such.zip good)
+expect_wrong("--since needs a folder, zip file or .msi" good --since)
 expect(1 "${missing}" "" bad)
 file(READ ${CMAKE_CURRENT_LIST_DIR}/../README.md readme)
 string(REPLACE "\r" "" readme "${readme}")
