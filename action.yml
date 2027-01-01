@@ -17,6 +17,9 @@ inputs:
   skip:
     description: Programs or DLLs that do not have to work, as named in the report, separated by spaces or line breaks. * stands for any text
     default: ""
+  since:
+    description: An earlier release, as a folder, a zip file or an .msi installer. The report then also says what is different for users. May contain * to match several.
+    default: ""
   fail-on-warnings:
     description: Set to true to fail for warnings too
     default: "false"
@@ -29,6 +32,7 @@ runs:
         WINDOWS: ${{ inputs.windows }}
         ALLOW: ${{ inputs.allow }}
         SKIP: ${{ inputs.skip }}
+        SINCE: ${{ inputs.since }}
         STRICT: ${{ inputs.fail-on-warnings }}
       run: |
         build="$GITHUB_ACTION_PATH/build-action"
@@ -51,7 +55,11 @@ runs:
           *) echo "::error title=rsCleanPC::fail-on-warnings has to be true or false"; exit 2 ;;
         esac
         set +f
-        if [ "$RUNNER_OS" = Windows ]; then RELEASE="${RELEASE//\\//}"; fi
+        if [ "$RUNNER_OS" = Windows ]; then RELEASE="${RELEASE//\\//}" SINCE="${SINCE//\\//}"; fi
+        # what fits a path, one in each line. Only * is special, a name can have [ ] in it.
+        fitting() { if [ -e "$1" ]; then printf "%s\n" "$1"; else compgen -G "${1//\[/\\[}" || true; fi; }
+        # the name without its version, by which a file is found again in the earlier release
+        plain() { basename -- "$1" | sed -E 's/[0-9]+([._][0-9]+)+/#/g'; }
 
         result=0 found=0
         while IFS= read -r one; do
@@ -59,10 +67,21 @@ runs:
           found=1
           if [[ $one = -* ]]; then one="./$one"; fi  # not an option
           printf 'checking %s\n' "${one//[[:cntrl:]]/?}"  # so that a name cannot be a command for GitHub, which also ends a line at \r
+          since=() earlier=
+          if [ -n "$SINCE" ]; then
+            count=0 last= same=
+            while IFS= read -r other; do
+              [ -n "$other" ] || continue
+              count=$((count + 1)) last=$other
+              if [ "$(plain "$other")" = "$(plain "$one")" ]; then same=$other; fi
+            done < <(fitting "$SINCE")
+            if [ -n "$same" ]; then earlier=$same; elif [ "$count" = 1 ]; then earlier=$last; fi
+            if [ -n "$earlier" ]; then since=(--since "$earlier"); else echo "::notice title=rsCleanPC::there is no earlier release to compare this one with"; fi
+          fi
           code=0
-          "$program" "${options[@]}" "$one" || code=$?
+          "$program" "${options[@]}" "${since[@]}" "$one" || code=$?
           if [ "$code" = 1 ] || [ "$result" = 0 ]; then result=$code; fi
-        done < <(if [ -e "$RELEASE" ]; then printf "%s\n" "$RELEASE"; else compgen -G "${RELEASE//\[/\\[}"; fi)  # only * is special, a name can have [ ] in it
+        done < <(fitting "$RELEASE")
         if [ "$found" = 0 ]; then
           echo "::error title=rsCleanPC::there is no file or folder at the given path"
           result=2

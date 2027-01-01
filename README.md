@@ -31,7 +31,7 @@ I did not start those programs. rsCleanPC was never tried on a clean Windows 10 
 Put it after the step that makes the release:
 
 ```yaml
-- uses: Revengesuzuki/rsCleanPC@v2.0.0
+- uses: Revengesuzuki/rsCleanPC@v3.0.0
   with:
     path: dist/*.zip
 ```
@@ -42,6 +42,7 @@ Put it after the step that makes the release:
 | `windows` | The oldest Windows you support: `1809`, `22H2` (default), `11`, `11-24H2` and so on, back to `1507` |
 | `allow` | DLLs that your users install themselves, or that the program brings which loads your plugin, separated by spaces. `dotnet` stands for every .NET runtime. |
 | `skip` | Programs or DLLs that do not have to work, as the report names them, separated by spaces or line breaks. `*` stands for any text, as in `*/tools/*`, and also for a space in a name. |
+| `since` | An earlier release, as a folder, a zip file or an `.msi`. The report then also says [what is different for users](#what-changed-since-the-last-release). |
 | `fail-on-warnings` | `true` makes warnings fail too. The default is `false`. |
 
 The action builds rsCleanPC from source each time, so the runner needs CMake and a C++20 compiler. GitHub's Ubuntu and Windows runners have both.
@@ -59,6 +60,7 @@ rscleanpc dist/
 rscleanpc --windows 1809 --allow vulkan-1.dll app.zip
 rscleanpc --skip "*/tools/*" app.zip
 rscleanpc app-1.2-x64.msi
+rscleanpc --since app-1.1.zip app-1.2.zip
 ```
 
 A package can contain programs that nobody starts, such as a tool that some library brought along. They are errors like any other. Use `--skip` for them and not `--allow vcruntime140.dll`, which would hide the same problem in your own program. The templates for launchers and installers that a bundled Python has in `setuptools` and `distutils` are left out without that, and the report says so.
@@ -105,6 +107,35 @@ Some DLLs belong to something else that users install, such as a graphics driver
 A damaged file is no error but ends with exit code 2, under "could not be read". That is an exe or DLL that is empty, was cut off, has only zeros from some place on, has a hole of zeros in its code and a wrong checksum, or has headers that Windows refuses, an exe that is something else, such as the web page of a failed download, and a `.runtimeconfig.json`, `.deps.json`, `.exe.config` or `.exe.manifest` that ends too early. Programs that bring more data behind their code are checked for that as well when they come from PyInstaller (4.10 or later), a single-file `dotnet publish`, Inno Setup or NSIS. A damaged `vc_redist` does not count as an installer.
 
 If the package has no exe, it is treated as a library or plugin, and every DLL in it has to load. A DLL that it lacks is a warning, because the program that loads it may bring that DLL. A missing runtime of Visual C++ or MinGW is an error. If you know that the program brings the runtime, use `--allow` for its DLLs.
+
+### What changed since the last release
+
+A new compiler can ask for a newer runtime, a library can call a function of a newer Windows, and a DLL can get lost while packing. With `--since` and the last release, the report says what is different for the people who update:
+
+```console
+$ rscleanpc --since app-1.1.zip app-1.2.zip
+...
+compared with app-1.1.zip:
+  new: app.exe will not start: own.dll is missing. The earlier release has it as own.dll
+  oldest Windows: Windows 10 1809, and Windows 10 1607 for the earlier release
+  app.exe does not run on x86 any more, only on x64
+```
+
+It compares the errors and warnings, the oldest Windows, and the processors of programs with the same name. It says nothing about files that have only changed, and it does not change the exit code. In a workflow you can get the last release like this. Without one there is a note, and the release is checked as usual.
+
+```yaml
+- run: gh release download --pattern '*.zip' --dir last || true
+  env:
+    GH_TOKEN: ${{ github.token }}
+- uses: Revengesuzuki/rsCleanPC@v3.0.0
+  with:
+    path: dist/*.zip
+    since: last/*.zip
+```
+
+When there are several files, each one is compared with the one that has the same name except for the version.
+
+I tried it on 472 pairs of releases that followed each other, from Scoop's lists. 451 have no difference. For 14 of the other 21 something got worse for some users, such as two DLLs that were missing from then on, a newer Windows that is needed, or no program for x86 any more. I read all 21. One more had a line because a library got a new number, which no longer happens.
 
 ### Installers
 

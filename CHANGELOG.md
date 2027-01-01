@@ -2,6 +2,16 @@
 
 Versions before 0.2.0 are also described in their releases. How each number was measured is in [PLAN.md](PLAN.md).
 
+## 3.0.0, 1 January 2027
+
+**Says what is different since the last release.** `--since app-1.1.zip` compares the release with an earlier one, and the input `since` of the action does the same.
+
+- It names errors and warnings that are new or gone. When a missing DLL was in the earlier release, it says where.
+- It says when the release needs a newer Windows than the earlier one, or a DLL that older versions of the Visual C++ runtime do not have.
+- It says when a program no longer runs on x86, x64 or arm64.
+- Either release can be a folder, a zip or an `.msi`. The exit code is that of the new release. It is 2 when nothing could be checked in the earlier one.
+- In a workflow, what got worse is also a notice on the page of the run.
+
 ## 2.0.0, 1 January 2027
 
 **Reads `.msi` installers.** Until now only a folder or a zip could be checked. Give it the finished `.msi`, and it checks what would be installed. Nothing is run, installed or written to disk.

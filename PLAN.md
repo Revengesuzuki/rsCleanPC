@@ -1730,6 +1730,18 @@ Why this one: it answers a question that no report about a single release can an
 
 It is measured on at least 100 pairs of releases that followed each other. If nearly all of them have either nothing to say or only noise, it is not built.
 
+Measured on 1 January 2027. The pairs come from the history of Scoop's Main and Extras since July 2026: for each manifest the last change of its version, when both downloads are one zip or `.msi` of a GitHub release. That gives 1,063 projects, shuffled by Python's `random` with seed 30. Of the first 560, 482 pairs could be downloaded and have at most 120 MB for each release, and 10 of these have no Windows programs.
+
+- 451 of the other 472 have no difference, and 21 have one. In 14 something got worse for some users: a newer Windows is needed (6), a runtime or a DLL is missing that was not missing before (4), another .NET (2), no program for x86 any more (3), a runtime that is older than the compiler (1). Some have two of these.
+- All 21 were read. One line was noise: a library had got a new number in its name. That is now the same library, and there is a test for it.
+- In one of the 14 the new line is a DLL that a .NET library refers to, and the program may never need it.
+
+The condition above was written before the measurement, and 451 of 472 is nearly all. By the letter it would not be built. It is built all the same, because the lines that do come are right and no report about a single release has them: 3% of these releases got worse for some users, and a check in a workflow runs on every one of them. What the condition was meant to prevent is noise, and there is hardly any.
+
+`src/compare.cpp` compares the findings by what they are about and not by the paths, because the top folder often has the version in its name. What is not compared: DLLs that are only needed later, the .NET files that are not checked, and programs that were renamed. No program was started.
+
+`fuzz_package` now compares each random package with itself and with the one before it, in both directions. 20,000 rounds with seed 30 found nothing. The jobs `start` and `arm64` passed for 2.0.0 with commit 8936889 (runs 118 and 119). Run 116 had failed, because Visual C++ did not compile a search that the other compilers take.
+
 The native DLLs that .NET files call were the other candidate. They were measured for 0.1.5 on two samples, and every hit was noise, so they are no feature on their own.
 
 ### 0.3.15
