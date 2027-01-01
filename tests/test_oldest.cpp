@@ -104,8 +104,8 @@ int main() {
     bool lacks = false;
     for (size_t w = oldest; w < kWindowsBuilds.size(); w++) lacks = lacks || any(w, Known::missing);
     CHECK(r.unread.empty() && r.findings.empty() != lacks);
-    // a DLL that none of the supported versions has is an error, and nothing more is said about it
-    if (!r.errors()) CHECK(r.oldest.looked && r.oldest.name == (good < kWindowsBuilds.size() ? kWindowsBuilds[good].name : ""));
+    // also with an error about a DLL that none of the supported versions has
+    CHECK(r.oldest.looked && r.oldest.name == (good < kWindowsBuilds.size() ? kWindowsBuilds[good].name : ""));
     warnings += lacks, programs++;
   }
   CHECK(programs > 15000 && warnings > 5000 && warnings < programs);

@@ -183,6 +183,22 @@ void installers() {
   m.tables["Component"].rows[1][1] = "deeper";
   CHECK(has(text(m.build()), "vcruntime140.dll is in another folder"));
 
+  m.tables["Directory"].rows.back() = {"deeper", "WindowsFolder", "System32"};
+  m.tables["Directory"].rows.push_back({"WindowsFolder", "", "."});
+  CHECK(has(text(m.build()), ": 0 errors"));
+
+  // A merge module puts the runtime of Visual C++ 2008 into WinSxS, whatever folder the table names. With a program in File_Application it stays there.
+  m = {};
+  m.tables["Directory"].rows.push_back({"deeper", "TARGETDIR", "winsxs"});
+  m.tables["Component"].rows[1][1] = "deeper";
+  m.add("app", "app.exe", program({{"MSVCR90.dll", {"memcpy"}}}));
+  m.add("system", "msvcr90.dll", runtime.build());
+  CHECK(has(text(m.build()), "msvcr90.dll is in another folder"));
+  m.tables["MsiAssembly"] = {{{"Component_", 0xD48}, {"File_Application", 0xD00}, {"Attributes", 0x502}}, {{"system", "", "1"}}};
+  CHECK(has(text(m.build()), ": 0 errors, 0 warnings"));
+  m.tables["MsiAssembly"].rows[0][1] = "file1";
+  CHECK(has(text(m.build()), "msvcr90.dll is in another folder"));
+
   // two folders of Windows with the same name in the table
   m = {};
   m.tables["Directory"].rows = {{"TARGETDIR", "", "SourceDir"}, {"ProgramFiles64Folder", "TARGETDIR", "."}, {"CommonFiles64Folder.0A1B", "TARGETDIR", "."}, {"INSTALLDIR", "ProgramFiles64Folder", "App"}, {"SHARED", "CommonFiles64Folder.0A1B", "App"}};

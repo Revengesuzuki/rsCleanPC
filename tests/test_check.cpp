@@ -52,6 +52,13 @@ static Finding only(const Report& r) {
   return {};
 }
 
+// A DLL in the top folder that lacks a function which it imports from itself. Its path looks like the name at the end of the way.
+static void needsItself() {
+  Pack p;
+  p.with("app.exe", exe({{"own.dll", {"gone"}}})).with("own.dll", dll({{"run", ""}}, {{"own.dll", {"gone"}}}));
+  CHECK(has(textReport(check(p), {}, false), "same for: own.dll"));
+}
+
 static void cleanPackage() {
   Pack p;
   p.with("app.exe", exe({{"KERNEL32.dll", {"Sleep"}}, {"api-ms-win-crt-heap-l1-1-0.dll", {"malloc"}}, {"own.dll", {"run", "#2"}}}));
@@ -918,6 +925,18 @@ static void newerFunctions() {
   set.with("api-ms-win-core-console-l1-2-0.dll", dll({{"GetConsoleTitleW", ""}}));
   CHECK(check(set, o).findings.empty());
 
+  // a Windows that knows the API set takes its own DLL, and not the copy in the package
+  Pack copy;
+  copy.with("app.exe", exe({{"api-ms-win-core-processthreads-l1-1-3.dll", {"SetThreadDescription"}}})).with("api-ms-win-core-processthreads-l1-1-3.dll", dll({{"SetThreadDescription", ""}}));
+  CHECK(only(check(copy, o)).detail == "SetThreadDescription" && only(check(copy, o)).has == "Windows 10 1803" && check(copy, o).oldest.name == "Windows 10 1803");
+
+  // a DLL that only older versions have than those that are supported
+  Options eleven;
+  eleven.oldestBuild = 22000;
+  const Report gone = check(Pack().with("app.exe", exe({{"idndl.dll", {"x"}}})), eleven);
+  CHECK(only(gone).rule == Rule::missingDll && only(gone).error && gone.oldest.looked && gone.oldest.name.empty() && gone.oldest.dll == "idndl.dll");
+  CHECK(has(textReport(gone, eleven, false), "oldest Windows: not known. Windows 11 25H2 does not have idndl.dll, which app.exe needs."));
+
   // a program that asks for it while it runs, a plugin, a copy in the package, and what the user allows
   Pack fine;
   Dll later{"kernel32.dll", {"CreatePseudoConsole"}};
@@ -1710,6 +1729,28 @@ static void dotNetFilesOfTheProgram() {
     CHECK(only(r).rule == Rule::dotNetFile && only(r).error && only(r).dlls[0] == "hostfxr.dll" && only(r).programs == std::set<std::string>{"bin/App.exe"} && r.exitCode(false) == 1);
   }
 
+  // The exe of the other program is damaged. Its .NET still belongs to that one alone.
+  Pack beside;
+  for (const auto& [path, content] : all)
+    if (path.starts_with("App.")) beside.with("bin/" + path, path == "App.runtimeconfig.json" ? bytes(separate) : content);
+  for (const auto& [path, content] : all)
+    if (path != "hostfxr.dll") beside.with("other/" + path, path == "App.exe" ? bytes("MZ") : path == "App.runtimeconfig.json" ? bytes(own) : content);
+  CHECK(beside.unread.size() == 1);
+  for (const Finding& f : check(beside).findings) CHECK(!f.error);
+
+  // Settings in UTF-16 or with a mark in front
+  Pack marked = without("Lib.dll", own);
+  const auto plain = marked.dotNetSettings;
+  for (const bool wide : {false, true}) {
+    Pack p = marked;
+    for (const auto& [low, setting] : plain) {
+      std::string s = wide ? "\xFF\xFE" : "\xEF\xBB\xBF";
+      for (char c : setting.second) s += c, s += wide ? std::string(1, '\0') : "";
+      p.with(setting.first, bytes(s));
+    }
+    CHECK(p.unread.empty() && only(check(p)).dlls == std::vector<std::string>{"lib.dll"});
+  }
+
   // Publishing can leave out what nothing uses, and the list still names it. netstandard.dll names everything and uses nothing.
   Pack trimmed = without("Lib.dll", own);
   for (PackagedFile& f : trimmed.files)
@@ -2272,6 +2313,7 @@ int main() {
   pluginOfTheNearestProgram();
   listedForAnotherProcessor();
   cleanPackage();
+  needsItself();
   missingRuntime();
   runtimeOfAPlugin();
   missingDll();
