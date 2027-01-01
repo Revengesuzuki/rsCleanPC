@@ -10,6 +10,7 @@ no developer tools. It reads the files and never runs them.
                        dotnet stands for every .NET runtime
   --skip PATH          leave out a program or DLL that does not have to work, as named
                        in the report, repeatable. * stands for any text
+  --since EARLIER      also say what is different for users since this earlier release
   --fail-on-warnings   exit with 1 for warnings too
   --github             also print annotations for GitHub Actions
   --version

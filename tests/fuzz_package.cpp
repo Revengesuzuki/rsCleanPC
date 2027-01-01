@@ -94,6 +94,17 @@ void run(const std::vector<uint8_t>& zip) {
     sound(textReport(r, o, false));
     sound(githubReport(r, o, true, "token"));
     for (const Finding& f : r.findings) CHECK(!f.chain.empty() && !f.dlls.empty());
+    // a release has no difference to itself, and what is new in one direction is gone in the other
+    const Comparison same = compare(p, r, p, r, "same");
+    CHECK(same.worse.empty() && same.better.empty());
+    static Package last;
+    const Report before = check(last, o);
+    const Comparison there = compare(last, before, p, r, "last"), back = compare(p, r, last, before, "last");
+    const auto count = [](const std::vector<std::string>& lines, const char* start) { return std::count_if(lines.begin(), lines.end(), [&](const std::string& l) { return l.starts_with(start) && l.find(" too, which older") == std::string::npos; }); };
+    CHECK(count(there.worse, "new: ") == count(back.better, "no longer: ") && count(there.better, "no longer: ") == count(back.worse, "new: "));
+    sound(textReport(r, o, false, &there));
+    sound(githubReport(r, o, true, "token", &there));
+    last = p;
   } catch (const std::runtime_error&) {
   }
 }
