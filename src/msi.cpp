@@ -233,7 +233,8 @@ std::string wide(std::string_view s) {
 // The installer of the Visual C++ runtime can be in the table Binary, from which it is started while the rest is installed.
 void addRuntimeInstaller(const std::string& name, Bytes b, Package& package) {
   if (b.size() < 2 || b[0] != 'M' || b[1] != 'Z') return;
-  const auto has = [&](const std::string& s) { return std::search(b.begin(), b.end(), std::boyer_moore_horspool_searcher(s.begin(), s.end())) != b.end(); };
+  const std::string_view all(reinterpret_cast<const char*>(b.data()), b.size());
+  const auto has = [&](const std::string& s) { return std::search(all.begin(), all.end(), std::boyer_moore_horspool_searcher(s.begin(), s.end())) != all.end(); };
   if (!has(wide("Microsoft Visual C++")) || !has(wide("Redistributable (x"))) return;
   const PeResult r = readPe(b);
   package.runtimeInstallers.push_back({printable(name) + " in the table Binary", r.file.version ? r.file.version->major * 10 : 0, uint16_t(has(wide("Redistributable (x64)")) ? 0x8664 : 0x14C), false});
