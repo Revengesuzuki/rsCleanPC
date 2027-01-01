@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "compare.hpp"
 #include "report.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <random>
 #include <stdexcept>
 
@@ -36,6 +38,7 @@ constexpr const char* kUsage =
     "                       dotnet stands for every .NET runtime\n"
     "  --skip PATH          leave out a program or DLL that does not have to work, as named\n"
     "                       in the report, repeatable. * stands for any text\n"
+    "  --since EARLIER      also say what is different for users since this earlier release\n"
     "  --fail-on-warnings   exit with 1 for warnings too\n"
     "  --github             also print annotations for GitHub Actions\n"
     "  --version\n"
@@ -66,6 +69,11 @@ bool isAfterTheList(const std::string& version) {
   if (v.size() == 5 && isNumber(v)) return std::stoi(v) > kWindowsBuilds.back().build;
   return half.size() == 4 && isNumber(half.substr(0, 2)) && half[2] == 'h' && (half[3] == '1' || half[3] == '2') && "11-" + half > lower(kWindowsBuilds.back().dataName);
 }
+
+// A mistake in the command, whose text says everything.
+struct Wrong : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 std::vector<uint8_t> readFile(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -143,11 +151,23 @@ class TimeLimit {
   ~TimeLimit() { stop(); }
 };
 
+// A folder, a zip or an .msi. Throws when it is none of them.
+Package readPackage(const std::string& input) {
+  const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
+  const std::filesystem::file_status status = std::filesystem::status(path);
+  if (!std::filesystem::exists(status)) throw Wrong(input + " does not exist");
+  if (std::filesystem::is_directory(status)) return readFolder(path);
+  // a pipe could keep the program waiting forever
+  if (!std::filesystem::is_regular_file(status)) throw Wrong(input + " is neither a folder nor a file");
+  const std::vector<uint8_t> file = readFile(path);
+  return isMsi(file) ? readMsi(file) : readZip(file);
+}
+
 // The arguments are UTF-8 on every system.
 int run(const std::vector<std::string>& args) {
   Options options;
   bool warningsFail = false, github = false;
-  std::string input;
+  std::string input, earlier;
   for (size_t i = 0; i < args.size(); i++) {
     const std::string a = args[i];
     const bool more = i + 1 < args.size();
@@ -173,6 +193,9 @@ int run(const std::vector<std::string>& args) {
         for (const WindowsBuild& b : kWindowsBuilds) known += " " + std::string(b.dataName);
         return wrong("unknown Windows version " + printable(args[i]) + "\nknown:" + known);
       }
+    } else if (a == "--since") {
+      if (!more || args[i + 1].empty()) return wrong("--since needs a folder, zip file or .msi");
+      earlier = args[++i];
     } else if (a == "--allow") {
       if (!more) return wrong("--allow needs a DLL name");
       const std::string dll = lower(args[++i]);
@@ -192,28 +215,26 @@ int run(const std::vector<std::string>& args) {
   }
   if (input.empty()) return wrong("no folder, zip file or .msi given");
   TimeLimit limit;
+  std::string reading = input;
   try {
-    const std::filesystem::path path = longPath(std::u8string(input.begin(), input.end()));
-    const std::filesystem::file_status status = std::filesystem::status(path);
-    if (!std::filesystem::exists(status)) return wrong(printable(input) + " does not exist");
-    const bool folder = std::filesystem::is_directory(status);
-    // a pipe could keep the program waiting forever
-    if (!folder && !std::filesystem::is_regular_file(status)) return wrong(printable(input) + " is neither a folder nor a file");
-    Package package;
-    if (folder) {
-      package = readFolder(path);
-    } else {
-      const std::vector<uint8_t> file = readFile(path);
-      package = isMsi(file) ? readMsi(file) : readZip(file);
-    }
+    const Package package = readPackage(input);
     const Report report = check(package, options);
-    const std::string text = github ? githubReport(report, options, warningsFail, token()) : textReport(report, options, warningsFail);
+    std::optional<Comparison> comparison;
+    if (!earlier.empty()) {
+      reading = earlier;
+      const Package before = readPackage(earlier);
+      comparison = compare(before, check(before, options), package, report, earlier);
+    }
+    const Comparison* c = comparison ? &*comparison : nullptr;
+    const std::string text = github ? githubReport(report, options, warningsFail, token(), c) : textReport(report, options, warningsFail, c);
     limit.stop();
     fputs(text.c_str(), stdout);
     if (fflush(stdout) || ferror(stdout)) return wrong("the report cannot be written");
-    return report.exitCode(warningsFail);
+    return c && c->nothingChecked && !report.exitCode(warningsFail) ? 2 : report.exitCode(warningsFail);
+  } catch (const Wrong& e) {
+    return wrong(printable(e.what()));
   } catch (const std::exception& e) {
-    return wrong(printable(input + ": " + e.what()));
+    return wrong(printable(reading + ": " + e.what()));
   }
 }
 

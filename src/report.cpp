@@ -35,37 +35,6 @@ std::string capital(std::string s) {
 // in a package without a program
 std::string theDll(const Finding& f) { return f.programs.size() > 1 ? "these DLLs" : "this DLL"; }
 
-// What the user asked about goes first: which program does not start, and because of which file.
-std::string headline(const Finding& f, bool library) {
-  const std::string dlls = listed(f.dlls), are = f.dlls.size() > 1 ? " are" : " is";
-  std::string who = f.chain.front();
-  if (f.programs.size() > 1) who += " and " + count(f.programs.size() - 1, library ? "more DLL" : "more program", library ? "more DLLs" : "more programs");
-  const std::string does = f.programs.empty() ? "work: " : library ? "load: " : "start: ";
-  const std::string fails = who + " will not " + does, may = who + " may not " + does;
-  switch (f.rule) {
-    case Rule::missingRuntime:
-      if (!f.detail.empty()) return may + dlls + are + " only there after " + f.detail + " has run";
-      return fails + dlls + are + " missing";
-    case Rule::missingDll: return (f.error ? fails : may) + dlls + are + " missing";
-    case Rule::debugRuntime:
-      if (!f.error && !f.detail.empty()) return "debug files in the package: " + dlls;
-      return fails + "debug build, and " + dlls + are + " missing";
-    case Rule::missingFunction: return (f.has.empty() ? fails : may) + dlls + " does not have " + f.detail;
-    case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
-    case Rule::otherFolder: return (f.error ? fails : may) + dlls + are + " in another folder";
-    case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
-    case Rule::newerWindows: return who + (library ? " will not load on " : " will not start on ") + f.wants + ", which does not have " + (f.detail.empty() ? dlls : f.detail + " in " + dlls);
-    case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
-    case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
-    case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
-    case Rule::sideBySide: return may + dlls + are + " not in the package";
-    case Rule::dotNetReference: return who + " may not work: " + dlls + are + " missing";
-    case Rule::dotNetFile: return (f.error ? fails : who + " may not work: ") + dlls + are + " missing";
-    case Rule::dotNet: return who + (f.programs.size() > 1 ? " need " : " needs ") + (f.has.empty() ? "the " + f.detail + ", which is not in the package" : f.detail);
-  }
-  return {};
-}
-
 std::string reason(const Finding& f, const std::string& windows) {
   const bool many = f.dlls.size() > 1;
   const std::string them = many ? "them" : "it", source(installedBy(f.dlls.front()).who);
@@ -263,16 +232,60 @@ std::string nothingChecked(const Report& r) {
 
 constexpr size_t kMaxUnread = 20;
 
+std::string comparisonText(const Comparison& c) {
+  std::string s = "compared with " + printable(c.with) + ":\n";
+  if (c.nothingChecked) return s + "  nothing could be checked there\n";
+  if (c.incomplete) s += "  a file could not be read, so this can be incomplete\n";
+  constexpr size_t kMost = 20;
+  size_t n = 0;
+  for (const auto* list : {&c.worse, &c.better})
+    for (const std::string& line : *list)
+      if (++n <= kMost) s += "  " + line + "\n";
+  if (n > kMost) s += "  and " + std::to_string(n - kMost) + " more\n";
+  return n ? s : s + "  no difference in the errors, the warnings above and the oldest Windows\n";
+}
+
 // The same escapes as in GitHub's own toolkit.
-std::string annotation(bool error, const std::string& text) {
-  std::string s = error ? "::error title=rsCleanPC::" : "::warning title=rsCleanPC::";
+std::string annotation(const std::string& kind, const std::string& text) {
+  std::string s = "::" + kind + " title=rsCleanPC::";
   for (char c : text) s += c == '%' ? "%25" : c == '\r' ? "%0D" : c == '\n' ? "%0A" : std::string(1, c);
   return s + "\n";
 }
 
 }  // namespace
 
-static std::string text(const Report& r, const Options& o, bool warningsFail, bool action) {
+// What the user asked about goes first: which program does not start, and because of which file.
+std::string headline(const Finding& f, bool library) {
+  const std::string dlls = listed(f.dlls), are = f.dlls.size() > 1 ? " are" : " is";
+  std::string who = f.chain.front();
+  if (f.programs.size() > 1) who += " and " + count(f.programs.size() - 1, library ? "more DLL" : "more program", library ? "more DLLs" : "more programs");
+  const std::string does = f.programs.empty() ? "work: " : library ? "load: " : "start: ";
+  const std::string fails = who + " will not " + does, may = who + " may not " + does;
+  switch (f.rule) {
+    case Rule::missingRuntime:
+      if (!f.detail.empty()) return may + dlls + are + " only there after " + f.detail + " has run";
+      return fails + dlls + are + " missing";
+    case Rule::missingDll: return (f.error ? fails : may) + dlls + are + " missing";
+    case Rule::debugRuntime:
+      if (!f.error && !f.detail.empty()) return "debug files in the package: " + dlls;
+      return fails + "debug build, and " + dlls + are + " missing";
+    case Rule::missingFunction: return (f.has.empty() ? fails : may) + dlls + " does not have " + f.detail;
+    case Rule::wrongProcessor: return fails + dlls + " is for " + f.has + ", not for " + f.wants;
+    case Rule::otherFolder: return (f.error ? fails : may) + dlls + are + " in another folder";
+    case Rule::someWindows: return may + "some versions of Windows do not have " + dlls;
+    case Rule::newerWindows: return who + (library ? " will not load on " : " will not start on ") + f.wants + ", which does not have " + (f.detail.empty() ? dlls : f.detail + " in " + dlls);
+    case Rule::olderRuntime: return "the Visual C++ runtime in the package is too old for " + f.chain.front();
+    case Rule::qtPlugin: return may + "the Qt plugin " + dlls + " is missing";
+    case Rule::mutexCrash: return f.chain.front() + " will crash: the packaged " + dlls + " is too old";
+    case Rule::sideBySide: return may + dlls + are + " not in the package";
+    case Rule::dotNetReference: return who + " may not work: " + dlls + are + " missing";
+    case Rule::dotNetFile: return (f.error ? fails : who + " may not work: ") + dlls + are + " missing";
+    case Rule::dotNet: return who + (f.programs.size() > 1 ? " need " : " needs ") + (f.has.empty() ? "the " + f.detail + ", which is not in the package" : f.detail);
+  }
+  return {};
+}
+
+static std::string text(const Report& r, const Options& o, bool warningsFail, bool action, const Comparison* c) {
   std::string s, later;
   size_t laterCount = 0;
   bool elsewhere = false;  // one of them is there for another processor
@@ -319,13 +332,15 @@ static std::string text(const Report& r, const Options& o, bool warningsFail, bo
   }
   s += count(r.checked, "file", "files") + " checked for " + windows + " and later: " + count(errors, "error", "errors") + ", " + count(warnings, "warning", "warnings");
   if (r.exitCode(warningsFail) == 2) s += ", incomplete";
-  s += "\n" + oldestLine(r.oldest) + "DLLs that a program loads by name while running cannot be seen here.\n";
+  s += "\n" + oldestLine(r.oldest);
+  if (c) s += comparisonText(*c);
+  s += "DLLs that a program loads by name while running cannot be seen here.\n";
   return s;
 }
 
-std::string textReport(const Report& r, const Options& o, bool warningsFail) { return utf8Only(text(r, o, warningsFail, false)); }
+std::string textReport(const Report& r, const Options& o, bool warningsFail, const Comparison* c) { return utf8Only(text(r, o, warningsFail, false, c)); }
 
-std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token) {
+std::string githubReport(const Report& r, const Options& o, bool warningsFail, const std::string& token, const Comparison* c) {
   std::string s;
   size_t unusable = 0;  // DLLs that no program needs at start
   for (const Finding& f : r.findings) {
@@ -335,12 +350,14 @@ std::string githubReport(const Report& r, const Options& o, bool warningsFail, c
     }
     std::string message = headline(f, !r.programs) + "\n" + details(f, "", oldestWindows(o), !r.programs, true);
     message.pop_back();
-    s += annotation(f.error, message);
+    s += annotation(f.error ? "error" : "warning", message);
   }
-  if (unusable) s += annotation(false, count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " missing. The log has the names.");
-  if (!r.unread.empty()) s += annotation(true, count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
-  if (!r.checked) s += annotation(true, nothingChecked(r));
-  return utf8Only(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true) + "::" + token + "::\n");
+  if (unusable) s += annotation("warning", count(unusable, "DLL that is needed later is", "DLLs that are needed later are") + " missing. The log has the names.");
+  if (!r.unread.empty()) s += annotation("error", count(r.unread.size(), "file", "files") + " could not be read, so nothing is known about " + (r.unread.size() > 1 ? "them" : "it") + ": " + r.unread[0].path + ": " + r.unread[0].why);
+  if (!r.checked) s += annotation("error", nothingChecked(r));
+  if (c && c->nothingChecked) s += annotation("warning", "nothing could be checked in " + printable(c->with));
+  if (c && !c->worse.empty()) s += annotation("notice", comparisonText(*c));
+  return utf8Only(s + "::stop-commands::" + token + "\n" + text(r, o, warningsFail, true, c) + "::" + token + "::\n");
 }
 
 }  // namespace cleanpc
