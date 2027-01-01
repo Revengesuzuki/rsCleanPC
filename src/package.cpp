@@ -127,6 +127,18 @@ bool isWholeInstaller(std::span<const uint8_t> b, bool inno) {
   return false;
 }
 
+// Settings as plain text. Windows and .NET also take UTF-16, and a mark in front. Everything that is looked for in them is ASCII.
+std::string settingsText(std::span<const uint8_t> b) {
+  std::string s(b.begin(), b.end());
+  if (s.starts_with("\xFF\xFE") || s.starts_with("\xFE\xFF")) {
+    s.erase(0, 2);
+    std::erase(s, '\0');
+  } else if (s.starts_with("\xEF\xBB\xBF")) {
+    s.erase(0, 3);
+  }
+  return s;
+}
+
 }  // namespace
 
 bool isSettings(std::string_view name) { return isDotNetSettings(name) || name.ends_with(kManifestEnding); }
@@ -193,11 +205,12 @@ void Package::add(const std::string& rawPath, std::span<const uint8_t> bytes, st
     if (bytes.size() > std::min(kMaxSettings, room)) return unread.push_back({path, bytes.size() > kMaxSettings ? "it is larger than 16 MB" : kFull});
     room -= bytes.size();
   }
+  const std::string settings = isSettings(f.name) ? settingsText(bytes) : "";
   if (!bytes.empty() || first.size() >= 2)
-    if (isSettings(f.name) && !(f.name.ends_with(".json") ? isCompleteJson : isCompleteXml)({reinterpret_cast<const char*>(bytes.data()), bytes.size()})) unread.push_back({path, "its text is damaged or incomplete"});
+    if (isSettings(f.name) && !(f.name.ends_with(".json") ? isCompleteJson : isCompleteXml)(settings)) unread.push_back({path, "its text is damaged or incomplete"});
   if (f.name.ends_with(".pkg")) pythonArchives.insert(low);
-  if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, std::string(bytes.begin(), bytes.end())};
-  if (low.ends_with(kManifestEnding)) manifests[low.substr(0, low.size() - (kManifestEnding.size() - 4))] = std::string(bytes.begin(), bytes.end());
+  if (isDotNetSettings(f.name)) dotNetSettings[low] = {path, settings};
+  if (low.ends_with(kManifestEnding)) manifests[low.substr(0, low.size() - (kManifestEnding.size() - 4))] = settings;
   if (!effort && bytes.size() >= 2) return unread.push_back({path, kFull});
   PeResult r = readPe(bytes);
   if (const size_t steps = r.file.steps; steps > bytes.size()) effort -= std::min(effort, steps - bytes.size());

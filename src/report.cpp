@@ -198,7 +198,9 @@ std::string details(const Finding& f, const std::string& indent, const std::stri
   s += indent + "fix: " + fix(f, library, action) + "\n";
   for (const auto& [dll, user] : f.later) s += indent + "also: " + dll + " is missing too. It is not needed at the start, but " + user + " needs it.\n";
   const std::set<std::string>& all = f.programs.size() > 1 ? f.programs : f.neededBy;
-  const std::set<std::string_view> chain(f.chain.begin(), f.chain.end());
+  std::set<std::string_view> chain(f.chain.begin(), f.chain.end());
+  // The last one is the name of a DLL and no path. In the top folder both look the same, and a DLL can need itself.
+  if (f.chain.size() > 1 && f.rule != Rule::olderRuntime && f.rule != Rule::mutexCrash) chain = {f.chain.begin(), f.chain.end() - 1};
   std::vector<std::string> others;
   for (const std::string& n : all)
     if (!f.needLater.contains(n) && !chain.contains(n)) others.push_back(n);
